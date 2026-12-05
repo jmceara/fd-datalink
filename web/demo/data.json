@@ -1,0 +1,630 @@
+{
+ "fictional": true,
+ "notice": "Demonstration data: invented registrations, flights, operators and messages. Nothing here was received by radio.",
+ "labels": {
+  "H1": "pos",
+  "B6": "atc",
+  "AA": "atc",
+  "80": "pos",
+  "5Z": "",
+  "QQ": "",
+  "QS": "",
+  "15": "pos",
+  "SQ": "sq",
+  "_d": "sq",
+  "Q0": "sq",
+  "RA": ""
+ },
+ "kpis": {
+  "today": "1284",
+  "hour": "96",
+  "aircraft": "41",
+  "fixed": "7.8 %",
+  "ground": "3",
+  "remote": "2"
+ },
+ "messages": [
+  {
+   "time": "14:12:08",
+   "freq": "131.550",
+   "dir": "dn",
+   "reg": "PR-XAA",
+   "flight": "XA3301",
+   "operator": "Demo Air",
+   "type": "A320",
+   "label": "H1",
+   "text": "#DFB/A320 POS S23 25.8 W046 28.1 FL350 ETA SBRF 1712",
+   "level": 4,
+   "fixed": 0,
+   "icao": "E40001",
+   "cat": "pos",
+   "sublabel": "DF",
+   "decoded": [
+    [
+     "position",
+     "S23°25.8′ W046°28.1′"
+    ],
+    [
+     "level",
+     "FL350"
+    ],
+    [
+     "dest",
+     "SBRF · ETA 17:12"
+    ]
+   ],
+   "position": true
+  },
+  {
+   "time": "14:11:52",
+   "freq": "131.725",
+   "dir": "dn",
+   "reg": "PR-XBB",
+   "flight": "XB8084",
+   "operator": "Sample Linhas",
+   "type": "B789",
+   "label": "B6",
+   "text": "/DEMOXXX.ADS.PR-XBB0700000000",
+   "level": 3,
+   "fixed": 2,
+   "icao": "",
+   "cat": "atc",
+   "sublabel": "",
+   "decoded": [
+    [
+     "basic",
+     ""
+    ],
+    [
+     "lat",
+     "−24.912°"
+    ],
+    [
+     "lon",
+     "−40.163°"
+    ],
+    [
+     "alt",
+     "37000 ft"
+    ],
+    [
+     "predicted",
+     "→ −23.10° −36.90° 14:31"
+    ]
+   ],
+   "position": true,
+   "adsc": true
+  },
+  {
+   "time": "14:11:40",
+   "freq": "131.550",
+   "dir": "up",
+   "reg": "PR-XBB",
+   "flight": "XB8084",
+   "operator": "Sample Linhas",
+   "type": "B789",
+   "label": "AA",
+   "text": "/DEMOXXX.AT1.PR-XBB 0000",
+   "level": 5,
+   "fixed": 0,
+   "icao": "",
+   "cat": "atc",
+   "sublabel": "",
+   "decoded": [
+    [
+     "uplink",
+     "UM20"
+    ],
+    [
+     "text",
+     "CLIMB TO AND MAINTAIN FL370"
+    ]
+   ]
+  },
+  {
+   "time": "14:11:13",
+   "freq": "130.025",
+   "dir": "dn",
+   "reg": "PS-XCC",
+   "flight": "XC4512",
+   "operator": "Teste Cargo",
+   "type": "A20N",
+   "label": "80",
+   "text": "3N01 POSRPT 2318S04628W/1411 FL330 SBKP SBPA",
+   "level": 3,
+   "fixed": 1,
+   "icao": "E40003",
+   "cat": "pos",
+   "sublabel": "",
+   "decoded": [
+    [
+     "position",
+     "S23°18′ W046°28′"
+    ],
+    [
+     "time",
+     "14:11"
+    ],
+    [
+     "level",
+     "FL330"
+    ],
+    [
+     "route",
+     "SBKP → SBPA"
+    ]
+   ],
+   "position": true
+  },
+  {
+   "time": "14:10:58",
+   "freq": "131.550",
+   "dir": "up",
+   "reg": "PR-XDD",
+   "flight": "XA1655",
+   "operator": "Demo Air",
+   "type": "B38M",
+   "label": "5Z",
+   "text": "/SBGR.TI2/ WX SBGR 041400Z 16008KT 9999 FEW030 24/18 Q1017",
+   "level": 5,
+   "fixed": 0,
+   "icao": "E40004",
+   "cat": "wx",
+   "sublabel": "",
+   "decoded": [
+    [
+     "type",
+     "METAR"
+    ],
+    [
+     "aerodrome",
+     "SBGR"
+    ]
+   ]
+  },
+  {
+   "time": "14:10:31",
+   "freq": "131.125",
+   "dir": "dn",
+   "reg": "PR-XDD",
+   "flight": "XA1655",
+   "operator": "Demo Air",
+   "type": "B38M",
+   "label": "QQ",
+   "text": "SBGRSBSV1410",
+   "level": 4,
+   "fixed": 0,
+   "icao": "E40004",
+   "cat": "oooi",
+   "sublabel": "",
+   "decoded": [
+    [
+     "event",
+     "OFF"
+    ],
+    [
+     "fromto",
+     "SBGR → SBSV"
+    ],
+    [
+     "time",
+     "14:10"
+    ]
+   ],
+   "remote": true
+  },
+  {
+   "time": "14:10:05",
+   "freq": "131.550",
+   "dir": "dn",
+   "reg": "",
+   "flight": "",
+   "operator": "",
+   "type": "",
+   "label": "SQ",
+   "text": "02XSSBGR2326S04628WV136975/",
+   "level": 5,
+   "fixed": 0,
+   "icao": "",
+   "cat": "",
+   "sublabel": "",
+   "decoded": [
+    [
+     "station",
+     "SBGR"
+    ],
+    [
+     "position",
+     "S23°26′ W046°28′"
+    ],
+    [
+     "vdl2",
+     "136.975 MHz"
+    ]
+   ]
+  },
+  {
+   "time": "14:09:47",
+   "freq": "131.725",
+   "dir": "dn",
+   "reg": "PR-XEE",
+   "flight": "XC4087",
+   "operator": "Teste Cargo",
+   "type": "AT76",
+   "label": "15",
+   "text": "(2POS S2241.9W04537.0 1409 FL220 0412",
+   "level": 2,
+   "fixed": 2,
+   "icao": "",
+   "cat": "pos",
+   "sublabel": "",
+   "decoded": [
+    [
+     "position",
+     "S22°41.9′ W045°37.0′"
+    ],
+    [
+     "level",
+     "FL220"
+    ]
+   ],
+   "position": true
+  },
+  {
+   "time": "14:09:20",
+   "freq": "130.025",
+   "dir": "up",
+   "reg": "PS-XCC",
+   "flight": "XC4512",
+   "operator": "Teste Cargo",
+   "type": "A20N",
+   "label": "RA",
+   "text": "PAX CONEXAO XC2210 PORTAO 12 SBPA",
+   "level": 4,
+   "fixed": 0,
+   "icao": "E40003",
+   "cat": "text",
+   "sublabel": "",
+   "decoded": [
+    [
+     "type",
+     "TEXT"
+    ]
+   ]
+  },
+  {
+   "time": "14:08:59",
+   "freq": "131.550",
+   "dir": "dn",
+   "reg": "PR-XAA",
+   "flight": "XA3301",
+   "operator": "Demo Air",
+   "type": "A320",
+   "label": "_d",
+   "text": "",
+   "level": 4,
+   "fixed": 0,
+   "icao": "E40001",
+   "cat": "",
+   "sublabel": "",
+   "decoded": []
+  },
+  {
+   "time": "14:08:41",
+   "freq": "131.125",
+   "dir": "dn",
+   "reg": "PT-XFF",
+   "flight": "XB3480",
+   "operator": "Sample Linhas",
+   "type": "A321",
+   "label": "QS",
+   "text": "SBSPSBRJ1406",
+   "level": 3,
+   "fixed": 0,
+   "icao": "E40006",
+   "cat": "oooi",
+   "sublabel": "",
+   "decoded": [
+    [
+     "event",
+     "IN"
+    ],
+    [
+     "time",
+     "14:06"
+    ]
+   ]
+  }
+ ],
+ "channels": [
+  {
+   "freq": "131.550",
+   "network": "SITA",
+   "per_hour": 42,
+   "quality": [
+    91,
+    8,
+    1
+   ],
+   "level": 5,
+   "last_s": 2
+  },
+  {
+   "freq": "130.025",
+   "network": "ARINC",
+   "per_hour": 23,
+   "quality": [
+    88,
+    9,
+    3
+   ],
+   "level": 3,
+   "last_s": 40
+  },
+  {
+   "freq": "131.125",
+   "network": "SITA",
+   "per_hour": 18,
+   "quality": [
+    93,
+    6,
+    1
+   ],
+   "level": 4,
+   "last_s": 120
+  },
+  {
+   "freq": "131.725",
+   "network": "SITA",
+   "per_hour": 13,
+   "quality": [
+    84,
+    12,
+    4
+   ],
+   "level": 2,
+   "last_s": 300
+  }
+ ],
+ "map": {
+  "ground": [
+   {
+    "x": 420,
+    "y": 255,
+    "name": "SBGR"
+   },
+   {
+    "x": 260,
+    "y": 180,
+    "name": "SBKP"
+   },
+   {
+    "x": 560,
+    "y": 150,
+    "name": "SBRJ"
+   }
+  ],
+  "aircraft": [
+   {
+    "x": 470,
+    "y": 230,
+    "source": "acars",
+    "flight": "XA3301"
+   },
+   {
+    "x": 330,
+    "y": 200,
+    "source": "acars",
+    "flight": "XC4087"
+   },
+   {
+    "x": 690,
+    "y": 330,
+    "source": "adsc",
+    "flight": "XB8084"
+   },
+   {
+    "x": 520,
+    "y": 300,
+    "source": "adsb",
+    "flight": "XA1655"
+   },
+   {
+    "x": 300,
+    "y": 250,
+    "source": "adsb",
+    "flight": "XC4512"
+   }
+  ],
+  "balloon": [
+   "XA3301 · H1 · 14:12",
+   "POS FL350 ETA SBRF 1712"
+  ]
+ },
+ "stats": {
+  "heat": [
+   {
+    "freq": "131.550",
+    "hours": [
+     33,
+     48,
+     71,
+     76,
+     80,
+     96,
+     100,
+     99,
+     83,
+     51,
+     37,
+     13,
+     13,
+     12,
+     13,
+     17,
+     16,
+     16,
+     16,
+     13,
+     13,
+     15,
+     16,
+     17
+    ]
+   },
+   {
+    "freq": "130.025",
+    "hours": [
+     34,
+     39,
+     64,
+     77,
+     79,
+     71,
+     78,
+     60,
+     72,
+     54,
+     30,
+     11,
+     14,
+     12,
+     14,
+     14,
+     12,
+     11,
+     12,
+     11,
+     10,
+     11,
+     13,
+     10
+    ]
+   },
+   {
+    "freq": "131.125",
+    "hours": [
+     19,
+     38,
+     43,
+     57,
+     61,
+     59,
+     74,
+     49,
+     46,
+     32,
+     24,
+     8,
+     9,
+     10,
+     8,
+     9,
+     11,
+     8,
+     7,
+     8,
+     10,
+     10,
+     8,
+     8
+    ]
+   },
+   {
+    "freq": "131.725",
+    "hours": [
+     14,
+     26,
+     28,
+     43,
+     51,
+     54,
+     48,
+     48,
+     27,
+     24,
+     20,
+     7,
+     6,
+     8,
+     7,
+     7,
+     6,
+     6,
+     6,
+     5,
+     6,
+     8,
+     6,
+     5
+    ]
+   }
+  ],
+  "labels": [
+   {
+    "label": "H1",
+    "count": 412
+   },
+   {
+    "label": "_d",
+    "count": 233
+   },
+   {
+    "label": "SQ",
+    "count": 198
+   },
+   {
+    "label": "5Z",
+    "count": 121
+   },
+   {
+    "label": "80",
+    "count": 96
+   },
+   {
+    "label": "B6",
+    "count": 61
+   },
+   {
+    "label": "AA",
+    "count": 23
+   }
+  ],
+  "operators": [
+   {
+    "name": "Demo Air",
+    "count": 488
+   },
+   {
+    "name": "Sample Linhas",
+    "count": 311
+   },
+   {
+    "name": "Teste Cargo",
+    "count": 290
+   },
+   {
+    "name": "Exemplo Jet",
+    "count": 61
+   },
+   {
+    "name": "Mock Express",
+    "count": 38
+   }
+  ],
+  "weather": [
+   {
+    "aerodrome": "SBGR",
+    "report": "16008KT 9999 FEW030 24/18 Q1017",
+    "time": "14:00",
+    "from": "XA1655 · 5Z"
+   },
+   {
+    "aerodrome": "SBRF",
+    "report": "12012KT 9999 SCT020 29/22 Q1012",
+    "time": "13:00",
+    "from": "XA3301 · H1"
+   }
+  ]
+ }
+}

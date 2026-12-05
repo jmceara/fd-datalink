@@ -1,0 +1,160 @@
+/* FD Datalink UI: the page shell. Tabs (from the address: #msgs, #channels, ...; "-adv" also turns the advanced mode on),
+ * theme, language, advanced mode, the status poll, the demonstration banner and the empty state.
+ *
+ *   DL.app.onTab(fn)      fn(tab) after a tab change
+ *   DL.app.onStatus(fn)   fn(status) on every poll
+ *   DL.app.onData(fn)     fn(data) once, when the demonstration data arrives
+ *   DL.toast(text)        a short note at the bottom of the screen
+ */
+(function (g) {
+  "use strict";
+  var DL = (g.DL = g.DL || {});
+  var AB = (g.AB = g.AB || {});
+  var d = g.document;
+  var TABS = ["msgs", "aircraft", "map", "channels", "stats", "devices", "outputs", "settings", "wizard"];
+  var POLL_MS = 2000;
+  var tab = "msgs", status = null, data = null, dataAsked = false, toastTimer = 0;
+  var tabHooks = [], statusHooks = [], dataHooks = [];
+
+  function $(id) { return d.getElementById(id); }
+  function all(sel) { return Array.prototype.slice.call(d.querySelectorAll(sel)); }
+  DL.$ = $;
+  DL.all = all;
+  DL.esc = function (s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; });
+  };
+  // num writes a decimal number the way the language of the page does.
+  DL.num = function (s) { return DL.i18n.lang() === "en" ? String(s) : String(s).replace(".", ","); };
+  DL.bars = function (n) {
+    var out = "";
+    for (var i = 1; i <= 5; i++) out += '<i class="' + (i <= n ? "on" : "") + '" style="height:' + (3 + i * 2) + 'px"></i>';
+    return '<span class="sig">' + out + "</span>";
+  };
+
+  DL.toast = function (text) {
+    var el = $("toast");
+    el.textContent = text;
+    el.hidden = false;
+    g.clearTimeout(toastTimer);
+    toastTimer = g.setTimeout(function () { el.hidden = true; }, 3000);
+  };
+
+  // layout shows the section of the current tab; the tabs that need messages show the empty state while there are none.
+  function layout() {
+    var demo = !!(status && status.demo), empty = false;
+    all("section[data-panel]").forEach(function (s) {
+      var here = s.getAttribute("data-panel") === tab;
+      var blocked = s.hasAttribute("data-needs-data") && !demo;
+      s.hidden = !here || blocked;
+      if (here && blocked) empty = true;
+    });
+    $("emptyState").hidden = !empty || !status;
+    all('.tabs [role="tab"]').forEach(function (b) { b.setAttribute("aria-selected", String(b.getAttribute("data-tab") === tab)); });
+  }
+
+  function show(t) {
+    if (TABS.indexOf(t) < 0) t = "msgs";
+    tab = t;
+    if (g.location.hash !== "#" + t) g.history.replaceState(null, "", "#" + t);
+    layout();
+    tabHooks.forEach(function (fn) { fn(tab); });
+  }
+
+  function setAdvanced(on) {
+    d.body.classList.toggle("advanced", on);
+    $("advToggle").checked = on;
+    DL.lsSet("dl-adv", on ? "1" : "0");
+    tabHooks.forEach(function (fn) { fn(tab); });
+  }
+
+  function route() {
+    var h = g.location.hash.slice(1);
+    if (/-adv$/.test(h)) {
+      h = h.replace(/-adv$/, "");
+      setAdvanced(true);
+    }
+    show(h || tab);
+  }
+
+  function header() {
+    var up = !!status;
+    $("linkPill").className = "pill hide-sm " + (up ? "ok" : "bad");
+    $("linkText").textContent = DL.t(up ? "link.ok" : "link.down");
+    if (!status) return;
+    var chans = (status.engine && status.engine.channels) || [];
+    $("rxPill").className = "pill" + (chans.length ? " ok" : "");
+    $("rxText").textContent = chans.length ? DL.t("rx.on", { n: chans.length }) : DL.t("rx.off");
+    $("cpuPill").hidden = status.cpu_percent == null;
+    $("cpuPill").textContent = "CPU " + status.cpu_percent + " %";
+    $("demoBanner").hidden = !status.demo;
+  }
+
+  function loadData() {
+    if (dataAsked || !status || !status.demo) return;
+    dataAsked = true;
+    DL.api.get("demo").then(function (x) {
+      data = x;
+      dataHooks.forEach(function (fn) { fn(data); });
+    }, function () { dataAsked = false; });
+  }
+
+  function poll() {
+    DL.api.get("status").then(function (s) {
+      status = s;
+      header();
+      layout();
+      loadData();
+      statusHooks.forEach(function (fn) { fn(s); });
+    }, function () {
+      status = null;
+      header();
+    }).then(function () { g.setTimeout(poll, POLL_MS); });
+  }
+
+  function theme() {
+    var saved = DL.lsGet("dl-theme");
+    if (saved === "light" || saved === "dark") d.documentElement.setAttribute("data-theme", saved);
+    $("themeBtn").addEventListener("click", function () {
+      var now = d.documentElement.getAttribute("data-theme");
+      var dark = now ? now === "dark" : g.matchMedia("(prefers-color-scheme:dark)").matches;
+      var next = dark ? "light" : "dark";
+      d.documentElement.setAttribute("data-theme", next);
+      DL.lsSet("dl-theme", next);
+    });
+  }
+
+  function start() {
+    theme();
+    $("langSel").value = DL.i18n.lang();
+    $("langSel").addEventListener("change", function () {
+      DL.lsSet("dl-lang", $("langSel").value);
+      g.location.assign(g.location.pathname + g.location.hash); // without ?lang=, so the choice holds
+    });
+    $("advToggle").addEventListener("change", function () { setAdvanced($("advToggle").checked); });
+    all('.tabs [role="tab"]').forEach(function (b) { b.addEventListener("click", function () { show(b.getAttribute("data-tab")); }); });
+    d.addEventListener("click", function (e) {
+      var go = e.target.closest ? e.target.closest("[data-goto]") : null;
+      if (go) show(go.getAttribute("data-goto"));
+      if (e.target.closest && e.target.closest("[data-demo-action]")) DL.toast(DL.t("demo.action"));
+    });
+    g.addEventListener("hashchange", route);
+    setAdvanced(DL.lsGet("dl-adv") === "1");
+    route();
+    poll();
+  }
+
+  DL.app = {
+    show: show,
+    tab: function () { return tab; },
+    advanced: function () { return d.body.classList.contains("advanced"); },
+    status: function () { return status; },
+    data: function () { return data; },
+    onTab: function (fn) { tabHooks.push(fn); },
+    onStatus: function (fn) { statusHooks.push(fn); },
+    onData: function (fn) { dataHooks.push(fn); if (data) fn(data); }
+  };
+  AB.app = DL.app; // the plot kit reads onTab, onStatus and advanced
+
+  // the scripts that follow register their hooks first
+  d.addEventListener("DOMContentLoaded", function () { DL.i18n.init().then(start); });
+})(window);

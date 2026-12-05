@@ -14,7 +14,10 @@ satellite (Inmarsat Aero) are planned.
 
 ## Status
 
-**Early development: nothing is decoded yet.** The program starts a web server with a provisional page.
+**Early development: nothing is decoded yet.** The web interface can already be walked through with fictitious
+data (`--demo`): messages, aircraft, map, channels with the spectrum and waterfall, statistics, devices, outputs
+and settings, in English, Portuguese and Spanish, light and dark, on a computer or a phone. Without `--demo` the
+pages are empty. Nothing you change in them is saved yet.
 
 ## Try it
 
@@ -22,7 +25,8 @@ It builds next to the SDR library (`../fd-sdr`). Go, current stable release; 64-
 amd64/arm64, Windows amd64, macOS amd64/arm64).
 
 ```bash
-go run ./cmd/datalink                 # http://127.0.0.1:8091
+go run ./cmd/datalink --demo          # http://127.0.0.1:8091, fictitious data
+go run ./cmd/datalink                 # the empty interface
 ```
 
 ## Documentation

@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>FD Datalink</title>
+<link rel="stylesheet" href="css/datalink.css">
+<script src="js/i18n.js" defer></script>
+<script src="js/api.js" defer></script>
+<script src="js/app.js" defer></script>
+<script src="js/plotview.js" defer></script>
+<script src="js/spectrum.js" defer></script>
+<script src="js/waterfall.js" defer></script>
+<script src="js/plothost.js" defer></script>
+<script src="js/messages.js" defer></script>
+<script src="js/aircraft.js" defer></script>
+<script src="js/map.js" defer></script>
+<script src="js/channels.js" defer></script>
+<script src="js/stats.js" defer></script>
+<script src="js/panels.js" defer></script>
+<script src="js/levels.js" defer></script>
+<script src="third_party/alpine.min.js" defer></script>
+</head>
+<body x-data>
+
+<header class="hdr">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="6" cy="25" r="3.2" fill="#7b8cff"/><circle cx="26" cy="7" r="3.2" fill="#3ad1c5"/><path d="M6 25 C 6 14, 26 18, 26 7" fill="none" stroke="#7b8cff" stroke-width="2.4" stroke-dasharray="1 4" stroke-linecap="round"/></svg>
+    <span>FD Datalink</span>
+  </div>
+  <span class="sp"></span>
+  <span class="pill hide-sm" id="linkPill"><span class="dot"></span><span id="linkText"></span></span>
+  <select id="langSel" class="sel sm" aria-label="Language" data-i18n-aria="app.language"><option value="en">English</option><option value="pt">Português</option><option value="es">Español</option></select>
+  <button class="btn sm" id="themeBtn" type="button" aria-label="Switch between light and dark theme" data-i18n-aria="theme.aria" data-i18n="theme.toggle">Theme</button>
+</header>
+
+<main>
+  <div class="demo-banner" id="demoBanner" role="status" hidden data-i18n="demo.banner">DEMONSTRATION — fictitious data. Nothing here was received by radio.</div>
+
+  <div class="page-head">
+    <h1>Datalink</h1>
+    <span class="pill" id="rxPill"><span class="dot"></span><span id="rxText"></span></span>
+    <span class="pill hide-sm" id="cpuPill" hidden></span>
+    <span class="src" aria-label="Message sources" data-i18n-aria="src.aria">
+      <span class="chip live">VHF ACARS</span>
+      <span class="chip off" title="Future phase" data-i18n-title="src.future">VDL2</span>
+      <span class="chip off" title="Future phase" data-i18n-title="src.future">HFDL</span>
+      <span class="chip off" title="Future phase" data-i18n-title="src.future">Satcom Aero</span>
+    </span>
+    <span class="sp"></span>
+    <label class="toggle" for="advToggle"><input type="checkbox" id="advToggle"><span class="tr"></span><span data-i18n="app.advanced">Advanced mode</span></label>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="Datalink sections" data-i18n-aria="tabs.aria">
+    <button type="button" role="tab" data-tab="msgs" data-i18n="tab.msgs">Messages</button>
+    <button type="button" role="tab" data-tab="aircraft" data-i18n="tab.aircraft">Aircraft</button>
+    <button type="button" role="tab" data-tab="map" data-i18n="tab.map">Map</button>
+    <button type="button" role="tab" data-tab="channels" data-i18n="tab.channels">Channels</button>
+    <button type="button" role="tab" data-tab="stats" data-i18n="tab.stats">Statistics</button>
+    <button type="button" role="tab" data-tab="devices" data-i18n="tab.devices">Devices</button>
+    <button type="button" role="tab" data-tab="outputs" data-i18n="tab.outputs">Outputs</button>
+    <button type="button" role="tab" data-tab="settings" data-i18n="tab.settings">Settings</button>
+  </div>
+
+  <div class="card empty" id="emptyState" hidden>
+    <div class="card-b">
+      <h2 data-i18n="empty.title">Nothing received yet</h2>
+      <p class="muted" data-i18n="empty.text">There is no receiver configured in this build. Decoding is not implemented yet; start with --demo to walk through the interface with fictitious data.</p>
+      <button type="button" class="btn primary" data-goto="wizard" data-i18n="empty.wizard">See the first-use guide</button>
+    </div>
+  </div>
+
+  <!-- messages -->
+  <section data-panel="msgs" data-needs-data hidden>
+    <div class="kpis" id="kpis"></div>
+    <div class="row filters">
+      <div class="field grow"><input type="text" id="q" placeholder="Search registration, flight, label or text…" data-i18n-placeholder="msg.search" aria-label="Search" data-i18n-aria="msg.search_aria"></div>
+      <div class="seg2" role="group" aria-label="Direction" data-i18n-aria="msg.dir_aria"><button type="button" data-dir="all" aria-pressed="true" data-i18n="msg.all">All</button><button type="button" data-dir="dn" aria-pressed="false" data-i18n="msg.down">↓ From aircraft</button><button type="button" data-dir="up" aria-pressed="false" data-i18n="msg.up">↑ To aircraft</button></div>
+      <select id="cat" class="sel" aria-label="Type" data-i18n-aria="msg.type_aria"><option value="" data-i18n="cat.all">All types</option><option value="pos" data-i18n="cat.pos">Position</option><option value="wx" data-i18n="cat.wx">Weather</option><option value="atc" data-i18n="cat.atc">Clearances / ATC</option><option value="oooi" data-i18n="cat.oooi">OOOI times</option><option value="text" data-i18n="cat.text">Text / company</option><option value="sys" data-i18n="cat.sys">Engine and systems</option></select>
+      <label class="toggle" for="hideSq"><input type="checkbox" id="hideSq" checked><span class="tr"></span><span data-i18n="msg.hide_sq">Hide squitters and empty ones</span></label>
+      <button class="btn sm" type="button" id="soundBtn" aria-pressed="false" title="Sound on alerts" data-i18n-title="msg.sound_title" data-i18n="msg.sound">🔔 Sound</button>
+      <button class="btn sm" type="button" id="pauseBtn" aria-pressed="false" data-i18n="msg.pause">⏸ Pause</button>
+    </div>
+    <div class="split">
+      <div class="card"><div class="msgs" id="msgList" aria-live="polite"></div></div>
+      <div class="card detail" id="detail"></div>
+    </div>
+  </section>
+
+  <!-- aircraft -->
+  <section data-panel="aircraft" data-needs-data hidden>
+    <div class="split">
+      <div class="card">
+        <div class="card-h"><h3 data-i18n="ac.title">Aircraft heard today</h3><span class="sp"></span><select class="sel sm" aria-label="Sort" data-i18n-aria="ac.sort"><option data-i18n="ac.sort_recent">Most recent</option><option data-i18n="ac.sort_count">Most messages</option><option data-i18n="ac.sort_reg">Registration</option></select></div>
+        <div class="ac-list" id="acList"></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h3 id="thHead"></h3><span class="sp"></span><button class="btn sm" type="button" data-goto="map" data-i18n="ac.on_map">Show on map</button><button class="btn sm" type="button" data-demo-action data-i18n="ac.watch">★ Watch</button></div>
+        <div class="thread" id="thread"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- map -->
+  <section data-panel="map" data-needs-data hidden>
+    <div class="split map-split">
+      <div class="mapbox"><svg viewBox="0 0 800 460" id="mapSvg" role="img" aria-label="Map of positions and ground stations" data-i18n-aria="map.aria"></svg></div>
+      <div class="card"><div class="card-b legend">
+        <b data-i18n="map.legend">Legend</b>
+        <span><i class="sw" style="background:#3ad1c5"></i><span data-i18n="map.l_acars">Position by ACARS (FMS report)</span></span>
+        <span><i class="sw" style="background:#a78bfa"></i><span data-i18n="map.l_adsc">Position by ADS-C (ARINC 622)</span></span>
+        <span><i class="sw" style="background:#8ea0c4"></i><span data-i18n="map.l_adsb">ADS-B aircraft with messages</span></span>
+        <span><i class="sw sq" style="background:#f59e0b"></i><span data-i18n="map.l_ground">Ground station (squitter)</span></span>
+        <span><i class="sw" style="background:#fff;border:1px solid #888"></i><span data-i18n="map.l_here">This station</span></span>
+        <hr>
+        <label class="toggle" for="m1"><input type="checkbox" id="m1" checked><span class="tr"></span><span data-i18n="map.t_routes">Predicted routes (ADS-C)</span></label>
+        <label class="toggle" for="m2"><input type="checkbox" id="m2" checked><span class="tr"></span><span data-i18n="map.t_ground">Ground stations</span></label>
+        <label class="toggle" for="m3"><input type="checkbox" id="m3"><span class="tr"></span><span data-i18n="map.t_noadsb">Only without ADS-B</span></label>
+        <label class="toggle" for="m4"><input type="checkbox" id="m4" checked><span class="tr"></span><span data-i18n="map.t_balloon">Balloon with the last message (20 s)</span></label>
+      </div></div>
+    </div>
+  </section>
+
+  <!-- channels: visible without data too, so the plots are part of the page from the start -->
+  <section data-panel="channels" data-needs-data hidden>
+    <div class="plan" id="plan"></div>
+    <div class="spec-wrap" id="specWrap">
+      <!--plotkit:plots-->
+      <!--plotkit:popups-->
+    </div>
+    <div class="two gap-top">
+      <div class="card">
+        <div class="card-h"><h3 data-i18n="ch.title">ACARS channels</h3><span class="sp"></span><button class="btn sm" type="button" data-demo-action data-i18n="ch.suggest">Suggest by region</button><button class="btn sm primary" type="button" data-demo-action data-i18n="ch.add">+ Channel</button></div>
+        <div class="tbl-wrap"><table>
+          <thead><tr><th data-i18n="ch.freq">Frequency</th><th data-i18n="ch.rate">Msg/h</th><th data-i18n="ch.quality">Quality</th><th data-i18n="ch.level">Level</th><th data-i18n="ch.last">Last</th><th></th></tr></thead>
+          <tbody id="chTbl"></tbody>
+        </table></div>
+        <div class="card-b small muted"><span data-i18n="ch.q_label">Quality:</span> <span class="good">■</span> <span data-i18n="ch.q_good">CRC correct</span> · <span class="fixed">■</span> <span data-i18n="ch.q_fixed">corrected</span> · <span class="lost">■</span> <span data-i18n="ch.q_lost">lost (CRC does not check)</span></div>
+      </div>
+      <div class="stack">
+        <div class="card adv"><div class="card-h"><h3 data-i18n="ch.eye">Eye diagram · 131.550</h3><span class="adv-tag" data-i18n="app.adv_tag">advanced</span></div><div class="card-b"><canvas id="eye"></canvas><div class="small muted gap-top" data-i18n="ch.eye_text">MSK 2400 bit/s after the AM detector. An open eye means an easy decision. Frequency error: +0.4 ppm (corrected automatically).</div></div></div>
+        <div class="card adv"><div class="card-h"><h3 data-i18n="ch.lost_title">Lost messages</h3><span class="adv-tag" data-i18n="app.adv_tag">advanced</span></div><div class="card-b small">
+          <label class="toggle" for="c1"><input type="checkbox" id="c1" checked><span class="tr"></span><span data-i18n="ch.keep_iq">Keep the IQ of messages whose CRC does not check</span></label>
+          <p class="muted" data-i18n="ch.kept">42 snippets kept (3.1 MB, 7 days). They are used to improve the decoder and to compare it on the bench.</p>
+        </div></div>
+        <div class="card adv-hide"><div class="card-b small muted" data-i18n="ch.adv_hint">Turn on advanced mode to see the eye diagram, the frequency error and the lost messages.</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- statistics -->
+  <section data-panel="stats" data-needs-data hidden>
+    <div class="two">
+      <div class="card"><div class="card-h"><h3 data-i18n="st.per_hour">Messages per hour (7 days)</h3></div><div class="card-b"><div class="heat" id="heat"></div></div></div>
+      <div class="card"><div class="card-h"><h3 data-i18n="st.labels">Most frequent labels</h3></div><div class="card-b bars"><ul id="topLabels"></ul></div></div>
+    </div>
+    <div class="card gap-top"><div class="card-h"><h3 data-i18n="st.wx">Weather taken from the messages</h3><span class="muted small" data-i18n="st.wx_sub">METAR, TAF and ATIS heard on the radio, without asking any site</span></div><div class="tbl-wrap"><table><thead><tr><th data-i18n="st.wx_ad">Aerodrome</th><th data-i18n="st.wx_last">Latest</th><th data-i18n="st.wx_time">Time</th><th data-i18n="st.wx_from">From</th></tr></thead><tbody id="wxTbl"></tbody></table></div></div>
+    <div class="two gap-top">
+      <div class="card"><div class="card-h"><h3 data-i18n="st.ops">Operators</h3></div><div class="card-b bars"><ul id="topOps"></ul></div></div>
+      <div class="card"><div class="card-h"><h3 data-i18n="st.quality">Decoding quality</h3></div><div class="card-b">
+        <dl class="kv">
+          <dt data-i18n="st.q_good">With correct CRC</dt><dd class="mono">1161 (90.4 %)</dd>
+          <dt data-i18n="st.q_fixed">Saved by correction</dt><dd class="mono">101 (7.8 %)</dd>
+          <dt data-i18n="st.q_lost">Lost</dt><dd class="mono">22 (1.7 %)</dd>
+          <dt data-i18n="st.q_dup">Duplicates dropped</dt><dd class="mono">212</dd>
+          <dt data-i18n="st.q_multi">Multi-block assembled</dt><dd class="mono">64</dd>
+          <dt class="adv" data-i18n="st.q_bench">Bench against the reference</dt><dd class="adv mono">+6.2 % · 0 · CPU 0.6×</dd>
+        </dl>
+      </div></div>
+    </div>
+  </section>
+
+  <!-- devices -->
+  <section data-panel="devices" data-needs-data hidden>
+    <div class="dev">
+      <div class="card"><div class="card-h"><h3>Dongle 1</h3><span class="pill ok"><span class="dot"></span><span data-i18n="dev.shared">Shared</span></span></div><div class="card-b"><dl class="kv"><dt data-i18n="dev.model">Model</dt><dd>RTL-SDR Blog V4 · serial 00000101</dd><dt data-i18n="dev.owner">Owner</dt><dd data-i18n="dev.owner_voice">A voice receiver (the datalink uses channels of the same dongle)</dd><dt data-i18n="dev.centre">Centre</dt><dd class="mono">131.050 MHz · 2.4 MS/s</dd><dt data-i18n="dev.gain">Gain</dt><dd data-i18n="dev.gain_auto">Automatic</dd><dt class="adv">PPM</dt><dd class="adv mono">+0.4</dd></dl></div></div>
+      <div class="card"><div class="card-h"><h3>Dongle 2</h3><span class="pill ok"><span class="dot"></span><span>Datalink</span></span></div><div class="card-b"><dl class="kv"><dt data-i18n="dev.model">Model</dt><dd>Airspy Mini · serial 00000102</dd><dt data-i18n="dev.use">Use</dt><dd data-i18n="dev.use_div">Diversity on 131.550</dd><dt data-i18n="dev.centre">Centre</dt><dd class="mono">131.300 MHz · 3 MS/s</dd><dt data-i18n="dev.gain">Gain</dt><dd data-i18n="dev.gain_lin">Linearity 17</dd></dl></div></div>
+      <div class="card"><div class="card-h"><h3>Dongle 3</h3><span class="pill"><span class="dot"></span><span>ADS-B</span></span></div><div class="card-b"><dl class="kv"><dt data-i18n="dev.model">Model</dt><dd>RTL-SDR · serial 00000103</dd><dt data-i18n="dev.use">Use</dt><dd data-i18n="dev.use_other">ADS-B (another program). The datalink does not touch it.</dd></dl></div></div>
+    </div>
+    <div class="card gap-top">
+      <div class="card-h"><h3 data-i18n="rem.title">Remote receivers</h3><span class="muted small" data-i18n="rem.sub">messages from other places, with no dongle here</span><span class="sp"></span><button class="btn sm primary" type="button" data-demo-action data-i18n="app.add">+ Add</button></div>
+      <div class="card-b stack">
+        <div class="row"><div class="field grow wide"><label for="rUrl" data-i18n="rem.url">Address</label><input type="text" id="rUrl" class="mono" value="https://receiver.example:8073/#freq=131725000,secondary_mod=acars"></div>
+        <div class="field"><label for="rType" data-i18n="rem.type">Type</label><select id="rType"><option>OpenWebRX / OpenWebRX+</option><option>SpyServer</option><option>rtl_tcp</option><option disabled>KiwiSDR (HFDL)</option></select></div>
+        <div class="field"><label for="rDec" data-i18n="rem.decode">Decode</label><select id="rDec"><option data-i18n="rem.dec_ours">With our decoder (audio/IQ)</option><option data-i18n="rem.dec_site">Use what the site decodes</option></select></div></div>
+        <div class="tbl-wrap"><table>
+          <thead><tr><th data-i18n="rem.receiver">Receiver</th><th data-i18n="rem.mode">Mode</th><th data-i18n="ch.freq">Frequency</th><th data-i18n="rem.state">State</th><th data-i18n="rem.today">Msg today</th><th></th></tr></thead>
+          <tbody>
+            <tr><td class="mono">receiver.example</td><td>ACARS · audio</td><td class="num">131.725</td><td><span class="chip live" data-i18n="rem.s_rx">receiving</span></td><td class="num">131</td><td><button class="btn sm" type="button" data-demo-action data-i18n="app.stop">Stop</button></td></tr>
+            <tr><td class="mono">other.example</td><td>VDL2 · site</td><td class="num">136.975</td><td><span class="chip scan" data-i18n="rem.s_session">site session ends in 41 min</span></td><td class="num">83</td><td><button class="btn sm" type="button" data-demo-action data-i18n="app.stop">Stop</button></td></tr>
+            <tr><td class="mono">spy.example:5555</td><td>ACARS · IQ</td><td class="num">131.550</td><td><span class="chip" data-i18n="rem.s_full">server full, retrying in 30 s</span></td><td class="num">0</td><td><button class="btn sm" type="button" data-demo-action data-i18n="app.stop">Stop</button></td></tr>
+          </tbody></table></div>
+        <p class="muted small" data-i18n="rem.help">Paste an OpenWebRX link with #freq=…,secondary_mod=acars to fill the frequency and the mode. A shared receiver is never retuned without confirmation; session limits are respected.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- outputs -->
+  <section data-panel="outputs" data-needs-data hidden>
+    <div class="row filters">
+      <span class="muted" data-i18n="out.intro">Each output receives the messages that pass its filter.</span>
+      <span class="sp"></span>
+      <div class="field"><label for="newOut" data-i18n="out.new">New output</label><select id="newOut"><option>airframes.io</option><option>UDP JSON</option><option>MQTT</option><option data-i18n="out.file_day">JSON file per day</option><option class="adv" data-i18n="out.program">External program</option></select></div>
+      <button class="btn sm primary end" type="button" data-demo-action data-i18n="app.add">+ Add</button>
+    </div>
+    <div class="dev">
+      <div class="card"><div class="card-h"><h3>airframes.io</h3><span class="pill ok"><span class="dot"></span><span data-i18n="out.sending">Sending</span></span><span class="sp"></span><label class="toggle"><input type="checkbox" checked aria-label="airframes.io"><span class="tr"></span></label></div><div class="card-b"><div class="field"><label data-i18n="out.station">Station identifier</label><input type="text" value="XX-SBSP-ACARS" class="mono"></div><div class="small muted gap-top">feed.airframes.io · UDP 5550 · JSON</div></div></div>
+      <div class="card"><div class="card-h"><h3>ACARS Hub</h3><span class="pill ok"><span class="dot"></span><span data-i18n="out.active">Active</span></span><span class="sp"></span><label class="toggle"><input type="checkbox" checked aria-label="ACARS Hub"><span class="tr"></span></label></div><div class="card-b"><div class="field"><label data-i18n="out.udp">UDP destination</label><input type="text" value="192.0.2.10:5550" class="mono"></div><div class="small muted gap-top" data-i18n="out.compat">JSON compatible with the usual ACARS tools: whoever already uses them keeps using them.</div></div></div>
+      <div class="card"><div class="card-h"><h3>MQTT</h3><span class="pill"><span class="dot"></span><span data-i18n="out.off">Off</span></span><span class="sp"></span><label class="toggle"><input type="checkbox" aria-label="MQTT"><span class="tr"></span></label></div><div class="card-b"><div class="field"><label data-i18n="out.server">Server</label><input type="text" value="tcp://broker.local:1883" class="mono"></div><div class="field gap-top"><label data-i18n="out.topic">Topic</label><input type="text" value="datalink/station" class="mono"></div></div></div>
+      <div class="card"><div class="card-h"><h3 data-i18n="out.file">File</h3><span class="pill ok"><span class="dot"></span><span data-i18n="out.active">Active</span></span></div><div class="card-b small"><span data-i18n="out.file_text">One JSON file per day in data/messages/, 30 days.</span><div class="adv gap-top"><div class="field"><label data-i18n="out.filter">Filter</label><input type="text" value="label != SQ, _d" class="mono"></div></div></div></div>
+    </div>
+  </section>
+
+  <!-- settings -->
+  <section data-panel="settings" hidden>
+    <div class="two">
+      <div class="card"><div class="card-h"><h3 data-i18n="set.station">Station</h3></div><div class="card-b form-grid-2">
+        <div class="field"><label data-i18n="set.ident">Identifier</label><input type="text" value="XX-SBSP" class="mono"><span class="hint" data-i18n="set.ident_hint">Used by the outputs; the mode is appended (-ACARS, -VDL2).</span></div>
+        <div class="field"><label data-i18n="set.keep">Keep messages for</label><select><option data-i18n="set.d30">30 days</option><option data-i18n="set.d7">7 days</option><option data-i18n="set.d90">90 days</option></select><span class="hint" data-i18n="set.keep_hint">Alerts are kept for 120 days.</span></div>
+        <div class="field"><label data-i18n="set.region">Frequency region</label><select><option data-i18n="region.sa">South America</option><option data-i18n="region.na">North America</option><option data-i18n="region.eu">Europe</option><option data-i18n="region.ap">Asia/Pacific</option></select></div>
+        <div class="field"><label data-i18n="set.airlines">Airline codes (IATA → ICAO)</label><select><option data-i18n="set.airlines_base">Built-in table</option><option data-i18n="set.airlines_mine">Built-in plus my corrections</option></select></div>
+      </div></div>
+      <div class="card"><div class="card-h"><h3 data-i18n="set.alerts">Alerts</h3></div><div class="card-b stack">
+        <div class="field"><label data-i18n="set.watched">Watched registrations and flights</label><input type="text" value="PR-XBA, XB3301" class="mono"></div>
+        <div class="field"><label data-i18n="set.words">Words in the text</label><input type="text" value="MAYDAY, PAN PAN, DIVERT, MEDICAL" class="mono"></div>
+        <label class="toggle" for="a1"><input type="checkbox" id="a1" checked><span class="tr"></span><span data-i18n="set.notify">Show notifications</span></label>
+      </div></div>
+    </div>
+    <div class="card adv gap-top"><div class="card-h"><h3 data-i18n="set.decoding">Decoding</h3><span class="adv-tag" data-i18n="app.adv_tag">advanced</span></div><div class="card-b form-grid-2">
+      <div class="field"><label data-i18n="set.fec">Error correction</label><select><option data-i18n="set.fec_normal">Normal (up to 2 bits per message)</option><option data-i18n="set.fec_hard">Aggressive (soft decision, more bits)</option><option data-i18n="set.fec_off">Off</option></select><span class="hint" data-i18n="set.fec_hint">More correction saves more messages and uses more CPU; a message with a wrong CRC is never delivered.</span></div>
+      <div class="field"><label data-i18n="set.ignore">Ignore</label><select><option data-i18n="set.ignore_screen">Squitters and empty ones on screen only</option><option data-i18n="set.ignore_all">Squitters and empty ones everywhere</option><option data-i18n="set.ignore_none">Nothing</option></select></div>
+      <label class="toggle" for="d1"><input type="checkbox" id="d1" checked><span class="tr"></span><span data-i18n="set.multi">Join multi-block messages</span></label>
+      <label class="toggle" for="d2"><input type="checkbox" id="d2" checked><span class="tr"></span><span data-i18n="set.arinc">Decode ARINC 622 (CPDLC, ADS-C) and MIAM</span></label>
+      <label class="toggle" for="d3"><input type="checkbox" id="d3" checked><span class="tr"></span><span data-i18n="set.adsb">Link registrations to ADS-B</span></label>
+      <label class="toggle" for="d4"><input type="checkbox" id="d4" checked><span class="tr"></span><span data-i18n="set.positions">Share positions with the map</span></label>
+    </div></div>
+    <div class="two gap-top">
+      <div class="card" x-data="dlWaterfall"><div class="card-h"><h3 data-i18n="set.waterfall">Waterfall</h3></div><div class="card-b stack">
+        <!--plotkit:settings-->
+      </div></div>
+      <div class="card"><div class="card-h"><h3 data-i18n="set.guide">First use</h3></div><div class="card-b"><button type="button" class="btn" data-goto="wizard" data-i18n="empty.wizard">See the first-use guide</button></div></div>
+    </div>
+  </section>
+
+  <!-- first use -->
+  <section data-panel="wizard" hidden>
+    <div class="steps">
+      <div class="card step"><div class="n">1</div><b data-i18n="wz.s1">Which dongle?</b><p class="muted small" data-i18n="wz.s1_text">A voice receiver already covers 129.85–132.25 MHz with Dongle 1. Use the same dongle (recommended) or choose another one.</p><div class="seg2"><button aria-pressed="true" type="button" data-i18n="wz.same">Same dongle</button><button aria-pressed="false" type="button" data-i18n="wz.other">Another</button></div></div>
+      <div class="card step"><div class="n">2</div><b data-i18n="wz.s2">Frequencies</b><p class="muted small" data-i18n="wz.s2_text">From the station position: South America. The ones that usually carry traffic are selected.</p><div class="chips"><span class="chip live">131.550</span><span class="chip live">130.025</span><span class="chip live">131.125</span><span class="chip">131.725</span><span class="chip">129.125</span></div></div>
+      <div class="card step"><div class="n">3</div><b data-i18n="wz.s3">Share?</b><p class="muted small" data-i18n="wz.s3_text">Optional: also send to airframes.io. The suggested identifier is XX-SBSP-ACARS.</p><label class="toggle" for="w1"><input type="checkbox" id="w1"><span class="tr"></span><span data-i18n="wz.s3_send">Send to airframes.io</span></label></div>
+      <div class="card step"><div class="n">4</div><b data-i18n="wz.s4">Done</b><p class="muted small" data-i18n="wz.s4_text">The first messages appear within a minute or two. With no traffic for 10 minutes, check the antenna and the gain.</p><button class="btn primary sm" type="button" data-goto="msgs" data-i18n="wz.start">Start</button></div>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>

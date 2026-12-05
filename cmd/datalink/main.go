@@ -2,6 +2,7 @@
 //
 //	datalink                          serve on 127.0.0.1:8091
 //	datalink -listen 0.0.0.0:8091     serve on every IPv4 address
+//	datalink --demo                   walk through the interface with fictitious data
 package main
 
 import (
@@ -19,7 +20,9 @@ import (
 	"syscall"
 	"time"
 
+	"git.jonis.com.br/jmaurin/fd-datalink/api"
 	"git.jonis.com.br/jmaurin/fd-datalink/version"
+	"git.jonis.com.br/jmaurin/fd-datalink/web"
 )
 
 const (
@@ -44,6 +47,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, onListen 
 	fs := flag.NewFlagSet("datalink", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	listen := fs.String("listen", defaultListen, "address to serve on")
+	demo := fs.Bool("demo", false, "show the interface with fictitious data (nothing is received)")
 	showVersion := fs.Bool("version", false, "print the version and exit")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -59,7 +63,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, onListen 
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", *listen, err)
 	}
-	srv := &http.Server{Handler: handler(), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Handler: handler(*demo), ReadHeaderTimeout: 10 * time.Second}
 	served := make(chan error, 1)
 	go func() {
 		defer func() {
@@ -83,15 +87,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, onListen 
 	return srv.Shutdown(sctx)
 }
 
-// handler is the web server's: a provisional page until the interface exists.
-func handler() http.Handler {
+// handler is the web server's: the API under /api/, the interface everywhere else.
+func handler(demo bool) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
-		h := w.Header()
-		h.Set("Content-Type", "text/html; charset=utf-8")
-		h.Set("Content-Security-Policy", "default-src 'none'")
-		h.Set("X-Content-Type-Options", "nosniff")
-		fmt.Fprintf(w, "<!doctype html><meta charset=\"utf-8\"><title>FD Datalink</title><h1>FD Datalink %s</h1><p>Early development: the interface is not here yet.</p>\n", version.String())
-	})
+	mux.Handle("/api/", api.New(api.Options{Demo: demo, Version: version.String()}))
+	mux.Handle("/", web.Handler())
 	return mux
 }

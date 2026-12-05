@@ -1,0 +1,306 @@
+// Package api is the HTTP API of the interface, mounted at /api/. Until there is a receiver it answers in one of
+// two ways: empty (no dongle, no channel) or, in demonstration mode, with the fictitious data of web/demo.
+//
+//	GET  api/status                    receiver state, polled by the page
+//	GET  api/demo                      the demonstration document (404 outside demonstration mode)
+//	GET  api/channels                  channels drawn over the plots
+//	PUT  api/channels/{id}             filter width of a channel (kept in memory)
+//	GET  api/config, PUT api/config    display levels (kept in memory)
+//	GET  api/ws/spectrum?device&width&fps   binary spectrum frames
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/gorilla/websocket"
+
+	"git.jonis.com.br/jmaurin/fd-datalink/web/demo"
+	"github.com/jmceara/fd-sdr/plotkit"
+)
+
+const (
+	maxBody      = 64 << 10
+	writeTimeout = 10 * time.Second
+	minWidthHz   = 2000
+	maxWidthHz   = 25000
+)
+
+// Options configure the handler.
+type Options struct {
+	Demo    bool
+	Version string
+	// Now is the clock of the demonstration; nil means time.Now.
+	Now func() time.Time
+}
+
+type handler struct {
+	o   Options
+	mux *http.ServeMux
+
+	mu      sync.Mutex
+	display plotkit.Display
+	widths  map[string]int
+}
+
+// New returns the API handler.
+func New(o Options) http.Handler {
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	h := &handler{o: o, mux: http.NewServeMux(), display: plotkit.Display{Levels: plotkit.LevelsAuto}, widths: map[string]int{}}
+	h.mux.HandleFunc("GET /api/status", h.status)
+	h.mux.HandleFunc("GET /api/demo", h.demo)
+	h.mux.HandleFunc("GET /api/channels", h.channels)
+	h.mux.HandleFunc("PUT /api/channels/{id}", h.putChannel)
+	h.mux.HandleFunc("GET /api/config", h.getConfig)
+	h.mux.HandleFunc("PUT /api/config", h.putConfig)
+	h.mux.HandleFunc("GET /api/ws/spectrum", h.wsSpectrum)
+	return h
+}
+
+// ServeHTTP implements http.Handler.
+func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	// a page of another origin must not be able to change anything
+	if r.Method != http.MethodGet && r.Header.Get("Content-Type") != "application/json" {
+		writeError(w, http.StatusUnsupportedMediaType, "content_type", "send application/json")
+		return
+	}
+	h.mux.ServeHTTP(w, r)
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v) // the client went away: nothing to do
+}
+
+func writeError(w http.ResponseWriter, code int, id, message string) {
+	writeJSON(w, code, map[string]string{"error": id, "message": message})
+}
+
+type statusDevice struct {
+	ID         string  `json:"id"`
+	State      string  `json:"state"`
+	Mode       string  `json:"mode"`
+	CentreHz   float64 `json:"centre_hz"`
+	SampleRate int     `json:"sample_rate"`
+}
+
+type statusChannel struct {
+	ID     string `json:"id"`
+	Device string `json:"device"`
+	Open   bool   `json:"open"`
+}
+
+type status struct {
+	Demo    bool   `json:"demo"`
+	Version string `json:"version"`
+	CPU     *int   `json:"cpu_percent,omitempty"`
+	Engine  struct {
+		Devices  []statusDevice  `json:"devices"`
+		Channels []statusChannel `json:"channels"`
+	} `json:"engine"`
+}
+
+func (h *handler) tick() uint64 {
+	return uint64(h.o.Now().UnixMilli()) / (1000 / demo.TicksPerSecond)
+}
+
+func (h *handler) status(w http.ResponseWriter, _ *http.Request) {
+	s := status{Demo: h.o.Demo, Version: h.o.Version}
+	s.Engine.Devices, s.Engine.Channels = []statusDevice{}, []statusChannel{}
+	if h.o.Demo {
+		cpu, tick := 2, h.tick()
+		s.CPU = &cpu
+		for _, d := range demo.Devices() {
+			s.Engine.Devices = append(s.Engine.Devices, statusDevice{ID: d.ID, State: "running", CentreHz: d.CentreHz, SampleRate: d.SampleRate})
+		}
+		for _, c := range demo.Channels() {
+			if !c.Voice {
+				s.Engine.Channels = append(s.Engine.Channels, statusChannel{ID: c.ID, Device: c.Device, Open: demo.Open(c.FreqHz, false, tick)})
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, s)
+}
+
+func (h *handler) demo(w http.ResponseWriter, _ *http.Request) {
+	if !h.o.Demo {
+		writeError(w, http.StatusNotFound, "not_demo", "not running in demonstration mode")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_, _ = w.Write(demo.Data())
+}
+
+type channel struct {
+	ID       string `json:"id"`
+	Label    string `json:"label"`
+	FreqHz   int64  `json:"freq_hz"`
+	Advanced struct {
+		BandwidthHz int `json:"bandwidth_hz,omitempty"`
+	} `json:"advanced"`
+	Live *struct {
+		Device string `json:"device"`
+	} `json:"live,omitempty"`
+}
+
+func (h *handler) channels(w http.ResponseWriter, _ *http.Request) {
+	items := []channel{}
+	if h.o.Demo {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		for _, c := range demo.Channels() {
+			if c.Voice {
+				continue
+			}
+			it := channel{ID: c.ID, Label: c.Label, FreqHz: c.FreqHz}
+			it.Advanced.BandwidthHz = h.widths[c.ID]
+			it.Live = &struct {
+				Device string `json:"device"`
+			}{c.Device}
+			items = append(items, it)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (h *handler) putChannel(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	known := false
+	for _, c := range demo.Channels() {
+		known = known || (h.o.Demo && !c.Voice && c.ID == id)
+	}
+	if !known {
+		writeError(w, http.StatusNotFound, "unknown_channel", "no channel "+strconv.Quote(id))
+		return
+	}
+	var c channel
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&c); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_json", err.Error())
+		return
+	}
+	if hz := c.Advanced.BandwidthHz; hz != 0 && (hz < minWidthHz || hz > maxWidthHz) {
+		writeError(w, http.StatusUnprocessableEntity, "bandwidth", "bandwidth_hz out of range")
+		return
+	}
+	h.mu.Lock()
+	h.widths[id] = c.Advanced.BandwidthHz
+	h.mu.Unlock()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type document struct {
+	Display plotkit.Display `json:"display"`
+}
+
+func (h *handler) getConfig(w http.ResponseWriter, _ *http.Request) {
+	h.mu.Lock()
+	d := document{h.display}
+	h.mu.Unlock()
+	writeJSON(w, http.StatusOK, d)
+}
+
+func (h *handler) putConfig(w http.ResponseWriter, r *http.Request) {
+	var d document
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&d); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_json", err.Error())
+		return
+	}
+	problems := map[string]string{}
+	d.Display.Validate(func(field, message string) { problems["display."+field] = message })
+	if len(problems) > 0 {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "invalid", "fields": problems})
+		return
+	}
+	h.mu.Lock()
+	h.display = d.Display
+	h.mu.Unlock()
+	writeJSON(w, http.StatusOK, d)
+}
+
+var upgrader = websocket.Upgrader{ReadBufferSize: 1024, WriteBufferSize: 16 << 10} // same origin only
+
+func (h *handler) wsSpectrum(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	idx := -1
+	var dev demo.Device
+	if h.o.Demo {
+		for i, d := range demo.Devices() {
+			if d.ID == q.Get("device") {
+				idx, dev = i, d
+			}
+		}
+	}
+	if idx < 0 {
+		writeError(w, http.StatusNotFound, "unknown_device", "no device "+strconv.Quote(q.Get("device")))
+		return
+	}
+	var p plotkit.Params
+	p.Width, _ = strconv.Atoi(q.Get("width"))
+	p.FPS, _ = strconv.Atoi(q.Get("fps"))
+	p.Clamp(demo.TicksPerSecond)
+	c, err := upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return // the upgrader already answered
+	}
+	defer c.Close()
+	c.SetReadLimit(1024)
+
+	// the reader ends with the connection; what it receives changes the width and the rate
+	asked := make(chan plotkit.Params, 1)
+	gone := make(chan struct{})
+	go func() {
+		defer close(gone)
+		defer func() { _ = recover() }() // a broken client must not take the server down
+		for {
+			var n plotkit.Params
+			if err := c.ReadJSON(&n); err != nil {
+				return
+			}
+			n.Clamp(demo.TicksPerSecond)
+			select {
+			case <-asked: // only the newest request matters
+			default:
+			}
+			asked <- n
+		}
+	}()
+
+	ticker := time.NewTicker(time.Second / time.Duration(p.FPS))
+	defer ticker.Stop()
+	var (
+		buf   []byte
+		pacer plotkit.Pacer
+	)
+	for {
+		select {
+		case <-gone:
+			return
+		case <-r.Context().Done():
+			return
+		case p = <-asked:
+			pacer.Reset()
+			ticker.Reset(time.Second / time.Duration(p.FPS))
+		case <-ticker.C:
+			if !pacer.Take() {
+				continue
+			}
+			buf = plotkit.AppendFrame(buf[:0], demo.Spectrum(dev, h.tick()), uint16(idx), p.Width)
+			start := time.Now()
+			_ = c.SetWriteDeadline(start.Add(writeTimeout))
+			if err := c.WriteMessage(websocket.BinaryMessage, buf); err != nil {
+				return
+			}
+			pacer.Sent(time.Since(start), p.FPS)
+		}
+	}
+}

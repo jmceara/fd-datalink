@@ -5,6 +5,16 @@
 | Module | Licence |
 |---|---|
 | `github.com/jmceara/fd-sdr` | Apache-2.0 (sister project) |
+| `github.com/gorilla/websocket` | BSD-2-Clause |
+| `golang.org/x/sys` (through fd-sdr) | BSD-3-Clause |
+
+## Included in the web interface
+
+| Component | Licence | Notice |
+|---|---|---|
+| Alpine.js 3.15.12 (`web/third_party/alpine.min.js`) | MIT, © 2019-2025 Caleb Porzio and contributors | banner in the file; https://github.com/alpinejs/alpine/blob/main/LICENSE.md |
+| Inter font (`web/fonts/Inter-*.woff2`) | SIL Open Font License 1.1 | `web/fonts/Inter-OFL.txt` |
+| JetBrains Mono font (`web/fonts/JetBrainsMono-*.woff2`) | SIL Open Font License 1.1 | `web/fonts/JetBrainsMono-OFL.txt` |
 
 ## Used at run time, not included and not linked
 
