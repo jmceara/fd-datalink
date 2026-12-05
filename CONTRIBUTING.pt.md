@@ -1,0 +1,78 @@
+# Como contribuir
+
+*[English](CONTRIBUTING.md)*
+
+Estas regras mantêm o código padronizado. Valem para qualquer mudança, de qualquer pessoa e com qualquer
+ferramenta.
+
+## Antes de enviar uma mudança
+
+```
+go vet -copylocks=false ./...
+go run ./internal/dev test
+go run ./internal/dev race           # precisa de um compilador C
+gofmt -l .                           # não deve listar nada
+```
+
+O executor avança o número de build: faça commit de `version/build.num` junto com a alteração (veja
+[docs/pt/compilacao.md](docs/pt/compilacao.md#versão-e-número-de-build)).
+
+Tudo precisa passar. Uma corrida de dados é um defeito a corrigir, nunca a esconder.
+
+## Código
+
+- Go, versão estável atual. Builds de produção usam `CGO_ENABLED=0`: sem cgo. Bibliotecas nativas são
+  carregadas em tempo de execução.
+- Somente plataformas de 64 bits.
+- Erros são retornados com contexto; sem panic em caminhos de produção; recupere nas fronteiras de
+  goroutine.
+- Toda goroutine tem dono e termina por um `context.Context`. Sem vazamentos: o programa roda por semanas.
+- Caminhos quentes não alocam memória; meça antes de otimizar e mantenha o benchmark.
+- Pacotes planos com uma responsabilidade, sem ciclos de importação, comentário em todo símbolo exportado.
+
+## Esta aplicação
+
+- A interface web é HTML, CSS e JavaScript puros, embutidos com `//go:embed`: sem etapa de build, sem
+  framework além do Alpine.js para estado local da tela. Nada é carregado de servidores de terceiros.
+- Todo texto da interface existe em `web/locales/en.json`, `pt.json` e `es.json`.
+- O espectro e a cascata (scripts, estilos, marcação, textos) ficam em `fd-sdr/plotkit`: altere lá. Esta
+  página só fornece o contrato do hospedeiro.
+- Login, sessões e tudo que é decisão desta aplicação ficam aqui, nunca na biblioteca SDR.
+- Endpoints que a interface consulta periodicamente respondem da memória, nunca do disco.
+- Segredos (senhas, tokens, o hash do administrador) são só de escrita na API e mascarados nos logs.
+- Programas externos rodam como processos separados, nunca são ligados ao binário.
+- O pacote deve continuar funcionando quando embutido numa aplicação hospedeira: não presuma o caminho raiz
+  nem o login próprio.
+
+## Testes
+
+- Toda funcionalidade vem com testes; toda correção vem com um teste de regressão.
+- Testes são determinísticos (sem `time.Sleep` como sincronização, sem portas fixas) e limpam o que criam.
+  Testes com hardware ficam atrás da tag de build `hw`.
+
+## Licenças
+
+- O projeto é Apache-2.0. **Nunca copie, porte ou derive código de software GPL, LGPL, AGPL ou outro
+  copyleft** (isso inclui acarsdec, dumpvdl2, dumphfdl, ACARS Hub e SatDump: nunca abra o código deles). Implemente a partir de especificações
+  públicas e cite-as.
+- Leia o arquivo de licença de uma dependência nova antes de adicioná-la (MIT, BSD, Apache-2.0 e ISC são
+  aceitas) e registre-a em `THIRD_PARTY_NOTICES.md`.
+- Arquivos portados mantêm o comentário de procedência.
+
+## Arquivos
+
+- UTF-8 sem BOM e fim de linha LF (`.ps1`, `.bat` e `.cmd` usam CRLF e somente ASCII).
+- Não envie binários, gravações, capturas IQ, segredos, dados reais de estações ou informações pessoais.
+- O repositório é autossuficiente: sem referências a projetos privados, documentos internos ou máquinas
+  pessoais (`internal/repoguard` verifica).
+
+## Documentação
+
+Mudança de comportamento, opção ou API atualiza a documentação na mesma mudança. O inglês é a referência
+(`docs/en/`); mantenha a versão em português (`docs/pt/`) em dia.
+
+**O README público faz parte do produto.** Toda mudança que afete o usuário ou o conteúdo que o README descreve (recursos, opções, requisitos, instalação, hardware suportado, capturas de tela, nomes, links) deve atualizar `README.md` e `README.pt.md` na mesma mudança, para que estejam sempre atuais. Mudança que altera um README sem o outro está incompleta.
+
+## Commits
+
+Pequenos e focados, um assunto cada, com uma mensagem que diga o que mudou e por quê.

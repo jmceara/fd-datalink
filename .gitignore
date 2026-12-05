@@ -1,0 +1,17 @@
+bin/
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+*.db
+*.db-*
+datalink.json
+*.cu8
+*.cs16
+*.cf32
+*.iq
+.env
+go.work
+go.work.sum
