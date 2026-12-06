@@ -225,3 +225,40 @@ func TestWatchSeesAnOutsideEdit(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestStorageDefaultsAndValidation(t *testing.T) {
+	c := Default()
+	s := c.Storage
+	if s.Backend != "sqlite" || *s.FlushIntervalSec != 900 || s.MaxBuffered != 20000 || *s.MinFreeDiskMB != 200 || s.Path != "datalink.db" {
+		t.Fatalf("%+v", s)
+	}
+	zero := 0
+	c.Storage.FlushIntervalSec = &zero // 0 means "at once" and must survive the defaults
+	c.ApplyDefaults()
+	if *c.Storage.FlushIntervalSec != 0 {
+		t.Fatal("an explicit 0 was replaced by the default")
+	}
+	c.Storage.Backend = "mariadb"
+	err := c.Validate()
+	var ve *ValidationError
+	if !errors.As(err, &ve) {
+		t.Fatalf("a database without host/name/user must be refused: %v", err)
+	}
+	c.Storage.Database.Host, c.Storage.Database.Name, c.Storage.Database.User = "db.local", "datalink", "dl"
+	c.Storage.Database.Password = "secret"
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if c.Public().Storage.Database.Password != "" {
+		t.Fatal("the database password must not leave through Public")
+	}
+	in := c.Public()
+	in.KeepSecrets(c)
+	if in.Storage.Database.Password != "secret" {
+		t.Fatal("an empty password from outside means unchanged")
+	}
+	c.Storage.Backend = "oracle"
+	if c.Validate() == nil {
+		t.Fatal("unknown backend accepted")
+	}
+}

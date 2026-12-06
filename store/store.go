@@ -115,6 +115,8 @@ type Backend interface {
 	Alerts(offset, limit int, onlyUnseen bool) (Page[Alert], error)
 	MarkAlertsSeen() error
 	Stats() (Stats, error)
+	// KnownRegistrations returns how many of regs have at least one stored message.
+	KnownRegistrations(regs []string) (int, error)
 	// Prune deletes messages older than msgs and alerts older than alerts (zero keeps all).
 	Prune(msgs, alerts time.Time) error
 	// MaxID is the largest message and alert ids in use.

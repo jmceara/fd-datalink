@@ -30,6 +30,7 @@ type Config struct {
 	Channels  []Channel `json:"channels"`
 	Outputs   []Output  `json:"outputs"`
 	Remotes   []Remote  `json:"remotes"`
+	Storage   Storage   `json:"storage"`
 	Retention Retention `json:"retention"`
 	Alerts    Alerts    `json:"alerts"`
 	Display   Display   `json:"display,omitzero"`
@@ -106,6 +107,37 @@ type Remote struct {
 	Enabled bool   `json:"enabled"`
 }
 
+// Storage says where the messages are kept and how often RAM is written out (see the design: protecting the SD card).
+type Storage struct {
+	// Backend is "sqlite" (default), "mariadb" or "postgres".
+	Backend string `json:"backend"`
+	// Path is the SQLite file (default datalink.db next to the configuration file).
+	Path string `json:"path,omitempty"`
+	// FlushIntervalSec is how often RAM is written to the database; absent means 900, 0 means at once.
+	FlushIntervalSec *int `json:"flush_interval_sec,omitempty"`
+	// MaxBuffered is the most messages kept in RAM (default 20000); the RAM is written out earlier when it is reached.
+	MaxBuffered int `json:"max_buffered,omitempty"`
+	// MinFreeDiskMB stops writing the SQLite file when the disk has less free space (default 200, 0 = no guard).
+	MinFreeDiskMB *int `json:"min_free_disk_mb,omitempty"`
+	// Database is the connection of an external backend.
+	Database Database `json:"database"`
+}
+
+// Database is the connection to MariaDB or PostgreSQL.
+type Database struct {
+	Host     string `json:"host,omitempty"`
+	Port     int    `json:"port,omitempty"`
+	Name     string `json:"name,omitempty"`
+	User     string `json:"user,omitempty"`
+	Password Secret `json:"password,omitempty"`
+	// TLS asks for an encrypted connection: "" (the server's default), "required" or "skip-verify".
+	TLS string `json:"tls,omitempty"`
+	// TimeoutSec bounds a connection attempt and each statement (default 10).
+	TimeoutSec int `json:"timeout_sec,omitempty"`
+	// MaxConns limits the pool (default 4).
+	MaxConns int `json:"max_conns,omitempty"`
+}
+
 // Retention is how long messages and alerts are kept.
 type Retention struct {
 	MessagesDays int `json:"messages_days"`
@@ -140,6 +172,7 @@ type WebAuth struct {
 func (c *Config) Public() *Config {
 	p := c.Clone()
 	p.Web.Auth.PasswordHash = ""
+	p.Storage.Database.Password = ""
 	for i := range p.Outputs {
 		p.Outputs[i].Password = ""
 	}
@@ -150,6 +183,9 @@ func (c *Config) Public() *Config {
 // accepted from there, and an empty output password means "unchanged".
 func (c *Config) KeepSecrets(stored *Config) {
 	c.Web.Auth.PasswordHash = stored.Web.Auth.PasswordHash
+	if c.Storage.Database.Password == "" {
+		c.Storage.Database.Password = stored.Storage.Database.Password
+	}
 	old := map[string]Secret{}
 	for _, o := range stored.Outputs {
 		old[o.ID] = o.Password

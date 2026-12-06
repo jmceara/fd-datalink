@@ -1,0 +1,223 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
+
+	"git.jonis.com.br/jmaurin/fd-datalink/config"
+	"git.jonis.com.br/jmaurin/fd-datalink/engine"
+	"git.jonis.com.br/jmaurin/fd-datalink/message"
+	"git.jonis.com.br/jmaurin/fd-datalink/store"
+)
+
+var d0 = time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+
+type clk struct{ t time.Time }
+
+func (c *clk) now() time.Time { return c.t }
+
+// live returns a handler over a real engine and a real SQLite store, with n messages ingested.
+func live(t *testing.T, n int, mut func(*Options)) (http.Handler, *engine.Engine, *clk) {
+	t.Helper()
+	be, err := store.OpenSQLite(filepath.Join(t.TempDir(), "a.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, _ := store.NewBuffered(be, store.BufferedConfig{})
+	t.Cleanup(func() { st.Close() })
+	ck := &clk{t: d0}
+	e, err := engine.New(engine.Config{Store: st, Now: ck.now,
+		Alerts: func() config.Alerts { return config.Alerts{Watched: []string{"PR-AAA"}} }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	texts := []string{"POSN-23.4S046.5W", "SBGR 061200Z 18008KT 9999 FEW030 25/18 Q1015", "HELLO"}
+	for i := 0; i < n; i++ {
+		e.Ingest(message.Message{Time: d0.Add(time.Duration(i) * time.Second), Mode: message.ModeACARS, Direction: message.DirDownlink,
+			Registration: []string{"PR-AAA", "PT-BBB", "N123AB"}[i%3], Flight: "G3" + string(rune('0'+i%10)), Label: "H1", BlockID: '1',
+			Text: texts[i%3], FreqHz: 131.55e6, Blocks: 1, Copies: 1, MsgNo: fmt.Sprintf("M%02dA", i)})
+	}
+	ck.t = ck.t.Add(10 * time.Second)
+	e.Tick()
+	o := Options{Store: st, Engine: e, Now: ck.now}
+	if mut != nil {
+		mut(&o)
+	}
+	return New(o), e, ck
+}
+
+func get[T any](t *testing.T, h http.Handler, path string) (T, int) {
+	t.Helper()
+	rec := call(t, h, "GET", path, "")
+	var v T
+	if rec.Code == http.StatusOK {
+		if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil {
+			t.Fatalf("%s: %v: %s", path, err, rec.Body)
+		}
+	}
+	return v, rec.Code
+}
+
+func TestMessagesArePagedWithTheEnvelope(t *testing.T) {
+	h, _, _ := live(t, 30, nil)
+	p, code := get[list[messageJSON]](t, h, "/api/messages?limit=10&offset=5")
+	if code != 200 || p.Total != 30 || p.Count != 10 || p.Limit != 10 || p.Offset != 5 {
+		t.Fatalf("%d %+v", code, p)
+	}
+	if !p.Items[0].Time.After(p.Items[9].Time) {
+		t.Fatal("newest first by default")
+	}
+	asc, _ := get[list[messageJSON]](t, h, "/api/messages?sort=time&dir=asc&limit=2")
+	if asc.Items[0].ID != 1 {
+		t.Fatalf("%+v", asc.Items[0])
+	}
+	big, _ := get[list[messageJSON]](t, h, "/api/messages?limit=100000")
+	if big.Limit != store.MaxLimit {
+		t.Fatalf("limit not clamped: %d", big.Limit)
+	}
+	if _, code := get[list[messageJSON]](t, h, "/api/messages?sort=text"); code != 400 {
+		t.Fatalf("bad sort = %d", code)
+	}
+}
+
+func TestMessageFiltersAndDecodedParts(t *testing.T) {
+	h, _, _ := live(t, 30, nil)
+	p, _ := get[list[messageJSON]](t, h, "/api/messages?filter_registration=pr-aaa&limit=500")
+	if p.Total != 10 {
+		t.Fatalf("registration filter: %d", p.Total)
+	}
+	if p.Items[0].Country == nil || p.Items[0].Country.ISO != "BR" || p.Items[0].Description == "" {
+		t.Fatalf("%+v", p.Items[0])
+	}
+	w, _ := get[list[messageJSON]](t, h, "/api/messages?filter_text=SBGR&lang=pt&limit=500")
+	if w.Total != 10 || len(w.Items[0].Weather) != 1 || w.Items[0].Weather[0].Raw == "" || w.Items[0].Weather[0].Decoded == nil {
+		t.Fatalf("weather must carry raw and decoded: %+v", w.Items[0].Weather)
+	}
+	cat := p.Items[0].Category
+	if c, _ := get[list[messageJSON]](t, h, "/api/messages?filter_category="+cat+"&filter_registration=PR-AAA"); c.Total != 10 {
+		t.Fatalf("category filter %q: %d", cat, c.Total)
+	}
+	if n, _ := get[list[messageJSON]](t, h, "/api/messages?filter_mode=vdl2"); n.Total != 0 || n.Items == nil {
+		t.Fatalf("the list must be an array even when empty: %+v", n)
+	}
+	if s, _ := get[list[messageJSON]](t, h, "/api/messages?since="+d0.Add(25*time.Second).Format(time.RFC3339)); s.Total != 5 {
+		t.Fatalf("since: %d", s.Total)
+	}
+}
+
+func TestAircraftAlertsAndStats(t *testing.T) {
+	h, _, _ := live(t, 30, nil)
+	a, _ := get[list[aircraftJSON]](t, h, "/api/aircraft?sort=registration&dir=asc")
+	if a.Total != 3 || a.Items[0].Registration != "N123AB" || a.Items[0].Messages != 10 {
+		t.Fatalf("%+v", a)
+	}
+	al, _ := get[list[alertJSON]](t, h, "/api/alerts?limit=3")
+	if al.Total != 10 || al.Count != 3 {
+		t.Fatalf("%+v", al)
+	}
+	if rec := call(t, h, "POST", "/api/alerts/seen", "{}"); rec.Code != http.StatusNoContent {
+		t.Fatal(rec.Code)
+	}
+	if al, _ := get[list[alertJSON]](t, h, "/api/alerts?filter_seen=false"); al.Total != 0 {
+		t.Fatalf("%+v", al)
+	}
+	st, _ := get[statsJSON](t, h, "/api/stats")
+	if st.Messages != 30 || st.Aircraft != 3 || st.Received != 30 {
+		t.Fatalf("%+v", st)
+	}
+}
+
+func TestStatsAreServedFromMemoryForASecond(t *testing.T) {
+	h, e, ck := live(t, 3, nil)
+	first, _ := get[statsJSON](t, h, "/api/stats")
+	e.Ingest(message.Message{Time: d0, Registration: "PR-ZZZ", Label: "H1", BlockID: '1', Text: "X", Blocks: 1, Copies: 1})
+	ck.t = ck.t.Add(10 * time.Millisecond)
+	e.Tick()
+	if again, _ := get[statsJSON](t, h, "/api/stats"); again.Messages != first.Messages {
+		t.Fatal("the cache must hold within a second")
+	}
+	ck.t = ck.t.Add(2 * time.Second)
+	e.Tick()
+	if later, _ := get[statsJSON](t, h, "/api/stats"); later.Messages != first.Messages+1 {
+		t.Fatalf("%d then %d", first.Messages, later.Messages)
+	}
+}
+
+func TestStationsAndReceiversArePaged(t *testing.T) {
+	h, _, _ := live(t, 0, nil)
+	if s, code := get[list[stationJSON]](t, h, "/api/stations"); code != 200 || s.Total != 0 || s.Items == nil {
+		t.Fatalf("%d %+v", code, s)
+	}
+	if _, code := get[list[stationJSON]](t, h, "/api/stations?sort=nope"); code != 400 {
+		t.Fatal(code)
+	}
+	if r, code := get[list[receiverJSON]](t, h, "/api/receivers?limit=5"); code != 200 || r.Limit != 5 || r.Items == nil {
+		t.Fatalf("%d %+v", code, r)
+	}
+}
+
+func TestDataRoutesWithoutAStoreAre404(t *testing.T) {
+	h := New(Options{})
+	for _, p := range []string{"/api/messages", "/api/aircraft", "/api/alerts", "/api/stats"} {
+		if code := call(t, h, "GET", p, "").Code; code != http.StatusNotFound {
+			t.Errorf("%s = %d", p, code)
+		}
+	}
+	if code := call(t, h, "GET", "/api/ws/messages", "").Code; code != http.StatusNotFound {
+		t.Errorf("ws = %d", code)
+	}
+}
+
+func TestStatusNamesWhatTheHostManages(t *testing.T) {
+	h, _, _ := live(t, 0, func(o *Options) { o.Managed = []string{"storage"} })
+	s, _ := get[status](t, h, "/api/status")
+	if len(s.Managed) != 1 || s.Managed[0] != "storage" {
+		t.Fatalf("%+v", s.Managed)
+	}
+	if rec := call(t, h, "PUT", "/api/config", `{"storage":{"backend":"sqlite"}}`); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "managed_by_host") {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if rec := call(t, h, "PUT", "/api/config", `{"retention":{"messages_days":10,"alerts_days":20}}`); rec.Code != http.StatusOK {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestWebSocketPushesLiveMessages(t *testing.T) {
+	h, e, ck := live(t, 0, nil)
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	c, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http")+"/api/ws/messages", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	// the subscription is registered before the upgrade finishes answering; give the handler a moment
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		e.Ingest(message.Message{Time: d0, Registration: "PR-AAA", Flight: "G31", Label: "H1", BlockID: '1', Text: "POSN-23.4S046.5W", Blocks: 1, Copies: 1})
+		ck.t = ck.t.Add(10 * time.Second)
+		e.Tick()
+		_ = c.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+		_, b, err := c.ReadMessage()
+		if err != nil {
+			continue
+		}
+		var got struct {
+			Message messageJSON `json:"message"`
+			Alerts  []alertJSON `json:"alerts"`
+		}
+		if err := json.Unmarshal(b, &got); err != nil || got.Message.Registration != "PR-AAA" || len(got.Alerts) != 1 {
+			t.Fatalf("%v %s", err, b)
+		}
+		return
+	}
+	t.Fatal("no message arrived over the WebSocket")
+}

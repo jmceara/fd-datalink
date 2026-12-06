@@ -9,6 +9,11 @@ const (
 	DefaultAlertsDays   = 120
 	DefaultKeepDays     = 30
 	DefaultAirframes    = "feed.airframes.io:5550"
+	// DefaultFlushSec is 15 minutes: the SD card of a small computer is written at most this often.
+	DefaultFlushSec      = 900
+	DefaultMaxBuffered   = 20000
+	DefaultMinFreeDiskMB = 200
+	DefaultSQLiteFile    = "datalink.db"
 )
 
 // Default is the document of a first run: nothing configured, login on.
@@ -29,6 +34,29 @@ func (c *Config) ApplyDefaults() {
 	}
 	if c.Web.Listen == "" {
 		c.Web.Listen = DefaultListen
+	}
+	if c.Storage.Backend == "" {
+		c.Storage.Backend = "sqlite"
+	}
+	if c.Storage.Path == "" {
+		c.Storage.Path = DefaultSQLiteFile
+	}
+	if c.Storage.FlushIntervalSec == nil {
+		v := DefaultFlushSec
+		c.Storage.FlushIntervalSec = &v
+	}
+	if c.Storage.MaxBuffered == 0 {
+		c.Storage.MaxBuffered = DefaultMaxBuffered
+	}
+	if c.Storage.MinFreeDiskMB == nil {
+		v := DefaultMinFreeDiskMB
+		c.Storage.MinFreeDiskMB = &v
+	}
+	if c.Storage.Database.TimeoutSec == 0 {
+		c.Storage.Database.TimeoutSec = 10
+	}
+	if c.Storage.Database.MaxConns == 0 {
+		c.Storage.Database.MaxConns = 4
 	}
 	if c.Retention.MessagesDays == 0 {
 		c.Retention.MessagesDays = DefaultMessagesDays

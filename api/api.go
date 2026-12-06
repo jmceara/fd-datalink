@@ -23,6 +23,8 @@ import (
 	"github.com/gorilla/websocket"
 
 	"git.jonis.com.br/jmaurin/fd-datalink/config"
+	"git.jonis.com.br/jmaurin/fd-datalink/engine"
+	"git.jonis.com.br/jmaurin/fd-datalink/store"
 	"git.jonis.com.br/jmaurin/fd-datalink/web/demo"
 	"github.com/jmceara/fd-sdr/plotkit"
 )
@@ -51,6 +53,13 @@ type Options struct {
 	Now func() time.Time
 	// Logf reports events; nil discards them.
 	Logf func(format string, args ...any)
+	// Store and Engine are the live data; nil (the demonstration, or an instance that receives nothing)
+	// answers the data routes with 404.
+	Store  *store.Buffered
+	Engine *engine.Engine
+	// Managed lists the configuration sections the host application controls ("storage", ...): the status
+	// reports them so the interface can hide the forms.
+	Managed []string
 }
 
 type handler struct {
@@ -60,6 +69,7 @@ type handler struct {
 
 	mu     sync.Mutex
 	widths map[string]int // filter widths of the demonstration channels
+	statsC statsCache
 }
 
 // New returns the API handler.
@@ -86,6 +96,14 @@ func New(o Options) http.Handler {
 	h.mux.HandleFunc("GET /api/config", h.getConfig)
 	h.mux.HandleFunc("PUT /api/config", h.putConfig)
 	h.mux.HandleFunc("GET /api/ws/spectrum", h.wsSpectrum)
+	h.mux.HandleFunc("GET /api/messages", h.messages)
+	h.mux.HandleFunc("GET /api/aircraft", h.aircraft)
+	h.mux.HandleFunc("GET /api/stations", h.stations)
+	h.mux.HandleFunc("GET /api/receivers", h.receivers)
+	h.mux.HandleFunc("GET /api/alerts", h.alerts)
+	h.mux.HandleFunc("POST /api/alerts/seen", h.alertsSeen)
+	h.mux.HandleFunc("GET /api/stats", h.stats)
+	h.mux.HandleFunc("GET /api/ws/messages", h.wsMessages)
 	return h
 }
 
@@ -167,6 +185,8 @@ type status struct {
 	Demo    bool   `json:"demo"`
 	Version string `json:"version"`
 	CPU     *int   `json:"cpu_percent,omitempty"`
+	// Managed are the configuration sections the host application controls.
+	Managed []string `json:"managed"`
 	Engine  struct {
 		Devices  []statusDevice  `json:"devices"`
 		Channels []statusChannel `json:"channels"`
@@ -178,7 +198,7 @@ func (h *handler) tick() uint64 {
 }
 
 func (h *handler) status(w http.ResponseWriter, _ *http.Request) {
-	s := status{Demo: h.o.Demo, Version: h.o.Version}
+	s := status{Demo: h.o.Demo, Version: h.o.Version, Managed: append([]string{}, h.o.Managed...)}
 	s.Engine.Devices, s.Engine.Channels = []statusDevice{}, []statusChannel{}
 	if h.o.Demo {
 		cpu, tick := 2, h.tick()
@@ -299,6 +319,12 @@ func (h *handler) putConfig(w http.ResponseWriter, r *http.Request) {
 	var sections map[string]json.RawMessage
 	if !readJSON(w, r, &sections) {
 		return
+	}
+	for _, m := range h.o.Managed {
+		if _, ok := sections[m]; ok {
+			writeError(w, http.StatusConflict, "managed_by_host", "the section "+m+" is controlled by the host application")
+			return
+		}
 	}
 	var badBody error
 	saved, err := h.o.Config.Update(func(c *config.Config) error {

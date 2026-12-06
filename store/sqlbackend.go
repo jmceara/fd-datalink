@@ -328,6 +328,26 @@ func (s *SQL) Stats() (Stats, error) {
 	return st, err
 }
 
+// KnownRegistrations implements Backend.
+func (s *SQL) KnownRegistrations(regs []string) (int, error) {
+	total := 0
+	for len(regs) > 0 {
+		n := min(len(regs), 200)
+		p := &ph{d: s.d}
+		marks := make([]string, n)
+		for i := 0; i < n; i++ {
+			marks[i] = p.add(regs[i])
+		}
+		var c int
+		if err := s.db.QueryRow("SELECT COUNT(*) FROM (SELECT reg FROM messages WHERE reg IN ("+strings.Join(marks, ",")+") GROUP BY reg) t", p.args...).Scan(&c); err != nil {
+			return 0, err
+		}
+		total += c
+		regs = regs[n:]
+	}
+	return total, nil
+}
+
 // Prune implements Backend.
 func (s *SQL) Prune(msgs, alerts time.Time) error {
 	if !msgs.IsZero() {

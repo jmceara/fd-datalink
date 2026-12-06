@@ -75,6 +75,7 @@ func (c *Config) Validate() error {
 	c.validateChannels(add, devices)
 	c.validateOutputs(add)
 	c.validateRemotes(add)
+	c.validateStorage(add)
 	validateDays(add, "retention.messages_days", c.Retention.MessagesDays)
 	validateDays(add, "retention.alerts_days", c.Retention.AlertsDays)
 	validateEntries(add, "alerts.watched", c.Alerts.Watched)
@@ -258,4 +259,49 @@ func hostPort(s string, listen bool) bool {
 func urlWith(s string, schemes ...string) bool {
 	u, err := url.Parse(s)
 	return err == nil && u.Host != "" && set(schemes...)[u.Scheme]
+}
+
+var backends = set("sqlite", "mariadb", "postgres")
+
+func (c *Config) validateStorage(add adder) {
+	s := c.Storage
+	if !backends[s.Backend] {
+		add("storage.backend", "must be sqlite, mariadb or postgres")
+	}
+	if s.FlushIntervalSec != nil && (*s.FlushIntervalSec < 0 || *s.FlushIntervalSec > 86400) {
+		add("storage.flush_interval_sec", "must be within 0..86400")
+	}
+	if s.MaxBuffered < 100 || s.MaxBuffered > 1_000_000 {
+		add("storage.max_buffered", "must be within 100..1000000")
+	}
+	if s.MinFreeDiskMB != nil && (*s.MinFreeDiskMB < 0 || *s.MinFreeDiskMB > 1_000_000) {
+		add("storage.min_free_disk_mb", "must be within 0..1000000")
+	}
+	if len(s.Path) > 512 || strings.ContainsRune(s.Path, 0) {
+		add("storage.path", "is not a valid path")
+	}
+	if s.Backend == "mariadb" || s.Backend == "postgres" {
+		d := s.Database
+		if d.Host == "" || strings.ContainsAny(d.Host, " /\\@?#") {
+			add("storage.database.host", "must be a host name or address")
+		}
+		if d.Port < 0 || d.Port > 65535 {
+			add("storage.database.port", "must be within 0..65535")
+		}
+		if d.Name == "" || len(d.Name) > 64 {
+			add("storage.database.name", "must have 1..64 characters")
+		}
+		if d.User == "" || len(d.User) > 64 {
+			add("storage.database.user", "must have 1..64 characters")
+		}
+		if d.TLS != "" && d.TLS != "required" && d.TLS != "skip-verify" {
+			add("storage.database.tls", "must be empty, required or skip-verify")
+		}
+		if d.TimeoutSec < 1 || d.TimeoutSec > 300 {
+			add("storage.database.timeout_sec", "must be within 1..300")
+		}
+		if d.MaxConns < 1 || d.MaxConns > 64 {
+			add("storage.database.max_conns", "must be within 1..64")
+		}
+	}
 }

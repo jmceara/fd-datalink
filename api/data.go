@@ -1,0 +1,517 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/gorilla/websocket"
+
+	"git.jonis.com.br/jmaurin/fd-datalink/apps"
+	"git.jonis.com.br/jmaurin/fd-datalink/engine"
+	"git.jonis.com.br/jmaurin/fd-datalink/message"
+	"git.jonis.com.br/jmaurin/fd-datalink/store"
+)
+
+// list is the envelope of every paginated answer.
+type list[T any] struct {
+	Items  []T `json:"items"`
+	Total  int `json:"total"`
+	Count  int `json:"count"`
+	Limit  int `json:"limit"`
+	Offset int `json:"offset"`
+}
+
+func envelope[T any](items []T, total, offset, limit int) list[T] {
+	if items == nil {
+		items = []T{}
+	}
+	return list[T]{Items: items, Total: total, Count: len(items), Limit: limit, Offset: offset}
+}
+
+// paging reads limit and offset; the store clamps them, in-memory lists use clamp.
+func paging(r *http.Request) (offset, limit int) {
+	q := r.URL.Query()
+	offset, _ = strconv.Atoi(q.Get("offset"))
+	limit, _ = strconv.Atoi(q.Get("limit"))
+	if offset < 0 {
+		offset = 0
+	}
+	if limit <= 0 {
+		limit = store.DefaultLimit
+	}
+	if limit > store.MaxLimit {
+		limit = store.MaxLimit
+	}
+	return
+}
+
+// pageOf cuts one page out of an in-memory list.
+func pageOf[T any](all []T, offset, limit int) list[T] {
+	var items []T
+	if offset < len(all) {
+		end := min(offset+limit, len(all))
+		items = all[offset:end]
+	}
+	return envelope(items, len(all), offset, limit)
+}
+
+func wantDesc(r *http.Request, def bool) *bool {
+	switch r.URL.Query().Get("dir") {
+	case "asc":
+		v := false
+		return &v
+	case "desc":
+		v := true
+		return &v
+	}
+	return &def
+}
+
+func lang(r *http.Request) string {
+	switch l := r.URL.Query().Get("lang"); l {
+	case "pt", "es", "en":
+		return l
+	}
+	return "en"
+}
+
+func parseTime(s string) time.Time {
+	if s == "" {
+		return time.Time{}
+	}
+	if ms, err := strconv.ParseInt(s, 10, 64); err == nil {
+		return time.UnixMilli(ms)
+	}
+	t, _ := time.Parse(time.RFC3339, s)
+	return t
+}
+
+type countryJSON struct {
+	ISO  string `json:"iso"`
+	Name string `json:"name"`
+}
+
+type positionJSON struct {
+	Lat      float64 `json:"lat"`
+	Lon      float64 `json:"lon"`
+	AltFt    *int    `json:"alt_ft,omitempty"`
+	Waypoint string  `json:"waypoint,omitempty"`
+	Next     string  `json:"next,omitempty"`
+	Time     string  `json:"time,omitempty"`
+	Format   string  `json:"format,omitempty"`
+}
+
+type weatherJSON struct {
+	Kind    string `json:"kind"`
+	Station string `json:"station,omitempty"`
+	Raw     string `json:"raw"`
+	// Decoded is the structured reading; the raw text is always present beside it.
+	Decoded any `json:"decoded"`
+}
+
+type messageJSON struct {
+	ID           int64           `json:"id"`
+	Time         time.Time       `json:"time"`
+	Mode         string          `json:"mode"`
+	Direction    string          `json:"direction"`
+	Registration string          `json:"registration"`
+	Flight       string          `json:"flight"`
+	Label        string          `json:"label"`
+	Sublabel     string          `json:"sublabel,omitempty"`
+	Description  string          `json:"description,omitempty"`
+	MsgNo        string          `json:"msgno,omitempty"`
+	Text         string          `json:"text"`
+	FreqMHz      float64         `json:"freq_mhz"`
+	Channel      int             `json:"channel"`
+	LevelDB      float64         `json:"level_db"`
+	Corrected    int             `json:"corrected"`
+	Blocks       int             `json:"blocks"`
+	Incomplete   bool            `json:"incomplete"`
+	Copies       int             `json:"copies"`
+	Station      string          `json:"station,omitempty"`
+	Category     string          `json:"category"`
+	Country      *countryJSON    `json:"country,omitempty"`
+	Position     *positionJSON   `json:"position,omitempty"`
+	Weather      []weatherJSON   `json:"weather,omitempty"`
+	ARINC622     json.RawMessage `json:"arinc622,omitempty"`
+	MIAM         json.RawMessage `json:"miam,omitempty"`
+	Media        json.RawMessage `json:"media,omitempty"`
+}
+
+// rawJSON marshals v, or returns nil when it cannot be represented (a NaN in a decoded float): one odd
+// message must never fail a whole page.
+func rawJSON(v any) json.RawMessage {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil
+	}
+	return b
+}
+
+func toMessage(rec store.Record, lg string) messageJSON {
+	m := rec.Msg
+	an := apps.Analyze(m, lg)
+	out := messageJSON{
+		ID: rec.ID, Time: m.Time.UTC(), Mode: m.Mode.String(), Direction: m.Direction.String(),
+		Registration: m.Registration, Flight: m.Flight, Label: m.Label, Sublabel: m.Sublabel, Description: an.Description,
+		MsgNo: m.MsgNo, Text: m.Text, FreqMHz: m.FreqHz / 1e6, Channel: m.Channel, LevelDB: m.LevelDB, Corrected: m.Corrected,
+		Blocks: m.Blocks, Incomplete: m.Incomplete, Copies: m.Copies, Station: m.Station, Category: string(an.Category),
+	}
+	if an.Country != nil {
+		out.Country = &countryJSON{ISO: an.Country.ISO, Name: an.Country.Name}
+	}
+	if p := an.Position; p != nil {
+		pj := &positionJSON{Lat: p.Lat, Lon: p.Lon, Waypoint: p.Waypoint, Next: p.Next, Time: p.Time, Format: p.Format}
+		if p.HasAlt {
+			alt := p.AltFt
+			pj.AltFt = &alt
+		}
+		out.Position = pj
+	}
+	for _, w := range an.Weather {
+		out.Weather = append(out.Weather, weatherJSON{Kind: w.Kind, Station: w.Station, Raw: w.Raw, Decoded: w.Decode()})
+	}
+	if an.ARINC622 != nil {
+		out.ARINC622 = rawJSON(an.ARINC622)
+	}
+	if an.MIAM != nil {
+		out.MIAM = rawJSON(an.MIAM)
+	}
+	if an.Media != nil {
+		out.Media = rawJSON(an.Media)
+	}
+	return out
+}
+
+func (h *handler) needStore(w http.ResponseWriter) bool {
+	if h.o.Store == nil {
+		writeError(w, http.StatusNotFound, "no_store", "this instance keeps no messages")
+		return false
+	}
+	return true
+}
+
+func (h *handler) messageQuery(r *http.Request) (store.Query, bool) {
+	v := r.URL.Query()
+	q := store.Query{
+		Search: v.Get("filter_text"), Registration: v.Get("filter_registration"), Flight: v.Get("filter_flight"),
+		Label: v.Get("filter_label"), Category: v.Get("filter_category"),
+		Since: parseTime(v.Get("since")), Until: parseTime(v.Get("until")),
+		Sort: v.Get("sort"), Desc: wantDesc(r, true),
+	}
+	switch v.Get("filter_mode") {
+	case "acars":
+		q.Mode = message.ModeACARS
+	case "vdl2":
+		q.Mode = message.ModeVDL2
+	case "hfdl":
+		q.Mode = message.ModeHFDL
+	case "satcom":
+		q.Mode = message.ModeSatellite
+	}
+	switch v.Get("filter_direction") {
+	case "uplink":
+		q.Direction = message.DirUplink
+	case "downlink":
+		q.Direction = message.DirDownlink
+	}
+	q.Offset, q.Limit = paging(r)
+	return q, true
+}
+
+func (h *handler) messages(w http.ResponseWriter, r *http.Request) {
+	if !h.needStore(w) {
+		return
+	}
+	q, _ := h.messageQuery(r)
+	pg, err := h.o.Store.Query(q)
+	if err != nil {
+		h.storeError(w, err)
+		return
+	}
+	lg := lang(r)
+	items := make([]messageJSON, 0, len(pg.Items))
+	for _, rec := range pg.Items {
+		items = append(items, toMessage(rec, lg))
+	}
+	writeJSON(w, http.StatusOK, envelope(items, pg.Total, pg.Offset, pg.Limit))
+}
+
+func (h *handler) storeError(w http.ResponseWriter, err error) {
+	if err == store.ErrBadSort {
+		writeError(w, http.StatusBadRequest, "bad_sort", "unknown sort column")
+		return
+	}
+	h.o.Logf("store: %v", err)
+	writeError(w, http.StatusInternalServerError, "store_failed", "the database could not answer")
+}
+
+type aircraftJSON struct {
+	Registration string    `json:"registration"`
+	Country      string    `json:"country,omitempty"`
+	Messages     int       `json:"messages"`
+	First        time.Time `json:"first"`
+	Last         time.Time `json:"last"`
+	Flight       string    `json:"flight,omitempty"`
+	FreqMHz      float64   `json:"freq_mhz"`
+	Label        string    `json:"label,omitempty"`
+}
+
+func (h *handler) aircraft(w http.ResponseWriter, r *http.Request) {
+	if !h.needStore(w) {
+		return
+	}
+	q := store.AircraftQuery{Search: r.URL.Query().Get("filter_text"), Sort: r.URL.Query().Get("sort"), Desc: wantDesc(r, true)}
+	q.Offset, q.Limit = paging(r)
+	pg, err := h.o.Store.Aircraft(q)
+	if err != nil {
+		h.storeError(w, err)
+		return
+	}
+	items := make([]aircraftJSON, 0, len(pg.Items))
+	for _, a := range pg.Items {
+		items = append(items, aircraftJSON{a.Registration, a.Country, a.Messages, a.First.UTC(), a.Last.UTC(), a.Flight, a.FreqHz / 1e6, a.Label})
+	}
+	writeJSON(w, http.StatusOK, envelope(items, pg.Total, pg.Offset, pg.Limit))
+}
+
+type alertJSON struct {
+	ID        int64     `json:"id"`
+	Time      time.Time `json:"time"`
+	MessageID int64     `json:"message_id"`
+	Rule      string    `json:"rule"`
+	Match     string    `json:"match"`
+	Seen      bool      `json:"seen"`
+}
+
+func (h *handler) alerts(w http.ResponseWriter, r *http.Request) {
+	if !h.needStore(w) {
+		return
+	}
+	off, lim := paging(r)
+	pg, err := h.o.Store.Alerts(off, lim, r.URL.Query().Get("filter_seen") == "false")
+	if err != nil {
+		h.storeError(w, err)
+		return
+	}
+	items := make([]alertJSON, 0, len(pg.Items))
+	for _, a := range pg.Items {
+		items = append(items, alertJSON{a.ID, a.Time.UTC(), a.MessageID, a.Rule, a.Match, a.Seen})
+	}
+	writeJSON(w, http.StatusOK, envelope(items, pg.Total, pg.Offset, pg.Limit))
+}
+
+func (h *handler) alertsSeen(w http.ResponseWriter, _ *http.Request) {
+	if !h.needStore(w) {
+		return
+	}
+	if err := h.o.Store.MarkAlertsSeen(); err != nil {
+		h.storeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type stationJSON struct {
+	Address  string    `json:"address"`
+	IATA     string    `json:"iata,omitempty"`
+	ICAO     string    `json:"icao,omitempty"`
+	Lat      *float64  `json:"lat,omitempty"`
+	Lon      *float64  `json:"lon,omitempty"`
+	FreqsMHz []float64 `json:"freqs_mhz"`
+	LastSeen time.Time `json:"last_seen"`
+	Count    int       `json:"count"`
+}
+
+func (h *handler) stations(w http.ResponseWriter, r *http.Request) {
+	off, lim := paging(r)
+	var all []stationJSON
+	if h.o.Engine != nil {
+		needle := strings.ToLower(r.URL.Query().Get("filter_text"))
+		for _, g := range h.o.Engine.GroundStations() {
+			if needle != "" && !strings.Contains(strings.ToLower(g.Address+" "+g.IATA+" "+g.ICAO), needle) {
+				continue
+			}
+			s := stationJSON{Address: g.Address, IATA: g.IATA, ICAO: g.ICAO, FreqsMHz: append([]float64{}, g.FreqsMHz...), LastSeen: g.LastSeen.UTC(), Count: g.Count}
+			if g.HasPos {
+				lat, lon := g.Lat, g.Lon
+				s.Lat, s.Lon = &lat, &lon
+			}
+			all = append(all, s)
+		}
+	}
+	desc := *wantDesc(r, true)
+	key := r.URL.Query().Get("sort")
+	if key != "" && key != "last_seen" && key != "address" && key != "count" && key != "icao" {
+		writeError(w, http.StatusBadRequest, "bad_sort", "unknown sort column")
+		return
+	}
+	sort.SliceStable(all, func(i, j int) bool {
+		a, b := all[i], all[j]
+		var c int
+		switch key {
+		case "address":
+			c = strings.Compare(a.Address, b.Address)
+		case "icao":
+			c = strings.Compare(a.ICAO, b.ICAO)
+		case "count":
+			c = a.Count - b.Count
+		default:
+			c = a.LastSeen.Compare(b.LastSeen)
+		}
+		if c == 0 {
+			c = strings.Compare(a.Address, b.Address)
+		}
+		if desc {
+			return c > 0
+		}
+		return c < 0
+	})
+	writeJSON(w, http.StatusOK, pageOf(all, off, lim))
+}
+
+type receiverJSON struct {
+	ID      string `json:"id"`
+	Driver  string `json:"driver"`
+	Enabled bool   `json:"enabled"`
+	URL     string `json:"url,omitempty"`
+	Serial  string `json:"serial,omitempty"`
+}
+
+func (h *handler) receivers(w http.ResponseWriter, r *http.Request) {
+	off, lim := paging(r)
+	var all []receiverJSON
+	for _, d := range h.o.Config.Current().Devices {
+		all = append(all, receiverJSON{d.ID, d.Driver, d.Enabled, d.URL, d.Serial})
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].ID < all[j].ID })
+	writeJSON(w, http.StatusOK, pageOf(all, off, lim))
+}
+
+type statsJSON struct {
+	Messages int       `json:"messages"`
+	Aircraft int       `json:"aircraft"`
+	Alerts   int       `json:"alerts"`
+	Oldest   time.Time `json:"oldest"`
+	Newest   time.Time `json:"newest"`
+	Buffered int       `json:"buffered"`
+	Dropped  uint64    `json:"dropped"`
+	Frames   uint64    `json:"frames"`
+	Received uint64    `json:"received"`
+	// Channels are the physical-layer counters of every channel.
+	Channels []channelStatsJSON `json:"channels"`
+}
+
+type channelStatsJSON struct {
+	ID        string  `json:"id"`
+	FreqMHz   float64 `json:"freq_mhz"`
+	Blocks    uint64  `json:"blocks"`
+	Corrected uint64  `json:"corrected"`
+	CRCFail   uint64  `json:"crc_fail"`
+	Samples   uint64  `json:"samples"`
+}
+
+// statsCache keeps the statistics for a second: the interface polls them, and the totals come from memory.
+type statsCache struct {
+	mu   sync.Mutex
+	at   time.Time
+	data statsJSON
+}
+
+func (h *handler) stats(w http.ResponseWriter, _ *http.Request) {
+	if !h.needStore(w) {
+		return
+	}
+	c := &h.statsC
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	now := h.o.Now()
+	if now.Sub(c.at) >= time.Second || c.at.IsZero() {
+		st, err := h.o.Store.Stats()
+		if err != nil {
+			h.storeError(w, err)
+			return
+		}
+		d := statsJSON{Messages: st.Messages, Aircraft: st.Aircraft, Alerts: st.Alerts, Oldest: st.Oldest.UTC(), Newest: st.Newest.UTC(),
+			Buffered: st.Buffered, Dropped: st.Dropped, Channels: []channelStatsJSON{}}
+		if h.o.Engine != nil {
+			es := h.o.Engine.Status()
+			d.Frames, d.Received = es.Frames, es.Messages
+			for _, ch := range es.Channels {
+				d.Channels = append(d.Channels, channelStatsJSON{ch.ID, float64(ch.FreqHz) / 1e6, ch.Phy.Blocks, ch.Phy.Corrected, ch.Phy.CRCFail, ch.Samples})
+			}
+		}
+		c.at, c.data = now, d
+	}
+	writeJSON(w, http.StatusOK, c.data)
+}
+
+// wsMessages pushes every finished message as one JSON text frame.
+func (h *handler) wsMessages(w http.ResponseWriter, r *http.Request) {
+	if h.o.Engine == nil {
+		writeError(w, http.StatusNotFound, "no_engine", "this instance receives nothing")
+		return
+	}
+	c, err := upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer c.Close()
+	c.SetReadLimit(1024)
+	lg := lang(r)
+	events, cancel := h.o.Engine.Subscribe(256)
+	defer cancel()
+	gone := make(chan struct{})
+	go func() {
+		defer close(gone)
+		defer func() { _ = recover() }()
+		for {
+			if _, _, err := c.ReadMessage(); err != nil {
+				return
+			}
+		}
+	}()
+	ping := time.NewTicker(30 * time.Second)
+	defer ping.Stop()
+	for {
+		select {
+		case <-gone:
+			return
+		case <-r.Context().Done():
+			return
+		case <-ping.C:
+			_ = c.SetWriteDeadline(time.Now().Add(writeTimeout))
+			if err := c.WriteMessage(websocket.PingMessage, nil); err != nil {
+				return
+			}
+		case ev, ok := <-events:
+			if !ok {
+				return
+			}
+			b, err := json.Marshal(struct {
+				Message messageJSON `json:"message"`
+				Alerts  []alertJSON `json:"alerts,omitempty"`
+			}{toMessage(ev.Record, lg), alertsOf(ev)})
+			if err != nil {
+				continue
+			}
+			_ = c.SetWriteDeadline(time.Now().Add(writeTimeout))
+			if err := c.WriteMessage(websocket.TextMessage, b); err != nil {
+				return
+			}
+		}
+	}
+}
+
+func alertsOf(ev engine.Event) []alertJSON {
+	var out []alertJSON
+	for _, a := range ev.Alerts {
+		out = append(out, alertJSON{a.ID, a.Time.UTC(), a.MessageID, a.Rule, a.Match, a.Seen})
+	}
+	return out
+}

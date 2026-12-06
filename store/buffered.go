@@ -17,6 +17,8 @@ type BufferedConfig struct {
 	MaxBuffered int
 	// FlushAt writes at once when this many records are waiting (default 500).
 	FlushAt int
+	// Guard, when set, is asked before every write; an error (a disk that is nearly full) keeps the records in RAM.
+	Guard func() error
 	// Now is the clock (default time.Now); tests inject a fake.
 	Now func() time.Time
 }
@@ -119,7 +121,13 @@ func (b *Buffered) Flush() error {
 	if len(recs) == 0 && len(alerts) == 0 {
 		return nil
 	}
-	err := b.be.InsertBatch(recs)
+	var err error
+	if b.cfg.Guard != nil {
+		err = b.cfg.Guard()
+	}
+	if err == nil {
+		err = b.be.InsertBatch(recs)
+	}
 	b.mu.Lock()
 	if err == nil && len(recs) > 0 {
 		b.dropWritten(recs[len(recs)-1].ID)
@@ -383,6 +391,25 @@ func (b *Buffered) Stats() (Stats, error) {
 	st, err := b.be.Stats()
 	if err != nil {
 		return st, err
+	}
+	b.mu.Lock()
+	regs := map[string]bool{}
+	for _, r := range b.recs {
+		if r.Msg.Registration != "" {
+			regs[r.Msg.Registration] = true
+		}
+	}
+	b.mu.Unlock()
+	if len(regs) > 0 {
+		list := make([]string, 0, len(regs))
+		for r := range regs {
+			list = append(list, r)
+		}
+		known, err := b.be.KnownRegistrations(list)
+		if err != nil {
+			return st, err
+		}
+		st.Aircraft += len(list) - known
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()

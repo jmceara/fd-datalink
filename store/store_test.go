@@ -291,3 +291,47 @@ func TestConcurrentAddAndQuery(t *testing.T) {
 		t.Fatalf("total %d", p.Total)
 	}
 }
+
+func TestGuardKeepsRecordsInRAM(t *testing.T) {
+	be := openDisk(t)
+	full := errors.New("less than the minimum free space")
+	var guard error = full
+	b, _ := NewBuffered(be, BufferedConfig{Guard: func() error { return guard }})
+	b.Add(rec(1))
+	if err := b.Flush(); !errors.Is(err, full) {
+		t.Fatalf("got %v", err)
+	}
+	if st, _ := be.Stats(); st.Messages != 0 {
+		t.Fatal("wrote despite the guard")
+	}
+	guard = nil
+	if err := b.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := be.Stats(); st.Messages != 1 {
+		t.Fatal("did not write once the guard allowed it")
+	}
+}
+
+func TestFreeDiskMB(t *testing.T) {
+	mb, err := FreeDiskMB(filepath.Join(t.TempDir(), "x.db"))
+	if err != nil || mb <= 0 {
+		t.Fatalf("%d %v", mb, err)
+	}
+}
+
+func TestStatsCountAircraftOnceAcrossRAMAndDisk(t *testing.T) {
+	b, _ := NewBuffered(openDisk(t), BufferedConfig{FlushAt: 1 << 20})
+	for i := 0; i < 7; i++ {
+		b.Add(rec(i)) // 7 registrations
+	}
+	_ = b.Flush()
+	for i := 7; i < 21; i++ {
+		b.Add(rec(i)) // the same 7 again, in RAM
+	}
+	b.Add(Record{Msg: message.Message{Time: t0, Registration: "N999ZZ"}})
+	st, err := b.Stats()
+	if err != nil || st.Aircraft != 8 || st.Messages != 22 {
+		t.Fatalf("%+v %v", st, err)
+	}
+}
