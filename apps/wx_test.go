@@ -50,3 +50,14 @@ func FuzzExtractWeather(f *testing.F) {
 		}
 	})
 }
+
+func TestWeatherReportDecode(t *testing.T) {
+	r := ExtractWeather("METAR SBGR 051200Z 12005KT 9999 FEW030 24/18 Q1015=")[0].Decode()
+	if r.Station != "SBGR" || r.Wind == nil || r.Wind.Speed != 5 || r.QNH == nil {
+		t.Fatalf("%+v", r)
+	}
+	r = ExtractWeather("RA IV2 XX\r\nSBBS SIGMET 20 VALID 051130/051530 SBBS\r\nBRASILIA FIR SEV TURB")[0].Decode()
+	if r.Kind != WxSIGMET || r.Raw == "" || r.Wind != nil {
+		t.Fatalf("%+v", r)
+	}
+}

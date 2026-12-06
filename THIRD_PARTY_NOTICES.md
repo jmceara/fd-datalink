@@ -24,3 +24,20 @@
 |---|---|---|
 | librtlsdr | GPL-2.0-or-later | RTL-SDR receivers (loaded library) |
 | libairspy, SoapySDR | BSD-3-Clause, BSL-1.0 | Airspy and SoapySDR receivers (loaded libraries) |
+
+## Specifications read and code read for reference (nothing is linked)
+
+| Source | Licence | What was taken |
+|---|---|---|
+| libacars (https://github.com/szpajder/libacars), Copyright (c) 2018-2026 Tomasz Lemiech | MIT | Read, with provenance comments in the files: the CPDLC message-element texts and the FANS-1/A argument types (`apps/arinc622/cpdlc_elements.go`, `cpdlc.go`), the ADS-C group layouts (`apps/arinc622/adsc.go`), the ARINC 622 envelope and its CRC (`envelope.go`), the media advisory format (`apps/media.go`) and the MIAM CORE header layouts (`apps/miam`). The Go code is a new implementation; the element texts are a data table derived from the libacars one. |
+| RTCA DO-258A / EUROCAE ED-100A, ARINC 618, 620, 622, 841, WMO-No. 306, ICAO Annex 3 and Annex 7 | public descriptions | Formats of labels, position groups, weather code forms and nationality marks (`apps`, `apps/wx`). |
+
+The MIT licence of libacars requires its copyright and permission notice in copies of substantial portions; the
+element-text table is such a portion, and this notice is that statement:
+
+> Copyright (c) 2018-2023 Tomasz Lemiech. Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files, to deal in the Software without restriction, including without
+> limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the
+> Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: the
+> above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+> Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.

@@ -16,7 +16,10 @@ satélite (Inmarsat Aero) estão planejados.
 
 **Desenvolvimento inicial.** A camada física do ACARS já decodifica: a partir do baseband de um canal (ou de
 áudio AM) entrega blocos com a sequência de verificação e a paridade dos caracteres conferidas, corrigindo bits
-fracos quando o resultado é inequívoco. A interface web pode ser percorrida com dados fictícios (`--demo`):
+fracos quando o resultado é inequívoco. A camada de aplicação lê o que a mensagem diz: descrição e categoria dos labels em três idiomas, o país da
+matrícula, relatórios de posição, METAR/TAF/ATIS encontrados no texto e decodificados (o texto cru é sempre
+mantido), CPDLC e ADS-C FANS-1/A (ARINC 622, com o CRC conferido), logon AFN, MIAM e avisos de mídia; nas gravações
+reais todas as mensagens ARINC 622 passaram no CRC e todas as de CPDLC foram decodificadas. A interface web pode ser percorrida com dados fictícios (`--demo`):
 mensagens, aeronaves, mapa, canais com espectro e cascata, estatísticas, dispositivos, saídas e configurações, em
 inglês, português e espanhol, claro e escuro, no computador ou no celular. Sem `--demo` as telas ficam vazias: o
 decodificador ainda não está ligado a elas. O arquivo de configuração e o login já funcionam; a maioria dos

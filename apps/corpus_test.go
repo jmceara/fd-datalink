@@ -24,7 +24,7 @@ func TestCorpusReference(t *testing.T) {
 	if len(files) == 0 {
 		t.Skip("no .jsonl files in " + dir)
 	}
-	var total, withPos, withWx, withCountry int
+	var total, withPos, withWx, withCountry, with622, crcBad, cpdlcErr, cpdlcPartial, withMedia int
 	for _, f := range files {
 		fh, err := os.Open(f)
 		if err != nil {
@@ -40,6 +40,9 @@ func TestCorpusReference(t *testing.T) {
 				continue
 			}
 			m := message.Message{Label: d.Label, Sublabel: d.Sublabel, Registration: d.Tail, Text: d.Text}
+			if d.Label == "BA" || d.Label == "B0" || d.Label == "B6" || d.Label == "H1" {
+				m.Direction = message.DirDownlink
+			}
 			total++
 			if c := Classify(m); !c.Valid() {
 				t.Fatalf("invalid category %q for label %q", c, d.Label)
@@ -48,6 +51,26 @@ func TestCorpusReference(t *testing.T) {
 				withPos++
 				if p.Lat < -90 || p.Lat > 90 || p.Lon < -180 || p.Lon > 180 {
 					t.Errorf("out of range %+v from %q", p, d.Text)
+				}
+			}
+			an := Analyze(m, "en")
+			if an.Media != nil {
+				withMedia++
+			}
+			if r := an.ARINC622; r != nil {
+				with622++
+				if !r.CRCOK {
+					crcBad++
+					t.Errorf("CRC failed on a real message: %q", d.Text)
+				}
+				if r.CPDLC != nil {
+					if r.CPDLC.Err != "" {
+						cpdlcErr++
+						t.Errorf("CPDLC error %q on %q", r.CPDLC.Err, d.Text)
+					}
+					if r.CPDLC.Partial {
+						cpdlcPartial++
+					}
 				}
 			}
 			if len(ExtractWeather(d.Text)) > 0 {
@@ -59,7 +82,8 @@ func TestCorpusReference(t *testing.T) {
 		}
 		fh.Close()
 	}
-	t.Logf("%d messages: %d positions, %d with weather, %d with a country", total, withPos, withWx, withCountry)
+	t.Logf("%d messages: %d positions, %d with weather, %d with a country, %d media advisories; %d ARINC 622 (%d CRC failures, %d CPDLC errors, %d CPDLC partial)",
+		total, withPos, withWx, withCountry, withMedia, with622, crcBad, cpdlcErr, cpdlcPartial)
 	if total > 50 && withPos == 0 {
 		t.Error("no position found in a corpus with positions")
 	}

@@ -3,6 +3,8 @@ package apps
 import (
 	"regexp"
 	"strings"
+
+	"git.jonis.com.br/jmaurin/fd-datalink/apps/wx"
 )
 
 // Kinds of weather report found in message text.
@@ -120,4 +122,20 @@ func clipReport(s string) string {
 		s = s[:maxWxRaw]
 	}
 	return s
+}
+
+// Decode returns the structured form of the bulletin. SIGMET bulletins have no
+// structured form here: the result then holds only the raw text.
+func (w WeatherReport) Decode() wx.Report {
+	if w.Kind == WxSIGMET {
+		return wx.Report{Kind: w.Kind, Raw: w.Raw, Station: w.Station}
+	}
+	r := wx.Decode(w.Kind, w.Raw)
+	if r.Station == "" {
+		r.Station = w.Station
+	}
+	if r.Info == "" {
+		r.Info = w.Info
+	}
+	return r
 }

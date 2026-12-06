@@ -16,7 +16,10 @@ satellite (Inmarsat Aero) are planned.
 
 **Early development.** The ACARS physical layer now decodes: from the baseband of a channel (or from AM audio) it
 delivers blocks whose check sequence and character parities are verified, correcting weak bits when the result is
-unambiguous. The web interface can be walked through with fictitious data (`--demo`): messages, aircraft, map,
+unambiguous. The application layer reads what a message says: label descriptions and categories in three
+languages, the country of a registration, position reports, METAR/TAF/ATIS found in the text and decoded (the raw
+text is always kept), FANS-1/A CPDLC and ADS-C (ARINC 622, with its CRC checked), AFN logons, MIAM and media
+advisories; on the real recordings every ARINC 622 message passed its CRC and every CPDLC message decoded. The web interface can be walked through with fictitious data (`--demo`): messages, aircraft, map,
 channels with the spectrum and waterfall, statistics, devices, outputs and settings, in English, Portuguese and
 Spanish, light and dark, on a computer or a phone. Without `--demo` the pages are empty: the decoder is not wired
 to them yet. The configuration file and the login already work; most forms of the pages do not save to it yet.
