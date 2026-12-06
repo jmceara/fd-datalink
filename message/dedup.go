@@ -1,6 +1,7 @@
 package message
 
 import (
+	"strings"
 	"time"
 )
 
@@ -26,6 +27,10 @@ type DedupConfig struct {
 // The best copy (fewest corrected bits, then the highest level) is the one
 // that comes out, after Hold, with Copies set to how many were heard.
 //
+// A site that hands over decoded messages may leave out the message number and
+// the block identifier: such a partial copy is matched by mode, registration,
+// label and text instead, and never replaces a copy that has them.
+//
 // A genuine retransmission of the same text and message number inside Window
 // is also merged: ACARS retries are sent seconds apart and carry no new information.
 //
@@ -36,6 +41,7 @@ type Deduper struct {
 	now          func() time.Time
 
 	index   map[dedupKey]*dedupEntry
+	loose   map[looseKey]*dedupEntry
 	waiting []*dedupEntry // first copy not released yet, oldest first
 	seen    []*dedupEntry // released, remembered until Window, oldest first
 }
@@ -50,6 +56,21 @@ type dedupKey struct {
 	text  string
 }
 
+// looseKey is what a partial copy and a full one still share.
+type looseKey struct {
+	mode  Mode
+	reg   string
+	label string
+	text  string
+}
+
+// partialCopy reports a reception that cannot be matched by the full key.
+func partialCopy(m *Message) bool { return m.Origin == OriginRemote && m.MsgNo == "" && m.BlockID == 0 }
+
+func looseKeyOf(m *Message) looseKey {
+	return looseKey{m.Mode, m.Registration, m.Label, strings.TrimSpace(m.Text)}
+}
+
 type dedupEntry struct {
 	key      dedupKey
 	best     Message
@@ -61,7 +82,7 @@ type dedupEntry struct {
 // NewDeduper returns a Deduper.
 func NewDeduper(cfg DedupConfig) *Deduper {
 	d := &Deduper{hold: cfg.Hold, window: cfg.Window, maxEntries: cfg.MaxEntries, now: cfg.Now,
-		index: map[dedupKey]*dedupEntry{}}
+		index: map[dedupKey]*dedupEntry{}, loose: map[looseKey]*dedupEntry{}}
 	if d.hold <= 0 {
 		d.hold = 2 * time.Second
 	}
@@ -85,6 +106,9 @@ func (d *Deduper) Len() int { return len(d.index) }
 
 // better reports whether a is a better copy than b.
 func better(a, b *Message) bool {
+	if pa, pb := partialCopy(a), partialCopy(b); pa != pb {
+		return pb
+	}
 	if a.Corrected != b.Corrected {
 		return a.Corrected < b.Corrected
 	}
@@ -96,7 +120,12 @@ func better(a, b *Message) bool {
 // at once, so nothing is lost.
 func (d *Deduper) Add(m Message) []Message {
 	k := dedupKey{m.Mode, m.Direction, m.Registration, m.Label, m.MsgNo, m.BlockID, m.Text}
-	if e := d.index[k]; e != nil {
+	lk := looseKeyOf(&m)
+	e := d.index[k]
+	if l := d.loose[lk]; e == nil && l != nil && lk.text != "" && (partialCopy(&m) || partialCopy(&l.best)) {
+		e = l
+	}
+	if e != nil {
 		e.copies++
 		if !e.released && better(&m, &e.best) {
 			m.Copies = 0
@@ -108,8 +137,9 @@ func (d *Deduper) Add(m Message) []Message {
 	if len(d.index) >= d.maxEntries {
 		out = d.makeRoom()
 	}
-	e := &dedupEntry{key: k, best: m, first: d.now(), copies: 1}
+	e = &dedupEntry{key: k, best: m, first: d.now(), copies: 1}
 	d.index[k] = e
+	d.loose[lk] = e
 	d.waiting = append(d.waiting, e)
 	return out
 }
@@ -120,13 +150,21 @@ func (d *Deduper) makeRoom() []Message {
 	if len(d.seen) > 0 {
 		e := d.seen[0]
 		d.seen = d.seen[1:]
-		delete(d.index, e.key)
+		d.forget(e)
 		return nil
 	}
 	e := d.waiting[0]
 	d.waiting = d.waiting[1:]
-	delete(d.index, e.key)
+	d.forget(e)
 	return []Message{e.out()}
+}
+
+// forget removes an entry from both tables.
+func (d *Deduper) forget(e *dedupEntry) {
+	delete(d.index, e.key)
+	if lk := looseKeyOf(&e.best); d.loose[lk] == e {
+		delete(d.loose, lk)
+	}
 }
 
 func (e *dedupEntry) out() Message {
@@ -156,7 +194,7 @@ func (d *Deduper) Poll() []Message {
 		if now.Sub(d.seen[n].first) < d.window {
 			break
 		}
-		delete(d.index, d.seen[n].key)
+		d.forget(d.seen[n])
 	}
 	d.seen = d.seen[n:]
 	return out

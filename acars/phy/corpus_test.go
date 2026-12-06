@@ -2,8 +2,10 @@ package phy_test
 
 import (
 	"bufio"
+	"encoding/binary"
 	"encoding/json"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/jmceara/fd-datalink/acars/phy"
+	"github.com/jmceara/fd-datalink/internal/siteaudio"
 	"github.com/jmceara/fd-sdr/dsp"
 )
 
@@ -25,6 +28,9 @@ import (
 // FD_DATALINK_CORPUS_LEAD / _TAIL widen the window (seconds, default 2.5 / 0.5):
 // the reference stamps a message with the input position it had consumed when it
 // printed it, which can be well after the transmission.
+//
+// FD_DATALINK_CORPUS_AUDIO ("pcm" or "adpcm") decodes instead the AM audio a remote site would send of the same
+// channel (16 bit, plain or compressed), to measure what is lost on that path.
 //
 // A reference message that is not decoded identically on its channel falls in
 // one of three classes:
@@ -290,6 +296,8 @@ func replayStats(t *testing.T, f *os.File, sc sidecar, r refMsg) ([]rg, phy.Stat
 	if os.Getenv("FD_DATALINK_CORPUS_TAP") != "" { // the telemetry must not change a single result
 		d.SetTap(&phy.Tap{Eye: func(phy.Eye) {}, Lost: func(phy.Lost) {}})
 	}
+	audio := os.Getenv("FD_DATALINK_CORPUS_AUDIO")
+	var bbAll []complex64
 	const chunk = 1 << 16
 	cx := make([]complex64, chunk)
 	mx := make([]complex64, chunk)
@@ -298,10 +306,46 @@ func replayStats(t *testing.T, f *os.File, sc sidecar, r refMsg) ([]rg, phy.Stat
 		m := dsp.ConvertCU8(cx, raw[p:min(p+2*chunk, len(raw))])
 		nco.Process(mx[:m], cx[:m])
 		no, _ := fir.Process(bb, mx[:m])
-		d.ProcessIQ(bb[:no])
+		if audio == "" {
+			d.ProcessIQ(bb[:no])
+		} else {
+			bbAll = append(bbAll, bb[:no]...)
+		}
+	}
+	if audio != "" {
+		d.ProcessAudio(siteAudio(bbAll, audio == "adpcm"))
 	}
 	if os.Getenv("FD_DATALINK_CORPUS_DEBUG") != "" {
 		t.Logf("window t=%.1f read %d bytes, stats %+v", r.T, len(raw), d.Stats())
 	}
 	return out, d.Stats()
+}
+
+// siteAudio is what a site would send of this baseband: the AM envelope without its DC, brought near full scale,
+// in 16 bit or through the compression and back.
+func siteAudio(bb []complex64, compressed bool) []float32 {
+	a := make([]float32, len(bb)&^1)
+	var dc, peak float32
+	for i := range a {
+		v := float32(math.Hypot(float64(real(bb[i])), float64(imag(bb[i]))))
+		if i == 0 {
+			dc = v
+		}
+		dc += 0.005 * (v - dc)
+		a[i] = v - dc
+		peak = max(peak, a[i], -a[i])
+	}
+	for i := range a {
+		a[i] *= 0.8 / max(peak, 1e-9)
+	}
+	if !compressed {
+		var raw []byte
+		for _, v := range a {
+			raw = binary.LittleEndian.AppendUint16(raw, uint16(int16(v*32767)))
+		}
+		return siteaudio.PCM(nil, raw)
+	}
+	var e siteaudio.Encoder
+	var d siteaudio.Decoder
+	return d.Decode(nil, e.Encode(nil, a))
 }
