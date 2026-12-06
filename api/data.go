@@ -16,6 +16,7 @@ import (
 	"git.jonis.com.br/jmaurin/fd-datalink/apps"
 	"git.jonis.com.br/jmaurin/fd-datalink/config"
 	"git.jonis.com.br/jmaurin/fd-datalink/engine"
+	"git.jonis.com.br/jmaurin/fd-datalink/freqs"
 	"git.jonis.com.br/jmaurin/fd-datalink/message"
 	"git.jonis.com.br/jmaurin/fd-datalink/store"
 )
@@ -712,4 +713,25 @@ func top(m map[string]int, n int) []countItem {
 		out = out[:n]
 	}
 	return out
+}
+
+// frequencies suggests the VHF ACARS channels of a region: ?region= (sa, na, eu, ap), else the region chosen in the
+// station settings, else the one the station position falls in, else South America.
+func (h *handler) frequencies(w http.ResponseWriter, r *http.Request) {
+	reg := freqs.Region(r.URL.Query().Get("region"))
+	st := h.o.Config.Current().Station
+	switch {
+	case reg == "" && st.Region != "":
+		reg = freqs.Region(st.Region)
+	case reg == "" && st.Lat != nil && st.Lon != nil:
+		reg = freqs.RegionOf(*st.Lat, *st.Lon)
+	case reg == "":
+		reg = freqs.SouthAmerica
+	}
+	items := freqs.Table(reg)
+	if items == nil {
+		writeError(w, http.StatusBadRequest, "bad_region", "region must be sa, na, eu or ap")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"region": reg, "items": items})
 }

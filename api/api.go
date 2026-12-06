@@ -122,6 +122,7 @@ func New(o Options) http.Handler {
 	h.mux.HandleFunc("GET /api/stats", h.stats)
 	h.mux.HandleFunc("GET /api/stats/detail", h.statsDetail)
 	h.mux.HandleFunc("GET /api/outputs", h.outputs)
+	h.mux.HandleFunc("GET /api/frequencies", h.frequencies)
 	h.mux.HandleFunc("POST /api/storage/test", h.storageTest)
 	h.mux.HandleFunc("GET /api/ws/messages", h.wsMessages)
 	return h

@@ -80,7 +80,7 @@
     DL.all("[data-cfg]").forEach(function (el) {
       var path = el.getAttribute("data-cfg"), v = getp(c, path);
       if (path === "map.source" && !v) v = (DL.app.status() || {}).map && DL.app.status().map.source;
-      if (el.type === "password") return; // a secret never comes back
+      if (el.type === "password") { el.value = ""; return; } // a secret never comes back
       toField(el, v);
       mark(el, "");
     });

@@ -16,6 +16,7 @@ import (
 
 	"git.jonis.com.br/jmaurin/fd-datalink/config"
 	"git.jonis.com.br/jmaurin/fd-datalink/engine"
+	"git.jonis.com.br/jmaurin/fd-datalink/freqs"
 	"git.jonis.com.br/jmaurin/fd-datalink/message"
 	"git.jonis.com.br/jmaurin/fd-datalink/store"
 )
@@ -294,5 +295,23 @@ func TestStatsDetailSummarisesTheLastDay(t *testing.T) {
 	}
 	if peak != 100 {
 		t.Errorf("the busiest cell must be 100, got %d", peak)
+	}
+}
+
+func TestFrequenciesFollowTheRegion(t *testing.T) {
+	h, _, _ := live(t, 1, nil)
+	type out struct {
+		Region string            `json:"region"`
+		Items  []freqs.Frequency `json:"items"`
+	}
+	o, code := get[out](t, h, "/api/frequencies?region=eu")
+	if code != http.StatusOK || o.Region != "eu" || len(o.Items) == 0 || o.Items[0].Hz != 131_725_000 || !o.Items[0].Selected {
+		t.Fatalf("%d %+v", code, o)
+	}
+	if _, code := get[out](t, h, "/api/frequencies?region=zz"); code != http.StatusBadRequest {
+		t.Errorf("an unknown region must be refused, got %d", code)
+	}
+	if o, _ := get[out](t, h, "/api/frequencies"); o.Region == "" {
+		t.Errorf("a region is always chosen: %+v", o)
 	}
 }
