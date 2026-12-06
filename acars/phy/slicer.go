@@ -77,12 +77,18 @@ func (s *slicer) charAt(k int) (c byte) {
 }
 
 // matched returns the matched-filter output centred on sample c.
-func (d *Demod) matched(c uint64) (v complex128) {
+func (d *Demod) matched(c uint64) complex128 {
 	m := uint64(d.sps - 1)
-	for i, w := range d.pw {
-		v += d.zh[(c-m+uint64(i))&d.zmask] * complex(w, 0)
+	z := d.zh[c&d.zmask]
+	w := d.pw[m]
+	re, im := w*real(z), w*imag(z)
+	for i := uint64(0); i < m; i++ { // the half-sine is symmetric
+		a, b := d.zh[(c-m+i)&d.zmask], d.zh[(c+m-i)&d.zmask]
+		w := d.pw[i]
+		re += w * (real(a) + real(b))
+		im += w * (imag(a) + imag(b))
 	}
-	return
+	return complex(re, im)
 }
 
 // slice handles the bit boundary at sl.next; the current sample is sps later,
@@ -90,7 +96,7 @@ func (d *Demod) matched(c uint64) (v complex128) {
 func (d *Demod) slice(sl *slicer) {
 	c := sl.next
 	cr := complex(real(sl.ref), -imag(sl.ref)) * rot[sl.k&3]
-	v := d.matched(c) * cr
+	v := d.mf[c&d.zmask] * cr
 	y, q := real(v), imag(v)
 	adv := uint64(d.sps)
 	if mag := math.Sqrt(y*y + q*q); mag > 0 {
@@ -105,8 +111,8 @@ func (d *Demod) slice(sl *slicer) {
 		}
 		if sl.state == slBody {
 			// Bit clock: the output peaks when the window lines up with the bit.
-			ey := math.Abs(real(d.matched(c-1) * cr))
-			ly := math.Abs(real(d.matched(c+1) * cr))
+			ey := math.Abs(real(d.mf[(c-1)&d.zmask] * cr))
+			ly := math.Abs(real(d.mf[(c+1)&d.zmask] * cr))
 			if t := ey + ly + math.Abs(y); t > 0 {
 				sl.trAcc += clkGain * (ly - ey) / t
 			}
@@ -224,10 +230,10 @@ func (d *Demod) finish(sl *slicer) {
 // was, when no unique correction exists or the repaired block does not end in
 // ETX or ETB.
 func (d *Demod) deliver(sl *slicer, endChar int) bool {
-	n := endChar + 2 // chars 1..endChar+2 → bytes covered by the CRC
-	var buf [MaxBlockChars + 4]byte
-	var conf [8 * (MaxBlockChars + 4)]float32
+	n := endChar + 2             // chars 1..endChar+2 → bytes covered by the CRC
+	buf, conf := &d.blk, &d.conf // in the Demod: no allocation per block
 	for i := 0; i < n; i++ {
+		buf[i] = 0
 		for j := 0; j < 8; j++ {
 			if sl.data[(i+1)*8+j] {
 				buf[i] |= 1 << j

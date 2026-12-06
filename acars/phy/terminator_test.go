@@ -80,3 +80,17 @@ func TestDamagedTerminator_FalseDELKeepsTheLock(t *testing.T) {
 		t.Fatalf("lock dropped: state %d end %d", sl.state, sl.endChar)
 	}
 }
+
+// The two filters of the receiver fold their symmetric taps: the design must stay so.
+func TestFiltersAreSymmetric(t *testing.T) {
+	for _, rate := range []float64{12000, 24000} {
+		d, _ := New(Config{SampleRate: rate, OnFrame: func(*Frame) {}})
+		for name, taps := range map[string][]float64{"low-pass": d.taps, "matched": d.pw} {
+			for i := range taps {
+				if diff := taps[i] - taps[len(taps)-1-i]; diff > 1e-7 || diff < -1e-7 {
+					t.Fatalf("%v %s: tap %d breaks the symmetry", rate, name, i)
+				}
+			}
+		}
+	}
+}

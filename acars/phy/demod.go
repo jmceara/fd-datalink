@@ -59,14 +59,18 @@ type Demod struct {
 	mix   []complex128 // e^(-j2π·1800·n/fs), one period
 	mi    int
 	taps  []float64 // low-pass after the mixer
-	zr    []complex128
+	zr    []float64 // delay line of the low-pass, real part, written twice
+	zq    []float64 // imaginary part
 	zi    int
 	dcm   float64 // DC tracker of the audio
 	dca   float64
 	n     uint64
 	zh    []complex128 // MSK baseband history (ring)
 	zmask uint64
-	pw    []float64 // half-sine matched filter, 2*sps-1 taps
+	pw    []float64    // half-sine matched filter, 2*sps-1 taps
+	mf    []complex128 // matched filter output at every sample (ring)
+	blk   [MaxBlockChars + 4]byte
+	conf  [8 * (MaxBlockChars + 4)]float32
 
 	cumAbs float64 // running sum of |sample|
 	env    dsp.Envelope
@@ -125,7 +129,9 @@ func New(cfg Config) (*Demod, error) {
 		pw:  make([]float64, 2*sps-1),
 		buf: make([]float32, 4096),
 		sl:  make([]slicer, sps),
-		zr:  make([]complex128, len(taps)),
+		mf:  make([]complex128, hl),
+		zr:  make([]float64, 2*len(taps)),
+		zq:  make([]float64, 2*len(taps)),
 		dca: 1 - math.Exp(-2*math.Pi*150/cfg.SampleRate),
 	}
 	for _, t := range taps {
@@ -162,8 +168,7 @@ func (d *Demod) Reset() {
 	if d.pre != nil {
 		d.pre.Reset()
 	}
-	clear(d.zr)
-	clear(d.zh)
+	d.clearFilters()
 	d.mi, d.zi, d.dcm, d.n, d.cumAbs = 0, 0, 0, 0, 0
 	d.gSum, d.gCnt, d.floor, d.warm, d.open, d.lowRun, d.rpos, d.rfull = 0, 0, 0, 32, d.cfg.AlwaysOn, 0, 0, false
 	d.pending = d.pending[:0]
@@ -269,8 +274,7 @@ func (d *Demod) replay() {
 		mean += float64(d.ring[(start+i)%len(d.ring)])
 	}
 	mean /= float64(max(cnt, 1))
-	clear(d.zr)
-	clear(d.zh)
+	d.clearFilters()
 	d.dcm, d.mi, d.zi = mean, 0, 0
 	d.n -= uint64(cnt) // the ring tail was already counted
 	for p := range d.sl {
@@ -296,23 +300,23 @@ func (d *Demod) step(x float64) {
 	d.dcm += d.dca * (x - d.dcm)
 	y := x - d.dcm
 	m := d.mix[d.mi]
-	d.zr[d.zi] = complex(y*real(m), y*imag(m))
-	var zf complex128
-	for k, t := range d.taps {
-		j := d.zi - k
-		if j < 0 {
-			j += len(d.zr)
-		}
-		zf += complex(t, 0) * d.zr[j]
-	}
-	if d.zi++; d.zi == len(d.zr) {
+	n := len(d.taps)
+	d.zr[d.zi], d.zr[d.zi+n] = y*real(m), y*real(m)
+	d.zq[d.zi], d.zq[d.zi+n] = y*imag(m), y*imag(m)
+	if d.zi++; d.zi == n {
 		d.zi = 0
 	}
+	zf := complex(symmetric(d.taps, d.zr[d.zi:d.zi+n]), symmetric(d.taps, d.zq[d.zi:d.zi+n]))
 	if d.mi++; d.mi == len(d.mix) {
 		d.mi = 0
 	}
 	d.zh[d.n&d.zmask] = zf
 	d.cumAbs += math.Abs(x)
+	// One matched-filter output per sample, shared by the slicers: each one
+	// reads the boundary of its own phase and, once locked, the two beside it.
+	if late := uint64(d.sps - 1); d.n >= late {
+		d.mf[(d.n-late)&d.zmask] = d.matched(d.n - late)
+	}
 
 	for i := range d.sl {
 		sl := &d.sl[i]
@@ -324,6 +328,27 @@ func (d *Demod) step(x float64) {
 		d.arbitrate()
 	}
 	d.n++
+}
+
+func (d *Demod) clearFilters() {
+	clear(d.zr)
+	clear(d.zq)
+	clear(d.zh)
+	clear(d.mf)
+}
+
+// symmetric is the output of a linear-phase FIR (taps[k] == taps[len-1-k]) over
+// a window of the same length: one product per pair.
+func symmetric(taps, w []float64) (v float64) {
+	w = w[:len(taps)]
+	i, j := 0, len(w)-1
+	for ; i < j; i, j = i+1, j-1 {
+		v += taps[i] * (w[i] + w[j])
+	}
+	if i == j {
+		v += taps[i] * w[i]
+	}
+	return
 }
 
 func gcd(a, b int) int {

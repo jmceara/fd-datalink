@@ -32,24 +32,26 @@ refused value is shown next to its field.
 
 ### Measured against acarsdec
 
-Both decoders ran on the same real IQ recordings (two sets, 19 hours, 1,597 messages that acarsdec 4.7 decoded),
+Both decoders ran on the same real IQ recordings (two sets, 19 hours, 1,728 messages that acarsdec 4.7 decoded),
 one 12 kHz channel at a time:
 
-| | Set A (10 h) | Set B (9 h) |
+| | Set A (10 h, one receiver) | Set B (9 h, two receivers) |
 |---|---|---|
-| Messages decoded identically | **951 of 960 (99.1 %)** | **631 of 637 (99.1 %)** |
-| Valid messages acarsdec did not output | +9 (1.0 %) | +14 (2.2 %) |
-| Messages with a wrong text | 0 | 0 |
+| Messages decoded identically | **955 of 960** | **764 of 768** |
+| Not on that channel: copy of a strong neighbour | 4 | 1 |
+| Wrong in acarsdec (the block closes here with no bit changed) | 0 | 3 |
+| Missed | 1 | 0 |
+| Valid messages acarsdec did not output | +8 | +15 |
 
-The misses are mostly windows with no carrier at the reference timestamp and a few very weak blocks. A block is only
-delivered when its check sequence closes and every character parity is right, so noise never becomes a message.
-On synthetic signals a 12 kHz channel decodes 100 % of the blocks from 10 dB of carrier-to-noise ratio and 90 % at
-8 dB, with clock errors from -100 to +400 ppm.
+The one miss is a transmitter 6.4 kHz away from its channel. A block is only delivered when its check sequence
+closes and every character parity is right, so noise never becomes a message. On synthetic signals a 12 kHz channel
+decodes 100 % of the blocks from 10 dB of carrier-to-noise ratio and about 95 % at 8 dB, with clock errors from
+-100 to +400 ppm.
 
-CPU, one channel at 12 kHz on a desktop PC: **0.73 s per hour of signal on a silent channel** and 2.9 s per hour on
-a busy one (65 % occupied). acarsdec spends about 7.4 s per channel-hour (48-52 s per hour of IQ for 7 channels,
-including its channelizer), so this decoder uses roughly 10 % of that on an idle channel and 40 % on a busy one,
-before counting the shared channelizer. Nothing allocates per sample.
+CPU, one channel at 12 kHz on a desktop PC: **0.74 s per hour of signal on a silent channel** and 2.0 s per hour on
+a busy one (65 % occupied); on a Raspberry Pi 4, 0.9 s and 6 s. acarsdec spends about 7.4 s per channel-hour on the
+same PC (48-52 s per hour of IQ for 7 channels, including its channelizer), so this decoder uses roughly 10 % of that
+on an idle channel and 27 % on a busy one, before counting the shared channelizer. Nothing allocates per sample.
 
 ## Try it
 

@@ -33,24 +33,26 @@ maioria dos formulários das telas ainda não grava nele.
 
 ### Medido contra o acarsdec
 
-Os dois decodificadores rodaram nas mesmas gravações reais de IQ (dois conjuntos, 19 horas, 1.597 mensagens que o
+Os dois decodificadores rodaram nas mesmas gravações reais de IQ (dois conjuntos, 19 horas, 1.728 mensagens que o
 acarsdec 4.7 decodificou), um canal de 12 kHz por vez:
 
-| | Conjunto A (10 h) | Conjunto B (9 h) |
+| | Conjunto A (10 h, um receptor) | Conjunto B (9 h, dois receptores) |
 |---|---|---|
-| Mensagens decodificadas idênticas | **951 de 960 (99,1 %)** | **631 de 637 (99,1 %)** |
-| Mensagens válidas que o acarsdec não emitiu | +9 (1,0 %) | +14 (2,2 %) |
-| Mensagens com texto errado | 0 | 0 |
+| Mensagens decodificadas idênticas | **955 de 960** | **764 de 768** |
+| Não são daquele canal: cópia de um vizinho forte | 4 | 1 |
+| Erradas no acarsdec (aqui o bloco fecha sem mudar nenhum bit) | 0 | 3 |
+| Perdidas | 1 | 0 |
+| Mensagens válidas que o acarsdec não emitiu | +8 | +15 |
 
-As perdas são, na maioria, janelas sem portadora no instante da referência e alguns blocos muito fracos. Um bloco
-só é entregue quando a sequência de verificação fecha e a paridade de todos os caracteres está certa, então ruído
-nunca vira mensagem. Em sinais sintéticos, um canal de 12 kHz decodifica 100 % dos blocos a partir de 10 dB de
-relação portadora-ruído e 90 % em 8 dB, com erros de relógio de -100 a +400 ppm.
+A única perda é um transmissor 6,4 kHz fora do canal. Um bloco só é entregue quando a sequência de verificação fecha
+e a paridade de todos os caracteres está certa, então ruído nunca vira mensagem. Em sinais sintéticos, um canal de
+12 kHz decodifica 100 % dos blocos a partir de 10 dB de relação portadora-ruído e cerca de 95 % em 8 dB, com erros de
+relógio de -100 a +400 ppm.
 
-CPU, um canal a 12 kHz num PC de mesa: **0,73 s por hora de sinal num canal silencioso** e 2,9 s por hora num
-canal ocupado (65 %). O acarsdec gasta cerca de 7,4 s por canal-hora (48-52 s por hora de IQ para 7 canais, com
-o canalizador), então este decodificador usa cerca de 10 % disso num canal ocioso e 40 % num ocupado, sem contar o
-canalizador compartilhado. Nada é alocado por amostra.
+CPU, um canal a 12 kHz num PC de mesa: **0,74 s por hora de sinal num canal silencioso** e 2,0 s por hora num canal
+ocupado (65 %); num Raspberry Pi 4, 0,9 s e 6 s. O acarsdec gasta cerca de 7,4 s por canal-hora no mesmo PC (48-52 s
+por hora de IQ para 7 canais, com o canalizador), então este decodificador usa cerca de 10 % disso num canal ocioso e
+27 % num ocupado, sem contar o canalizador compartilhado. Nada é alocado por amostra.
 
 ## Experimentar
 
