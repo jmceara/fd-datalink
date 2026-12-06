@@ -191,7 +191,9 @@ type statusChannel struct {
 }
 
 type status struct {
-	Demo    bool   `json:"demo"`
+	Demo bool `json:"demo"`
+	// Live is true when the instance keeps messages (the data routes answer); the interface then reads them.
+	Live    bool   `json:"live"`
 	Version string `json:"version"`
 	CPU     *int   `json:"cpu_percent,omitempty"`
 	// Managed are the configuration sections the host application controls.
@@ -207,7 +209,7 @@ func (h *handler) tick() uint64 {
 }
 
 func (h *handler) status(w http.ResponseWriter, _ *http.Request) {
-	s := status{Demo: h.o.Demo, Version: h.o.Version, Managed: append([]string{}, h.o.Managed...)}
+	s := status{Demo: h.o.Demo, Live: h.o.Store != nil, Version: h.o.Version, Managed: append([]string{}, h.o.Managed...)}
 	s.Engine.Devices, s.Engine.Channels = []statusDevice{}, []statusChannel{}
 	if h.o.Demo {
 		cpu, tick := 2, h.tick()

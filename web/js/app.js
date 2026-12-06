@@ -4,6 +4,7 @@
  *   DL.app.onTab(fn)      fn(tab) after a tab change
  *   DL.app.onStatus(fn)   fn(status) on every poll
  *   DL.app.onData(fn)     fn(data) once, when the demonstration data arrives
+ *   DL.app.locked()       true while the login screen is up
  *   DL.app.lock()         nobody is signed in: hide the page and stop asking; DL.app.unlock() goes on
  *   DL.toast(text)        a short note at the bottom of the screen
  */
@@ -46,7 +47,8 @@
     var demo = !!(status && status.demo), empty = false;
     all("section[data-panel]").forEach(function (s) {
       var here = s.getAttribute("data-panel") === tab;
-      var blocked = s.hasAttribute("data-needs-data") && !demo;
+      var wired = !!(status && status.live) && s.hasAttribute("data-live"); // a tab already reading the real API
+      var blocked = s.hasAttribute("data-needs-data") && !demo && !wired;
       s.hidden = !here || blocked;
       if (here && blocked) empty = true;
     });
@@ -181,6 +183,7 @@
     lock: lock,
     unlock: unlock,
     tab: function () { return tab; },
+    locked: function () { return locked; },
     advanced: function () { return d.body.classList.contains("advanced"); },
     status: function () { return status; },
     data: function () { return data; },

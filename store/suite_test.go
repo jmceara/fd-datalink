@@ -49,6 +49,7 @@ func runBackendSuite(t *testing.T, be Backend) {
 		{"search by flight", Query{Search: "g30012"}, 1, "G30012"},
 		{"registration", Query{Registration: "pr-003"}, 6, ""},
 		{"category", Query{Category: "weather", Limit: 1}, 13, ""},
+		{"not category", Query{NotCategory: "weather", Limit: 1}, 28, ""},
 		{"label", Query{Label: "SQ"}, 1, ""},
 		{"mode", Query{Mode: message.ModeACARS}, 40, ""},
 		{"direction", Query{Direction: message.DirUplink}, 0, ""},

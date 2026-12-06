@@ -202,7 +202,7 @@ func (h *handler) messageQuery(r *http.Request) (store.Query, bool) {
 	v := r.URL.Query()
 	q := store.Query{
 		Search: v.Get("filter_text"), Registration: v.Get("filter_registration"), Flight: v.Get("filter_flight"),
-		Label: v.Get("filter_label"), Category: v.Get("filter_category"),
+		Label: v.Get("filter_label"), Category: v.Get("filter_category"), NotCategory: v.Get("filter_not_category"),
 		Since: parseTime(v.Get("since")), Until: parseTime(v.Get("until")),
 		Sort: v.Get("sort"), Desc: wantDesc(r, true),
 	}

@@ -30,7 +30,7 @@ func TestWithoutDemoEverythingIsEmpty(t *testing.T) {
 	h := New(Options{})
 	var s status
 	rec := call(t, h, "GET", "/api/status", "")
-	if err := json.Unmarshal(rec.Body.Bytes(), &s); err != nil || s.Demo || len(s.Engine.Devices) != 0 || len(s.Engine.Channels) != 0 {
+	if err := json.Unmarshal(rec.Body.Bytes(), &s); err != nil || s.Demo || s.Live || len(s.Engine.Devices) != 0 || len(s.Engine.Channels) != 0 {
 		t.Fatalf("%v %s", err, rec.Body)
 	}
 	if !strings.Contains(rec.Body.String(), `"devices":[]`) {

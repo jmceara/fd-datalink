@@ -40,6 +40,8 @@ type Query struct {
 	Flight       string
 	Label        string
 	Category     string
+	// NotCategory leaves out one category (the interface hides link control this way).
+	NotCategory  string
 	Mode         message.Mode
 	Direction    message.Direction
 	Since, Until time.Time
@@ -168,6 +170,9 @@ func (q Query) Match(r Record) bool {
 		return false
 	}
 	if q.Category != "" && r.Category != q.Category {
+		return false
+	}
+	if q.NotCategory != "" && r.Category == q.NotCategory {
 		return false
 	}
 	if q.Mode != message.ModeUnknown && m.Mode != q.Mode {

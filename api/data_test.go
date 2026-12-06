@@ -107,6 +107,9 @@ func TestMessageFiltersAndDecodedParts(t *testing.T) {
 	if c, _ := get[list[messageJSON]](t, h, "/api/messages?filter_category="+cat+"&filter_registration=PR-AAA"); c.Total != 10 {
 		t.Fatalf("category filter %q: %d", cat, c.Total)
 	}
+	if c, _ := get[list[messageJSON]](t, h, "/api/messages?filter_not_category="+cat+"&filter_registration=PR-AAA"); c.Total != 0 {
+		t.Fatalf("not-category filter %q: %d", cat, c.Total)
+	}
 	if n, _ := get[list[messageJSON]](t, h, "/api/messages?filter_mode=vdl2"); n.Total != 0 || n.Items == nil {
 		t.Fatalf("the list must be an array even when empty: %+v", n)
 	}
@@ -201,25 +204,39 @@ func TestWebSocketPushesLiveMessages(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	// the subscription is registered before the upgrade finishes answering; give the handler a moment
+	// a read that times out leaves a gorilla connection failed for good, so one goroutine reads and the loop waits on it
+	frames := make(chan []byte, 8)
+	go func() {
+		for {
+			_, b, err := c.ReadMessage()
+			if err != nil {
+				close(frames)
+				return
+			}
+			frames <- b
+		}
+	}()
+	// the subscription is registered before the upgrade finishes answering; ingest until one frame arrives
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		e.Ingest(message.Message{Time: d0, Registration: "PR-AAA", Flight: "G31", Label: "H1", BlockID: '1', Text: "POSN-23.4S046.5W", Blocks: 1, Copies: 1})
 		ck.t = ck.t.Add(10 * time.Second)
 		e.Tick()
-		_ = c.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
-		_, b, err := c.ReadMessage()
-		if err != nil {
-			continue
+		select {
+		case b, ok := <-frames:
+			if !ok {
+				t.Fatal("the WebSocket closed")
+			}
+			var got struct {
+				Message messageJSON `json:"message"`
+				Alerts  []alertJSON `json:"alerts"`
+			}
+			if err := json.Unmarshal(b, &got); err != nil || got.Message.Registration != "PR-AAA" || len(got.Alerts) != 1 {
+				t.Fatalf("%v %s", err, b)
+			}
+			return
+		case <-time.After(300 * time.Millisecond):
 		}
-		var got struct {
-			Message messageJSON `json:"message"`
-			Alerts  []alertJSON `json:"alerts"`
-		}
-		if err := json.Unmarshal(b, &got); err != nil || got.Message.Registration != "PR-AAA" || len(got.Alerts) != 1 {
-			t.Fatalf("%v %s", err, b)
-		}
-		return
 	}
 	t.Fatal("no message arrived over the WebSocket")
 }
@@ -248,5 +265,14 @@ func TestStorageTestRoute(t *testing.T) {
 	}
 	if rec := call(t, New(Options{}), "POST", "/api/storage/test", `{"backend":"mariadb"}`); rec.Code != http.StatusNotFound {
 		t.Fatalf("%d", rec.Code)
+	}
+}
+
+// An instance that keeps messages says so, and the interface then reads the real API instead of the demonstration.
+func TestStatusSaysWhenTheInstanceIsLive(t *testing.T) {
+	h, _, _ := live(t, 1, nil)
+	st, code := get[status](t, h, "/api/status")
+	if code != http.StatusOK || !st.Live || st.Demo {
+		t.Fatalf("%d %+v", code, st)
 	}
 }

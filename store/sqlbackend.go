@@ -114,6 +114,9 @@ func (s *SQL) where(q Query, p *ph) string {
 	if q.Category != "" {
 		w = append(w, "category = "+p.add(q.Category))
 	}
+	if q.NotCategory != "" {
+		w = append(w, "category <> "+p.add(q.NotCategory))
+	}
 	if q.Mode != message.ModeUnknown {
 		w = append(w, "mode = "+p.add(int(q.Mode)))
 	}

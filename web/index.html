@@ -12,6 +12,7 @@
 <script src="js/spectrum.js" defer></script>
 <script src="js/waterfall.js" defer></script>
 <script src="js/plothost.js" defer></script>
+<script src="js/pager.js" defer></script>
 <script src="js/messages.js" defer></script>
 <script src="js/aircraft.js" defer></script>
 <script src="js/map.js" defer></script>
@@ -83,18 +84,18 @@
   </div>
 
   <!-- messages -->
-  <section data-panel="msgs" data-needs-data hidden>
+  <section data-panel="msgs" data-needs-data data-live hidden>
     <div class="kpis" id="kpis"></div>
     <div class="row filters">
       <div class="field grow"><input type="text" id="q" placeholder="Search registration, flight, label or text…" data-i18n-placeholder="msg.search" aria-label="Search" data-i18n-aria="msg.search_aria"></div>
       <div class="seg2" role="group" aria-label="Direction" data-i18n-aria="msg.dir_aria"><button type="button" data-dir="all" aria-pressed="true" data-i18n="msg.all">All</button><button type="button" data-dir="dn" aria-pressed="false" data-i18n="msg.down">↓ From aircraft</button><button type="button" data-dir="up" aria-pressed="false" data-i18n="msg.up">↑ To aircraft</button></div>
-      <select id="cat" class="sel" aria-label="Type" data-i18n-aria="msg.type_aria"><option value="" data-i18n="cat.all">All types</option><option value="pos" data-i18n="cat.pos">Position</option><option value="wx" data-i18n="cat.wx">Weather</option><option value="atc" data-i18n="cat.atc">Clearances / ATC</option><option value="oooi" data-i18n="cat.oooi">OOOI times</option><option value="text" data-i18n="cat.text">Text / company</option><option value="sys" data-i18n="cat.sys">Engine and systems</option></select>
+      <select id="cat" class="sel" aria-label="Type" data-i18n-aria="msg.type_aria"><option value="" data-i18n="cat.all">All types</option><option value="position" data-i18n="cat.pos">Position</option><option value="weather" data-i18n="cat.wx">Weather</option><option value="atc" data-i18n="cat.atc">Clearances / ATC</option><option value="oooi" data-i18n="cat.oooi">OOOI times</option><option value="company" data-i18n="cat.text">Text / company</option><option value="engine" data-i18n="cat.sys">Engine and systems</option><option value="load" data-i18n="cat.load">Load and fuel</option><option value="link" data-i18n="cat.link">Link control</option><option value="other" data-i18n="cat.other">Other</option></select>
       <label class="toggle" for="hideSq"><input type="checkbox" id="hideSq" checked><span class="tr"></span><span data-i18n="msg.hide_sq">Hide squitters and empty ones</span></label>
       <button class="btn sm" type="button" id="soundBtn" aria-pressed="false" title="Sound on alerts" data-i18n-title="msg.sound_title" data-i18n="msg.sound">🔔 Sound</button>
       <button class="btn sm" type="button" id="pauseBtn" aria-pressed="false" data-i18n="msg.pause">⏸ Pause</button>
     </div>
     <div class="split">
-      <div class="card"><div class="msgs" id="msgList" aria-live="polite"></div></div>
+      <div class="card"><div class="newbar" id="newBar" role="status" hidden></div><div class="msgs" id="msgList" aria-live="polite"></div><div class="pager" id="msgPager"></div></div>
       <div class="card detail" id="detail"></div>
     </div>
   </section>

@@ -25,8 +25,9 @@ e vão ao disco em lotes para poupar o cartão SD, são pesquisadas e paginadas 
 WebSocket e enviadas como UDP no formato do acarsdec, para o airframes.io, por MQTT, para um arquivo JSON diário ou
 para um programa. A interface web pode ser percorrida com dados fictícios (`--demo`):
 mensagens, aeronaves, mapa, canais com espectro e cascata, estatísticas, dispositivos, saídas e configurações, em
-inglês, português e espanhol, claro e escuro, no computador ou no celular. Sem `--demo` as telas mostram só os estados vazios: a interface
-ainda não está ligada à API ao vivo (a API em si já responde). O arquivo de configuração e o login funcionam; a
+inglês, português e espanhol, claro e escuro, no computador ou no celular. Sem `--demo` a tela Mensagens já lê a API ao vivo (páginas de 20, 50 ou 100 vindas do servidor, aviso de
+"mensagens novas" quando você não está na primeira página, meteorologia decodificada junto do texto cru); as outras
+telas mostram os estados vazios até serem ligadas. O arquivo de configuração e o login funcionam; a
 maioria dos formulários das telas ainda não grava nele.
 
 ### Medido contra o acarsdec
