@@ -8,6 +8,7 @@ import (
 	"github.com/jmceara/fd-sdr/driver"
 	"github.com/jmceara/fd-sdr/share"
 
+	"git.jonis.com.br/jmaurin/fd-datalink/api"
 	"git.jonis.com.br/jmaurin/fd-datalink/config"
 )
 
@@ -25,6 +26,33 @@ func (r *Receiver) requestFor(d config.Device, chans []config.Channel) (share.Le
 		req.FreqsHz = append(req.FreqsHz, c.FreqHz)
 	}
 	return r.o.Shared.Attach(req)
+}
+
+// holdLease remembers the lease of a shared device (its measured fraction is read live) and, for a time-shared one,
+// opens a period the statistics mark.
+func (r *Receiver) holdLease(id string, l share.Lease, timeShared bool) {
+	r.devMu.Lock()
+	defer r.devMu.Unlock()
+	if r.leases == nil {
+		r.leases, r.periods = map[string]share.Lease{}, map[string][]api.SharePeriod{}
+	}
+	r.leases[id] = l
+	if timeShared {
+		r.periods[id] = append(r.periods[id], api.SharePeriod{Start: r.o.Now()})
+		if n := len(r.periods[id]); n > 200 {
+			r.periods[id] = r.periods[id][n-200:]
+		}
+	}
+}
+
+// releaseLease closes the open period of the device.
+func (r *Receiver) releaseLease(id string) {
+	r.devMu.Lock()
+	defer r.devMu.Unlock()
+	delete(r.leases, id)
+	if p := r.periods[id]; len(p) > 0 && p[len(p)-1].End.IsZero() {
+		p[len(p)-1].End = r.o.Now()
+	}
 }
 
 // sharedDevice makes a lease look like a device: the feed that mixes channels out of a dongle's blocks does not

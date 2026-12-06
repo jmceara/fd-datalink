@@ -80,6 +80,9 @@ type Receiver struct {
 
 	devMu sync.Mutex
 	devSt map[string]api.DeviceState
+	// leases and periods belong to the devices of driver "shared" (under devMu).
+	leases  map[string]share.Lease
+	periods map[string][]api.SharePeriod
 
 	cancel context.CancelFunc
 	wg     sync.WaitGroup

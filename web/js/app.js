@@ -94,6 +94,15 @@
     $("demoBanner").hidden = !status.demo;
     var devs = (status.engine && status.engine.devices) || [];
     $("sharedBanner").hidden = !devs.some(function (x) { return x.shared; }); // a dongle shared with the host's voice receiver
+    var ts = devs.filter(function (x) { return x.shared === "time-shared"; });
+    var tb = $("timeShareBanner");
+    tb.hidden = !ts.length; // red and permanent while the dongle is taken in turns: the messages are heard only part of the time
+    if (ts.length) tb.textContent = DL.t("share.timeshare", { pct: Math.round(100 * Math.min.apply(null, ts.map(function (x) { return x.shared_fraction || 0; }))), reason: ts[0].shared_reason || "" });
+    var per = [];
+    devs.forEach(function (x) { (x.shared_periods || []).forEach(function (p) { per.push(new Date(p.start).toLocaleString() + " → " + (p.end && p.end.indexOf("0001") !== 0 ? new Date(p.end).toLocaleString() : DL.t("share.now"))); }); });
+    $("timeSharePeriods").hidden = !per.length;
+    $("timeSharePeriods").textContent = per.length ? DL.t("share.periods", { list: per.join("; ") }) : "";
+    $("dvTimeShareField").hidden = $("dvDriver").value !== "shared";
     $("dvShared").disabled = $("dvShared").hidden = !status.shared_available; // only a host that can share offers it
     all("[data-demo-only]").forEach(function (el) { el.hidden = !status.demo; }); // what has no live source
     all("[data-live-only]").forEach(function (el) { el.hidden = !!status.demo || !status.live; }); // what the demonstration has no use for

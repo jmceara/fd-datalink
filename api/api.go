@@ -200,8 +200,10 @@ type statusDevice struct {
 	// Shared is "simultaneous" or "time-shared" for a device that shares a dongle with the host's other receiver.
 	Shared     string `json:"shared,omitempty"`
 	SharedWith string `json:"shared_with,omitempty"`
-	// Reason says why a share is time-shared or limited.
-	Reason string `json:"shared_reason,omitempty"`
+	// Reason says why a share is time-shared or limited; Fraction is the share of the time it was really received.
+	Reason   string        `json:"shared_reason,omitempty"`
+	Fraction float64       `json:"shared_fraction,omitempty"`
+	Periods  []SharePeriod `json:"shared_periods,omitempty"`
 }
 
 // DeviceState is what the receiver supervisor knows about one device.
@@ -215,6 +217,17 @@ type DeviceState struct {
 	// receiver holds ("" for a dongle of its own); SharedWith names that dongle.
 	Shared     string
 	SharedWith string
+	Reason     string
+	// Fraction is the measured share of the time of a time-shared device.
+	Fraction float64
+	// Periods are the stretches this run spent time-shared, so the statistics can mark them.
+	Periods []SharePeriod
+}
+
+// SharePeriod is a stretch of time a device was time-shared (End zero: still is).
+type SharePeriod struct {
+	Start time.Time `json:"start"`
+	End   time.Time `json:"end,omitempty"`
 }
 
 type statusChannel struct {
@@ -268,7 +281,7 @@ func (h *handler) status(w http.ResponseWriter, _ *http.Request) {
 	if !h.o.Demo && h.o.Devices != nil {
 		running := map[string]bool{}
 		for _, d := range h.o.Devices() {
-			s.Engine.Devices = append(s.Engine.Devices, statusDevice{ID: d.ID, State: d.State, CentreHz: d.CentreHz, SampleRate: d.SampleRate, Shared: d.Shared, SharedWith: d.SharedWith})
+			s.Engine.Devices = append(s.Engine.Devices, statusDevice{ID: d.ID, State: d.State, CentreHz: d.CentreHz, SampleRate: d.SampleRate, Shared: d.Shared, SharedWith: d.SharedWith, Reason: d.Reason, Fraction: d.Fraction, Periods: d.Periods})
 			running[d.ID] = d.State == "running"
 		}
 		for _, c := range h.o.Config.Current().Channels {

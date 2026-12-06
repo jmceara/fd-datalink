@@ -333,3 +333,5 @@ body.locked main>:not(#login){display:none!important}
 .map-ctl{position:absolute;top:8px;left:8px;display:flex;gap:4px}
 .map-attr{position:absolute;right:0;bottom:0;padding:1px 6px;font-size:10.5px;background:rgba(255,255,255,.75);color:#222}
 .mapbox svg.live{cursor:grab;touch-action:none}.mapbox svg.live.drag{cursor:grabbing}
+.timeshare-banner{border:2px solid var(--danger);background:color-mix(in srgb,var(--danger) 18%,transparent);border-radius:var(--radius);padding:8px 12px;margin-bottom:12px;font-weight:700}
+.timeshare-note{margin:0 0 12px;font-size:12px;color:var(--warn)}

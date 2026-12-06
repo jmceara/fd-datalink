@@ -93,7 +93,8 @@ func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []confi
 			if lease, err = r.requestFor(d, chans); err == nil {
 				dev = newSharedDevice(lease)
 				o := lease.Offer()
-				r.setState(d.ID, api.DeviceState{State: "starting", Shared: o.Mode.String(), SharedWith: o.Device})
+				r.setState(d.ID, api.DeviceState{State: "starting", Shared: o.Mode.String(), SharedWith: o.Device, Reason: o.Reason})
+				r.holdLease(d.ID, lease, o.Mode == share.TimeShared)
 			}
 		} else {
 			dev, err = r.o.Opener.Open(ctx, d)
@@ -103,12 +104,16 @@ func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []confi
 				OnTuned: func(centre int64, rate int) {
 					st := api.DeviceState{State: "running", CentreHz: float64(centre), SampleRate: rate}
 					if lease != nil {
-						st.Shared, st.SharedWith = lease.Offer().Mode.String(), lease.Offer().Device
+						o := lease.Offer()
+						st.Shared, st.SharedWith, st.Reason = o.Mode.String(), o.Device, o.Reason
 					}
 					r.setState(d.ID, st)
 				}}
 			started := time.Now()
 			err = feed.Run(ctx, r.eng)
+			if lease != nil {
+				r.releaseLease(d.ID)
+			}
 			if time.Since(started) > time.Minute {
 				wait = time.Second
 			}
@@ -147,6 +152,10 @@ func (r *Receiver) deviceStates() []api.DeviceState {
 	var out []api.DeviceState
 	for _, d := range r.cfg.Current().Devices {
 		if s, ok := r.devSt[d.ID]; ok && s.State != "stopped" {
+			if l := r.leases[d.ID]; l != nil && s.Shared == share.TimeShared.String() {
+				s.Fraction = l.Fraction() // measured now, not when the device started
+			}
+			s.Periods = append([]api.SharePeriod(nil), r.periods[d.ID]...)
 			out = append(out, s)
 		}
 	}

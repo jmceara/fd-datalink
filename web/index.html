@@ -51,6 +51,7 @@
     </form>
   </div>
   <div class="share-banner" id="sharedBanner" role="status" hidden data-i18n="share.banner">Shared dongle: this receiver uses a dongle that the voice receiver also holds. It works, but it is not recommended: a dongle of its own is better.</div>
+  <div class="timeshare-banner" id="timeShareBanner" role="alert" hidden></div>
   <div class="demo-banner" id="demoBanner" role="status" hidden data-i18n="demo.banner">DEMONSTRATION — fictitious data. Nothing here was received by radio.</div>
 
   <div class="page-head">
@@ -172,6 +173,7 @@
 
   <!-- statistics -->
   <section data-panel="stats" data-needs-data data-live hidden>
+    <p class="timeshare-note" id="timeSharePeriods" role="note" hidden></p>
     <div class="two">
       <div class="card"><div class="card-h"><h3 id="heatTitle" data-i18n="st.per_hour">Messages per hour (7 days)</h3></div><div class="card-b"><div class="heat" id="heat"></div></div></div>
       <div class="card"><div class="card-h"><h3 data-i18n="st.labels">Most frequent labels</h3></div><div class="card-b bars"><ul id="topLabels"></ul></div></div>
@@ -197,6 +199,7 @@
     <div class="row filters" data-live-only>
       <div class="field"><label for="dvDriver" data-i18n="dev.driver">Driver</label><select id="dvDriver"><option value="rtlsdr">RTL-SDR</option><option value="airspy">Airspy</option><option value="soapy">SoapySDR</option><option value="rtltcp">rtl_tcp</option><option value="spyserver">SpyServer</option><option value="iqfile">IQ file</option><option value="shared" id="dvShared" disabled hidden data-i18n="dev.driver_shared">Shared with the voice receiver</option></select></div>
       <div class="field grow"><label for="dvUrl" data-i18n="dev.address">Address or serial</label><input type="text" id="dvUrl" class="mono"></div>
+      <div class="field" id="dvTimeShareField" hidden><label><input type="checkbox" id="dvTimeShare"> <span data-i18n="dev.timeshare">Allow taking turns (far fewer messages)</span></label></div>
       <button class="btn sm primary end" type="button" id="dvAdd" data-i18n="app.add">+ Add</button>
     </div>
     <div class="dev" id="devList">

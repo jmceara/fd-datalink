@@ -283,11 +283,15 @@
     var settings = d.querySelector('[data-panel="settings"]');
     settings.addEventListener("change", onField);
     dbButtons();
+    $("dvDriver").addEventListener("change", function () { $("dvTimeShareField").hidden = $("dvDriver").value !== "shared"; });
     $("dvAdd").addEventListener("click", function () {
       var driver = $("dvDriver").value, v = $("dvUrl").value.trim();
+      var turns = driver === "shared" && $("dvTimeShare").checked;
+      if (turns && !g.confirm(DL.t("dev.timeshare_confirm"))) return; // taking turns costs messages: never by accident
       save(function (c) {
         var o = { id: newId(driver === "rtlsdr" ? "dongle" : driver, c.devices || []), driver: driver, enabled: true, sample_rate: 0, gain: "auto", ppm: 0, bias_tee: false };
-        if (/^(rtltcp|spyserver|iqfile)$/.test(driver)) o.url = v; else if (v) o.serial = v;
+        if (/^(rtltcp|spyserver|iqfile)$/.test(driver)) o.url = v; else if (v && driver !== "shared") o.serial = v;
+        if (turns) o.allow_time_share = true;
         c.devices = (c.devices || []).concat([o]);
       }).then(function () { $("dvUrl").value = ""; devicesPage(); }, null);
     });

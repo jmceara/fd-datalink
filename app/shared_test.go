@@ -24,14 +24,15 @@ type hostLease struct {
 	sub  *share.Sub
 	dev  *iqfile.Device
 	mode share.Mode
+	frac float64
 }
 
 func (l *hostLease) Offer() share.Offer {
-	return share.Offer{Mode: l.mode, Device: "voice-dongle", Center: 131_450_000, Rate: 48000}
+	return share.Offer{Mode: l.mode, Device: "voice-dongle", Center: 131_450_000, Rate: 48000, Reason: "the voice receiver scans"}
 }
 func (l *hostLease) Blocks() <-chan *driver.Block { return l.sub.Blocks() }
 func (l *hostLease) Dropped() uint64              { return l.sub.Dropped() }
-func (l *hostLease) Fraction() float64            { return 1 }
+func (l *hostLease) Fraction() float64            { return l.frac }
 func (l *hostLease) Close()                       { l.sub.Close(); _ = l.dev.Close() }
 
 type publisher struct{ hub *share.Hub }
@@ -39,6 +40,10 @@ type publisher struct{ hub *share.Hub }
 func (p publisher) Push(b *driver.Block) { p.hub.Publish("voice-dongle", b); b.Release() }
 
 func recordingProvider(t *testing.T, rec string, got *share.Request) share.Provider {
+	return recordingProviderMode(t, rec, got, share.Simultaneous, 1)
+}
+
+func recordingProviderMode(t *testing.T, rec string, got *share.Request, mode share.Mode, frac float64) share.Provider {
 	return share.ProviderFunc(func(req share.Request) (share.Lease, error) {
 		*got = req
 		hub := share.NewHub()
@@ -50,7 +55,7 @@ func recordingProvider(t *testing.T, rec string, got *share.Request) share.Provi
 		if err := dev.Start(context.Background(), publisher{hub}); err != nil {
 			return nil, err
 		}
-		return &hostLease{hub: hub, sub: sub, dev: dev, mode: share.Simultaneous}, nil
+		return &hostLease{hub: hub, sub: sub, dev: dev, mode: mode, frac: frac}, nil
 	})
 }
 
@@ -166,4 +171,40 @@ func TestSharedRefusalIsRetried(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatalf("states %+v", r.deviceStates())
+}
+
+// A time-shared device reports the measured fraction, the reason and the stretch it was time-shared, and only
+// runs when the configuration allows it.
+func TestTimeSharedDeviceReportsFractionAndPeriod(t *testing.T) {
+	dir := t.TempDir()
+	rec := writeRecording(t, dir)
+	var asked share.Request
+	m := sharedConfig(t, dir)
+	if _, err := m.Update(func(c *config.Config) error { c.Devices[0].AllowTimeShare = true; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	r, err := New(Options{Config: m, Shared: recordingProviderMode(t, rec, &asked, share.TimeShared, 0.31), Logf: t.Logf})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r.Start(ctx)
+	srv := httptest.NewServer(r.Handler())
+	defer srv.Close()
+	deadline := time.Now().Add(15 * time.Second)
+	var st string
+	for time.Now().Before(deadline) {
+		if st = getBody(t, srv.URL+"/api/status"); strings.Contains(st, `"shared":"time-shared"`) && strings.Contains(st, `"shared_fraction":0.31`) {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !strings.Contains(st, `"shared_fraction":0.31`) || !strings.Contains(st, `"shared_reason":"the voice receiver scans"`) || !strings.Contains(st, `"shared_periods":[{"start":`) {
+		t.Fatalf("status of a time-shared device: %s", st)
+	}
+	if !asked.AllowTimeShare {
+		t.Fatalf("the configuration allows it, the request must say so: %+v", asked)
+	}
+	_ = r.Close()
 }
