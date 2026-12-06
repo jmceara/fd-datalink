@@ -42,7 +42,9 @@ type Buffered struct {
 	flushingMu sync.Mutex // one flush at a time
 }
 
-// NewBuffered wraps a backend; ids continue from the largest in the database.
+// NewBuffered wraps a backend. Ids are the microsecond clock, made strictly increasing: they are unique across
+// restarts without asking the database (which may be down at start), and they sort like time. One process writes
+// to a database at a time.
 func NewBuffered(be Backend, cfg BufferedConfig) (*Buffered, error) {
 	if cfg.FlushEvery <= 0 {
 		cfg.FlushEvery = 5 * time.Second
@@ -56,18 +58,13 @@ func NewBuffered(be Backend, cfg BufferedConfig) (*Buffered, error) {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	m, a, err := be.MaxID()
-	if err != nil {
-		return nil, err
-	}
-	return &Buffered{be: be, cfg: cfg, msgID: m, alertID: a, lastFlush: cfg.Now()}, nil
+	return &Buffered{be: be, cfg: cfg, lastFlush: cfg.Now()}, nil
 }
 
 // Add queues a record and returns it with its id assigned.
 func (b *Buffered) Add(r Record) Record {
 	b.mu.Lock()
-	b.msgID++
-	r.ID = b.msgID
+	r.ID = nextID(&b.msgID, b.cfg.Now())
 	b.recs = append(b.recs, r)
 	b.trim()
 	full := len(b.recs) >= b.cfg.FlushAt
@@ -81,11 +78,20 @@ func (b *Buffered) Add(r Record) Record {
 // AddAlert queues an alert hit.
 func (b *Buffered) AddAlert(a Alert) Alert {
 	b.mu.Lock()
-	b.alertID++
-	a.ID = b.alertID
+	a.ID = nextID(&b.alertID, b.cfg.Now())
 	b.alerts = append(b.alerts, a)
 	b.mu.Unlock()
 	return a
+}
+
+// nextID returns the larger of the clock in microseconds and last+1, and records it.
+func nextID(last *int64, now time.Time) int64 {
+	id := now.UnixMicro()
+	if id <= *last {
+		id = *last + 1
+	}
+	*last = id
+	return id
 }
 
 // trim drops the oldest waiting records past the RAM limit. b.mu is held.

@@ -64,7 +64,7 @@ func TestIngestStoresAfterTheHold(t *testing.T) {
 	ck.t = ck.t.Add(3 * time.Second)
 	e.Tick()
 	ev := <-sub
-	if ev.Record.ID != 1 || ev.Record.Msg.Registration != "PR-MHZ" || ev.Record.Country != "BR" {
+	if ev.Record.ID <= 0 || ev.Record.Msg.Registration != "PR-MHZ" || ev.Record.Country != "BR" {
 		t.Fatalf("%+v", ev.Record)
 	}
 	if p, _ := st.Query(store.Query{}); p.Total != 1 {

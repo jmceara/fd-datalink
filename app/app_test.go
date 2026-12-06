@@ -181,10 +181,13 @@ func TestHostStoragePolicyReplacesTheSection(t *testing.T) {
 	}
 }
 
-func TestExternalBackendsNeedB4(t *testing.T) {
+func TestExternalBackendOpensWithoutAServer(t *testing.T) {
 	c := config.Default()
-	c.Storage.Backend = "mariadb"
-	if _, err := openBackend(c.Storage, ""); err == nil {
-		t.Fatal("expected an error before the backend exists")
+	c.Storage.Backend = "postgres"
+	c.Storage.Database = config.Database{Host: "127.0.0.1", Port: 1, Name: "d", User: "u", TimeoutSec: 1, MaxConns: 1}
+	be, err := openBackend(c.Storage, "")
+	if err != nil {
+		t.Fatalf("a database that is down at start must not stop the receiver: %v", err)
 	}
+	be.Close()
 }

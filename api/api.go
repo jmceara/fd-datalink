@@ -13,6 +13,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -63,6 +64,9 @@ type Options struct {
 	Managed []string
 	// Outputs returns the state of the configured outputs; nil lists none.
 	Outputs func() []output.Status
+	// TestStorage tries a storage configuration (connect, authenticate, one statement) without changing
+	// anything; nil leaves the route without an answer.
+	TestStorage func(ctx context.Context, s config.Storage) error
 }
 
 type handler struct {
@@ -107,6 +111,7 @@ func New(o Options) http.Handler {
 	h.mux.HandleFunc("POST /api/alerts/seen", h.alertsSeen)
 	h.mux.HandleFunc("GET /api/stats", h.stats)
 	h.mux.HandleFunc("GET /api/outputs", h.outputs)
+	h.mux.HandleFunc("POST /api/storage/test", h.storageTest)
 	h.mux.HandleFunc("GET /api/ws/messages", h.wsMessages)
 	return h
 }

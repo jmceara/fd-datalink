@@ -13,6 +13,9 @@
 | `github.com/dustin/go-humanize`, `github.com/mattn/go-isatty`, `github.com/ncruces/go-strftime` | MIT |
 | `github.com/google/uuid`, `github.com/remyoudompheng/bigfft` | BSD-3-Clause |
 | `github.com/ebitengine/purego` | Apache-2.0 |
+| `github.com/lib/pq` | MIT |
+| `filippo.io/edwards25519` | BSD-3-Clause |
+| `github.com/go-sql-driver/mysql` | MPL-2.0 (see below) |
 
 ## Included in the web interface
 
@@ -45,3 +48,11 @@ element-text table is such a portion, and this notice is that statement:
 > Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: the
 > above copyright notice and this permission notice shall be included in all copies or substantial portions of the
 > Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+
+## Weak copyleft: MPL-2.0
+
+`github.com/go-sql-driver/mysql` (the MariaDB driver) is under the Mozilla Public License 2.0, a file-level
+licence. It is used unmodified and linked as an ordinary Go module; the licence reaches only that library's own
+files, never this project's code. Its source is at https://github.com/go-sql-driver/mysql and is fetched by the
+Go module system at the version pinned in `go.mod`. If a modified copy of any of its files were ever
+distributed, those files would have to be published under the MPL-2.0 as well.

@@ -119,8 +119,6 @@ type Backend interface {
 	KnownRegistrations(regs []string) (int, error)
 	// Prune deletes messages older than msgs and alerts older than alerts (zero keeps all).
 	Prune(msgs, alerts time.Time) error
-	// MaxID is the largest message and alert ids in use.
-	MaxID() (msg, alert int64, err error)
 	Close() error
 }
 

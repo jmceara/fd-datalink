@@ -1,7 +1,9 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -76,7 +78,7 @@ func TestMessagesArePagedWithTheEnvelope(t *testing.T) {
 		t.Fatal("newest first by default")
 	}
 	asc, _ := get[list[messageJSON]](t, h, "/api/messages?sort=time&dir=asc&limit=2")
-	if asc.Items[0].ID != 1 {
+	if !asc.Items[0].Time.Before(asc.Items[1].Time) {
 		t.Fatalf("%+v", asc.Items[0])
 	}
 	big, _ := get[list[messageJSON]](t, h, "/api/messages?limit=100000")
@@ -220,4 +222,31 @@ func TestWebSocketPushesLiveMessages(t *testing.T) {
 		return
 	}
 	t.Fatal("no message arrived over the WebSocket")
+}
+
+func TestStorageTestRoute(t *testing.T) {
+	var got config.Storage
+	h, _, _ := live(t, 0, func(o *Options) {
+		o.TestStorage = func(_ context.Context, s config.Storage) error {
+			got = s
+			if s.Database.Host == "down" {
+				return errors.New("connection refused")
+			}
+			return nil
+		}
+	})
+	rec := call(t, h, "POST", "/api/storage/test", `{"backend":"mariadb","database":{"host":"db","name":"n","user":"u","password":"pw"}}`)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"ok":true`) || got.Database.Password != "pw" || got.Database.TimeoutSec != 10 {
+		t.Fatalf("%d %s %+v", rec.Code, rec.Body, got)
+	}
+	rec = call(t, h, "POST", "/api/storage/test", `{"backend":"postgres","database":{"host":"down","name":"n","user":"u"}}`)
+	if !strings.Contains(rec.Body.String(), `"ok":false`) || !strings.Contains(rec.Body.String(), "refused") {
+		t.Fatalf("%s", rec.Body)
+	}
+	if rec := call(t, h, "POST", "/api/storage/test", `{"backend":"sqlite"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("sqlite has nothing to test: %d", rec.Code)
+	}
+	if rec := call(t, New(Options{}), "POST", "/api/storage/test", `{"backend":"mariadb"}`); rec.Code != http.StatusNotFound {
+		t.Fatalf("%d", rec.Code)
+	}
 }

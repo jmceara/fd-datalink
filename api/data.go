@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"sort"
@@ -12,6 +13,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"git.jonis.com.br/jmaurin/fd-datalink/apps"
+	"git.jonis.com.br/jmaurin/fd-datalink/config"
 	"git.jonis.com.br/jmaurin/fd-datalink/engine"
 	"git.jonis.com.br/jmaurin/fd-datalink/message"
 	"git.jonis.com.br/jmaurin/fd-datalink/store"
@@ -541,4 +543,34 @@ func (h *handler) outputs(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, pageOf(all, off, lim))
+}
+
+// storageTest tries the posted storage section (an empty database password means the stored one) and answers
+// {"ok":true} or {"ok":false,"error":"..."}; the password never appears in the answer.
+func (h *handler) storageTest(w http.ResponseWriter, r *http.Request) {
+	if h.o.TestStorage == nil {
+		writeError(w, http.StatusNotFound, "no_storage_test", "this instance cannot test a storage connection")
+		return
+	}
+	var in config.Storage
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if in.Database.Password == "" {
+		in.Database.Password = h.o.Config.Current().Storage.Database.Password
+	}
+	if in.Backend != "mariadb" && in.Backend != "postgres" {
+		writeError(w, http.StatusBadRequest, "bad_backend", "only mariadb and postgres have a connection to test")
+		return
+	}
+	if in.Database.TimeoutSec == 0 {
+		in.Database.TimeoutSec = 10
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(in.Database.TimeoutSec+2)*time.Second)
+	defer cancel()
+	if err := h.o.TestStorage(ctx, in); err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }

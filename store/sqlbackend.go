@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"git.jonis.com.br/jmaurin/fd-datalink/message"
@@ -29,18 +30,40 @@ var (
 type SQL struct {
 	db *sql.DB
 	d  Dialect
+
+	mu    sync.Mutex
+	ready bool // the schema exists
 }
 
 // NewSQL prepares the schema on an open database and returns the backend. It does
 // not close db on error.
 func NewSQL(db *sql.DB, d Dialect) (*SQL, error) {
 	s := &SQL{db: db, d: d}
-	for _, q := range schema {
-		if _, err := db.Exec(q); err != nil {
-			return nil, fmt.Errorf("store: schema: %w", err)
-		}
+	if err := s.ensure(); err != nil {
+		return nil, err
 	}
 	return s, nil
+}
+
+// NewSQLLazy returns the backend without touching the database: the schema is created by the first call that
+// finds it reachable. A database that is down at start therefore does not stop the receiver; its calls fail
+// until it is back.
+func NewSQLLazy(db *sql.DB, d Dialect) *SQL { return &SQL{db: db, d: d} }
+
+// ensure creates the schema once.
+func (s *SQL) ensure() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ready {
+		return nil
+	}
+	for _, q := range schema {
+		if _, err := s.db.Exec(q); err != nil {
+			return fmt.Errorf("store: schema: %w", err)
+		}
+	}
+	s.ready = true
+	return nil
 }
 
 var schema = []string{
@@ -124,6 +147,9 @@ func dir(desc bool) string {
 
 // Query implements Backend.
 func (s *SQL) Query(q Query) (Page[Record], error) {
+	if err := s.ensure(); err != nil {
+		return Page[Record]{}, err
+	}
 	if !validSort(q.Sort, SortColumns) {
 		return Page[Record]{}, ErrBadSort
 	}
@@ -162,6 +188,9 @@ func (s *SQL) Query(q Query) (Page[Record], error) {
 
 // InsertBatch implements Backend.
 func (s *SQL) InsertBatch(recs []Record) error {
+	if err := s.ensure(); err != nil {
+		return err
+	}
 	if len(recs) == 0 {
 		return nil
 	}
@@ -198,6 +227,9 @@ func (s *SQL) InsertBatch(recs []Record) error {
 
 // InsertAlerts implements Backend.
 func (s *SQL) InsertAlerts(as []Alert) error {
+	if err := s.ensure(); err != nil {
+		return err
+	}
 	if len(as) == 0 {
 		return nil
 	}
@@ -230,6 +262,9 @@ func (s *SQL) InsertAlerts(as []Alert) error {
 
 // Alerts implements Backend.
 func (s *SQL) Alerts(offset, limit int, onlyUnseen bool) (Page[Alert], error) {
+	if err := s.ensure(); err != nil {
+		return Page[Alert]{}, err
+	}
 	off, lim := norm(offset, limit)
 	pg := Page[Alert]{Offset: off, Limit: lim}
 	w := ""
@@ -259,6 +294,9 @@ func (s *SQL) Alerts(offset, limit int, onlyUnseen bool) (Page[Alert], error) {
 
 // MarkAlertsSeen implements Backend.
 func (s *SQL) MarkAlertsSeen() error {
+	if err := s.ensure(); err != nil {
+		return err
+	}
 	_, err := s.db.Exec("UPDATE alerts SET seen = 1 WHERE seen = 0")
 	return err
 }
@@ -267,6 +305,9 @@ var aircraftSort = map[string]string{"": "last_ts", "last": "last_ts", "first": 
 
 // Aircraft implements Backend: one row per registration, the last message supplying flight, frequency and label.
 func (s *SQL) Aircraft(q AircraftQuery) (Page[Aircraft], error) {
+	if err := s.ensure(); err != nil {
+		return Page[Aircraft]{}, err
+	}
 	if !validSort(q.Sort, AircraftSortColumns) {
 		return Page[Aircraft]{}, ErrBadSort
 	}
@@ -313,6 +354,9 @@ func (s *SQL) Aircraft(q AircraftQuery) (Page[Aircraft], error) {
 
 // Stats implements Backend.
 func (s *SQL) Stats() (Stats, error) {
+	if err := s.ensure(); err != nil {
+		return Stats{}, err
+	}
 	var st Stats
 	var lo, hi sql.NullInt64
 	if err := s.db.QueryRow("SELECT COUNT(*), MIN(ts), MAX(ts) FROM messages").Scan(&st.Messages, &lo, &hi); err != nil {
@@ -330,6 +374,9 @@ func (s *SQL) Stats() (Stats, error) {
 
 // KnownRegistrations implements Backend.
 func (s *SQL) KnownRegistrations(regs []string) (int, error) {
+	if err := s.ensure(); err != nil {
+		return 0, err
+	}
 	total := 0
 	for len(regs) > 0 {
 		n := min(len(regs), 200)
@@ -350,6 +397,9 @@ func (s *SQL) KnownRegistrations(regs []string) (int, error) {
 
 // Prune implements Backend.
 func (s *SQL) Prune(msgs, alerts time.Time) error {
+	if err := s.ensure(); err != nil {
+		return err
+	}
 	if !msgs.IsZero() {
 		if _, err := s.db.Exec("DELETE FROM messages WHERE ts < "+s.d.Placeholder(1), msgs.UnixMilli()); err != nil {
 			return err
@@ -361,18 +411,6 @@ func (s *SQL) Prune(msgs, alerts time.Time) error {
 		}
 	}
 	return nil
-}
-
-// MaxID implements Backend.
-func (s *SQL) MaxID() (msg, alert int64, err error) {
-	var a, b sql.NullInt64
-	if err = s.db.QueryRow("SELECT MAX(id) FROM messages").Scan(&a); err != nil {
-		return
-	}
-	if err = s.db.QueryRow("SELECT MAX(id) FROM alerts").Scan(&b); err != nil {
-		return
-	}
-	return a.Int64, b.Int64, nil
 }
 
 // Close implements Backend.

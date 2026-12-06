@@ -76,8 +76,9 @@ func TestCloseWritesEverything(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "d.db")
 	be, _ := OpenSQLite(path)
 	b, _ := NewBuffered(be, BufferedConfig{})
+	var last int64
 	for i := 0; i < 10; i++ {
-		b.Add(rec(i))
+		last = b.Add(rec(i)).ID
 	}
 	if err := b.Close(); err != nil {
 		t.Fatal(err)
@@ -91,8 +92,14 @@ func TestCloseWritesEverything(t *testing.T) {
 		t.Fatalf("%d rows after close", st.Messages)
 	}
 	b2, _ := NewBuffered(be2, BufferedConfig{})
-	if r := b2.Add(rec(11)); r.ID != 11 {
-		t.Fatalf("ids must continue after a restart, got %d", r.ID)
+	if r := b2.Add(rec(11)); r.ID <= last {
+		t.Fatalf("ids must keep growing across a restart: %d after %d", r.ID, last)
+	}
+	// even with a clock that went backwards
+	back, _ := NewBuffered(be2, BufferedConfig{Now: func() time.Time { return t0.AddDate(-1, 0, 0) }})
+	a, c := back.Add(rec(1)), back.Add(rec(2))
+	if c.ID != a.ID+1 {
+		t.Fatalf("ids within one process are strictly increasing: %d, %d", a.ID, c.ID)
 	}
 }
 
@@ -136,8 +143,8 @@ func TestPageIsTheSameInRAMAndOnDisk(t *testing.T) {
 				t.Fatalf("query %d %s: total %d/%d items %d/%d", qi, name, g.Total, w.Total, len(g.Items), len(w.Items))
 			}
 			for i := range g.Items {
-				if g.Items[i].ID != w.Items[i].ID {
-					t.Fatalf("query %d %s item %d: id %d want %d", qi, name, i, g.Items[i].ID, w.Items[i].ID)
+				if g.Items[i].Msg.Flight != w.Items[i].Msg.Flight {
+					t.Fatalf("query %d %s item %d: %s want %s", qi, name, i, g.Items[i].Msg.Flight, w.Items[i].Msg.Flight)
 				}
 			}
 		}

@@ -19,11 +19,15 @@ satélite (Inmarsat Aero) estão planejados.
 fracos quando o resultado é inequívoco. A camada de aplicação lê o que a mensagem diz: descrição e categoria dos labels em três idiomas, o país da
 matrícula, relatórios de posição, METAR/TAF/ATIS encontrados no texto e decodificados (o texto cru é sempre
 mantido), CPDLC e ADS-C FANS-1/A (ARINC 622, com o CRC conferido), logon AFN, MIAM e avisos de mídia; nas gravações
-reais todas as mensagens ARINC 622 passaram no CRC e todas as de CPDLC foram decodificadas. A interface web pode ser percorrida com dados fictícios (`--demo`):
+reais todas as mensagens ARINC 622 passaram no CRC e todas as de CPDLC foram decodificadas. O receptor funciona de ponta a ponta: dongles (ou uma gravação, ou um servidor rtl_tcp) alimentam o
+decodificador, as mensagens são guardadas (SQLite por padrão; MariaDB ou PostgreSQL por configuração), ficam na RAM
+e vão ao disco em lotes para poupar o cartão SD, são pesquisadas e paginadas pela API, empurradas ao vivo por
+WebSocket e enviadas como UDP no formato do acarsdec, para o airframes.io, por MQTT, para um arquivo JSON diário ou
+para um programa. A interface web pode ser percorrida com dados fictícios (`--demo`):
 mensagens, aeronaves, mapa, canais com espectro e cascata, estatísticas, dispositivos, saídas e configurações, em
-inglês, português e espanhol, claro e escuro, no computador ou no celular. Sem `--demo` as telas ficam vazias: o
-decodificador ainda não está ligado a elas. O arquivo de configuração e o login já funcionam; a maioria dos
-formulários das telas ainda não grava nele.
+inglês, português e espanhol, claro e escuro, no computador ou no celular. Sem `--demo` as telas mostram só os estados vazios: a interface
+ainda não está ligada à API ao vivo (a API em si já responde). O arquivo de configuração e o login funcionam; a
+maioria dos formulários das telas ainda não grava nele.
 
 ### Medido contra o acarsdec
 

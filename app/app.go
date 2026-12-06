@@ -127,6 +127,9 @@ func New(o Options) (*Receiver, error) {
 	}
 	ao.Store, ao.Engine = st, r.eng
 	ao.Outputs = r.out.Status
+	ao.TestStorage = func(ctx context.Context, st config.Storage) error {
+		return store.TestConn(ctx, st.Backend, connOf(st.Database))
+	}
 	if o.Storage != nil {
 		ao.Managed = []string{"storage"}
 	}
