@@ -17,8 +17,8 @@ const (
 var rot = [4]complex128{1, -1i, -1, 1i}
 
 const (
-	pllGain = 0.12 // carrier phase loop: share of the phase error taken per bit
-	clkGain = 0.5  // bit clock loop: share of the timing error added per bit
+	pllGain = 0.06 // carrier phase loop: share of the phase error taken per bit
+	clkGain = 0.25 // bit clock loop: share of the timing error added per bit
 )
 
 // slicer reads the matched-filter output at every bit boundary of one sample
@@ -187,6 +187,10 @@ func (d *Demod) charDone(sl *slicer, k int) {
 		}
 		if v := c & 0x7F; v == chETX || v == chETB {
 			sl.endChar = k
+		} else if c == chDEL && k >= 16 && damagedEnd(sl.charAt(k-3)) && d.deliver(sl, k-3) {
+			// The DEL that follows the BCS shows where a block whose
+			// terminator took a bit error ended; without this the slicer
+			// reads on into the noise and the block is lost.
 		} else if k > MaxBlockChars {
 			d.stats.AbortLong++
 			d.abort(sl)
@@ -198,13 +202,29 @@ func (d *Demod) charDone(sl *slicer, k int) {
 	}
 }
 
-// finish assembles the block, tries the correction and queues the result.
+// damagedEnd reports that c is one bit away from ETX or ETB as sent (odd
+// parity included), without reading as either.
+func damagedEnd(c byte) bool {
+	return bits.OnesCount8(c^withParity(chETX)) == 1 || bits.OnesCount8(c^withParity(chETB)) == 1
+}
+
+// finish delivers the block that ends at sl.endChar, or drops the lock.
 func (d *Demod) finish(sl *slicer) {
 	if sl.endChar < 13 { // shorter than a header: not a block
 		d.abort(sl)
 		return
 	}
-	n := sl.endChar + 2 // chars 1..endChar+2 → bytes covered by the CRC
+	if !d.deliver(sl, sl.endChar) {
+		sl.release()
+	}
+}
+
+// deliver assembles the block whose terminator is character endChar, tries the
+// correction and queues the result. It reports false, leaving the lock as it
+// was, when no unique correction exists or the repaired block does not end in
+// ETX or ETB.
+func (d *Demod) deliver(sl *slicer, endChar int) bool {
+	n := endChar + 2 // chars 1..endChar+2 → bytes covered by the CRC
 	var buf [MaxBlockChars + 4]byte
 	var conf [8 * (MaxBlockChars + 4)]float32
 	for i := 0; i < n; i++ {
@@ -215,24 +235,29 @@ func (d *Demod) finish(sl *slicer) {
 			conf[i*8+j] = sl.logC[(i+1)*8+j]
 		}
 	}
-	nPar := sl.endChar // bytes 0..endChar-1 are the characters 1..endChar
+	nPar := endChar // bytes 0..endChar-1 are the characters 1..endChar
 	var flips [8]int
 	nf, ok := d.cor.run(buf[:n], nPar, conf[:8*n], d.cfg.MaxFlips, d.cfg.CorrectBudget, flips[:])
 	if !ok {
+		if sl.endChar < 0 { // speculative: the lock goes on
+			return false
+		}
 		if CRC16(0, buf[:n]) == 0 {
 			d.stats.ParityFail++
 		} else {
 			d.stats.CRCFail++
 		}
-		sl.release()
-		return
+		return false
 	}
 	for _, p := range flips[:nf] {
 		buf[p/8] ^= 1 << uint(p%8)
 	}
+	if v := buf[endChar-1] & 0x7F; v != chETX && v != chETB {
+		return false
+	}
 	fr := &sl.fr
 	*fr = Frame{Corrected: nf}
-	fr.fill(buf[:n], sl.endChar)
+	fr.fill(buf[:n], endChar)
 	fr.StartSample = sl.start
 	fr.EndSample = d.n
 	avg := (d.cumAbs - sl.cum0) / float64(d.n-sl.start+1)
@@ -242,6 +267,7 @@ func (d *Demod) finish(sl *slicer) {
 		d.pendEnd = d.n
 	}
 	d.pending = append(d.pending, sl.id)
+	return true
 }
 
 // fill parses the verified bytes (character 1 first, BCS last).
