@@ -25,8 +25,9 @@ small SD card is spared, searched and paged through the API, pushed live over a 
 acarsdec-format UDP, to airframes.io, over MQTT, to a daily JSON file or to a program. The web interface can be
 walked through with fictitious data (`--demo`): messages, aircraft, map,
 channels with the spectrum and waterfall, statistics, devices, outputs and settings, in English, Portuguese and
-Spanish, light and dark, on a computer or a phone. Without `--demo` the Messages page already reads the live API (pages of 20, 50 or 100 from the
-server, a "new messages" notice when you are not on the first page, decoded weather next to the raw text); the other
+Spanish, light and dark, on a computer or a phone. Without `--demo` the Messages, Aircraft and Map pages already read the live API (pages of 20, 50 or 100 from the
+server, a "new messages" notice when you are not on the first page, decoded weather next to the raw text; the map
+draws the tiles of OpenStreetMap, of your own tile server or an offline background, always fetched through this server); the other
 pages still show their empty states until they are wired. The configuration
 file and the login work; most forms of the pages do not save to it yet.
 

@@ -67,6 +67,11 @@ type Options struct {
 	// TestStorage tries a storage configuration (connect, authenticate, one statement) without changing
 	// anything; nil leaves the route without an answer.
 	TestStorage func(ctx context.Context, s config.Storage) error
+	// HostMapURL is the tile address (with {z}, {x}, {y}) of the map the host application shows; it is the default
+	// background when the instance is hosted.
+	HostMapURL string
+	// HTTPClient fetches map tiles; nil means http.DefaultClient (tests pass their own).
+	HTTPClient *http.Client
 }
 
 type handler struct {
@@ -77,6 +82,7 @@ type handler struct {
 	mu     sync.Mutex
 	widths map[string]int // filter widths of the demonstration channels
 	statsC statsCache
+	tiles  tileCache
 }
 
 // New returns the API handler.
@@ -98,6 +104,7 @@ func New(o Options) http.Handler {
 	h.auth.routes(h.mux)
 	h.mux.HandleFunc("GET /api/status", h.status)
 	h.mux.HandleFunc("GET /api/demo", h.demo)
+	h.mapRoutes()
 	h.mux.HandleFunc("GET /api/channels", h.channels)
 	h.mux.HandleFunc("PUT /api/channels/{id}", h.putChannel)
 	h.mux.HandleFunc("GET /api/config", h.getConfig)
@@ -197,7 +204,10 @@ type status struct {
 	Version string `json:"version"`
 	CPU     *int   `json:"cpu_percent,omitempty"`
 	// Managed are the configuration sections the host application controls.
-	Managed []string `json:"managed"`
+	Managed []string  `json:"managed"`
+	Map     mapStatus `json:"map"`
+	// Station is the antenna position, when set.
+	Station *stationPos `json:"station,omitempty"`
 	Engine  struct {
 		Devices  []statusDevice  `json:"devices"`
 		Channels []statusChannel `json:"channels"`
@@ -211,6 +221,10 @@ func (h *handler) tick() uint64 {
 func (h *handler) status(w http.ResponseWriter, _ *http.Request) {
 	s := status{Demo: h.o.Demo, Live: h.o.Store != nil, Version: h.o.Version, Managed: append([]string{}, h.o.Managed...)}
 	s.Engine.Devices, s.Engine.Channels = []statusDevice{}, []statusChannel{}
+	s.Map = h.mapStatus()
+	if st := h.o.Config.Current().Station; st.Lat != nil && st.Lon != nil {
+		s.Station = &stationPos{*st.Lat, *st.Lon}
+	}
 	if h.o.Demo {
 		cpu, tick := 2, h.tick()
 		s.CPU = &cpu

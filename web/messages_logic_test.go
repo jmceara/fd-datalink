@@ -29,9 +29,10 @@ DL.i18n = { lang: () => "pt" };
 DL.lsGet = () => null;
 DL.lsSet = () => {};
 DL.app = { onData() {}, onStatus() {}, onTab() {}, locked: () => false, tab: () => "msgs" };
+win.document.addEventListener = () => {};
 vm.createContext(win);
 win.window = win;
-for (const f of ["pager.js", "messages.js"]) vm.runInContext(fs.readFileSync(path.join(dir, f), "utf8"), win, { filename: f });
+for (const f of ["pager.js", "messages.js", "map.js"]) vm.runInContext(fs.readFileSync(path.join(dir, f), "utf8"), win, { filename: f });
 const eq = (a, b, what) => { if (JSON.stringify(a) !== JSON.stringify(b)) { console.error(what + ": " + JSON.stringify(a) + " != " + JSON.stringify(b)); process.exit(1); } };
 
 eq(DL.pagerPages(1, 1), [1], "one page");
@@ -63,6 +64,19 @@ eq(f["wx.temp"], "24 °C / 18 °C", "temperature");
 eq(f["wx.qnh"], "1017 hPa", "qnh");
 eq(f["wx.wind"], "160° · 8 kt", "wind");
 eq(wx.unparsed, ["XYZ"], "unparsed");
+
+// the map: Web Mercator as the tile servers use it
+const p0 = DL.map.project(0, 0, 1);
+eq([p0.x, p0.y], [256, 256], "origin at zoom 1");
+const back = DL.map.unproject(DL.map.project(-23.43, -46.47, 7).x, DL.map.project(-23.43, -46.47, 7).y, 7);
+if (Math.abs(back.lat + 23.43) > 1e-6 || Math.abs(back.lon + 46.47) > 1e-6) { console.error("unproject", back); process.exit(1); }
+const ts = DL.map.tilesFor(100, 100, 800, 460, 2);
+eq(ts.length, 4 * 3, "tiles covering 800x460 at zoom 2");
+eq(ts.every((t) => t.x >= 0 && t.x < 4 && t.y >= 0 && t.y < 4), true, "tiles inside the world");
+const wrap = DL.map.tilesFor(-300, 0, 800, 100, 2);
+eq(wrap[0].x, 2, "x wraps around the world");
+eq(DL.map.fitZoom([{ lat: -23.4, lon: -46.4 }, { lat: -22.9, lon: -43.2 }]) > 5, true, "a close pair zooms in");
+eq(DL.map.fitZoom([{ lat: -60, lon: -170 }, { lat: 60, lon: 170 }]), 2, "the whole world stays at the minimum");
 console.log("ok");
 `
 
@@ -72,7 +86,7 @@ func TestMessageLogicWithoutABrowser(t *testing.T) {
 		t.Skip("node is not installed")
 	}
 	dir := t.TempDir()
-	for _, name := range []string{"pager.js", "messages.js"} {
+	for _, name := range []string{"pager.js", "messages.js", "map.js"} {
 		b, err := os.ReadFile(filepath.Join("js", name))
 		if err != nil {
 			t.Fatal(err)

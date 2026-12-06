@@ -80,6 +80,7 @@ func (c *Config) Validate() error {
 	validateDays(add, "retention.alerts_days", c.Retention.AlertsDays)
 	validateEntries(add, "alerts.watched", c.Alerts.Watched)
 	validateEntries(add, "alerts.words", c.Alerts.Words)
+	c.validateMap(add)
 	c.Display.Validate(func(field, message string) { add("display."+field, "%s", message) })
 	if !hostPort(c.Web.Listen, true) {
 		add("web.listen", "must be host:port")
@@ -303,5 +304,22 @@ func (c *Config) validateStorage(add adder) {
 		if d.MaxConns < 1 || d.MaxConns > 64 {
 			add("storage.database.max_conns", "must be within 1..64")
 		}
+	}
+}
+
+var mapSources = set("", "osm", "dark", "url", "host")
+
+// TileTemplateOK reports whether s is an http(s) tile address with the three placeholders.
+func TileTemplateOK(s string) bool {
+	return urlWith(strings.NewReplacer("{z}", "0", "{x}", "0", "{y}", "0").Replace(s), "http", "https") &&
+		strings.Contains(s, "{z}") && strings.Contains(s, "{x}") && strings.Contains(s, "{y}") && len(s) <= 512
+}
+
+func (c *Config) validateMap(add adder) {
+	if !mapSources[c.Map.Source] {
+		add("map.source", "must be osm, dark, url, host or empty")
+	}
+	if c.Map.Source == "url" && !TileTemplateOK(c.Map.URL) {
+		add("map.url", "must be an http(s) address with {z}, {x} and {y}")
 	}
 }

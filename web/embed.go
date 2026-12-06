@@ -52,7 +52,7 @@ var contentTypes = map[string]string{
 
 // csp: only this origin, no inline script, no third-party host. Inline style attributes are used by the layout;
 // 'unsafe-eval' is there for Alpine.js, whose standard build compiles its expressions with new Function.
-const csp = "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
+const csp = "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
 	"connect-src 'self' ws: wss:; media-src 'self' blob:; worker-src 'self' blob:; " +
 	"base-uri 'none'; form-action 'self'; frame-ancestors 'self'"
 

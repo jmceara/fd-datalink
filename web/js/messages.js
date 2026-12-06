@@ -18,6 +18,7 @@
   var demoAll = [], labels = {};
   var rows = [], total = 0, offset = 0, pg = null;
   var dir = "all", sel = null, paused = false, fresh = 0, loadSeq = 0, typing = 0;
+  var pushHooks = [];
   var clock = 0, seq = 0, nextId = 1, socket = null, retry = 0, retryTimer = 0, statsTimer = 0;
 
   var $ = DL.$, esc = DL.esc;
@@ -307,6 +308,7 @@
 
   function onPush(a) {
     var m = fromAPI(a);
+    pushHooks.forEach(function (fn) { fn(m); });
     if (!matches(m, filters())) return;
     total++;
     if (offset === 0 && !paused) {
@@ -414,5 +416,5 @@
     if (DL.app.locked()) shut(); else { open(); if (DL.app.tab() === "msgs") pollStats(); }
   });
 
-  DL.messages = { all: function () { return demoAll; }, matches: matches, push: onPush, query: query, fromAPI: fromAPI, weatherFields: weatherFields, label: function (l) { return labels[l] || ""; } };
+  DL.messages = { all: function () { return demoAll; }, matches: matches, push: onPush, onPush: function (fn) { pushHooks.push(fn); }, query: query, fromAPI: fromAPI, weatherFields: weatherFields, label: function (l) { return labels[l] || ""; } };
 })(window);

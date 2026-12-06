@@ -101,34 +101,36 @@
   </section>
 
   <!-- aircraft -->
-  <section data-panel="aircraft" data-needs-data hidden>
+  <section data-panel="aircraft" data-needs-data data-live hidden>
     <div class="split">
       <div class="card">
-        <div class="card-h"><h3 data-i18n="ac.title">Aircraft heard today</h3><span class="sp"></span><select class="sel sm" aria-label="Sort" data-i18n-aria="ac.sort"><option data-i18n="ac.sort_recent">Most recent</option><option data-i18n="ac.sort_count">Most messages</option><option data-i18n="ac.sort_reg">Registration</option></select></div>
-        <div class="ac-list" id="acList"></div>
+        <div class="card-h"><h3 id="acTitle" data-i18n="ac.title">Aircraft heard today</h3><span class="sp"></span><select class="sel sm" id="acSort" aria-label="Sort" data-i18n-aria="ac.sort"><option value="recent" data-i18n="ac.sort_recent">Most recent</option><option value="count" data-i18n="ac.sort_count">Most messages</option><option value="reg" data-i18n="ac.sort_reg">Registration</option></select></div>
+        <div class="ac-list" id="acList"></div><div class="pager" id="acPager"></div>
       </div>
       <div class="card">
-        <div class="card-h"><h3 id="thHead"></h3><span class="sp"></span><button class="btn sm" type="button" data-goto="map" data-i18n="ac.on_map">Show on map</button><button class="btn sm" type="button" data-demo-action data-i18n="ac.watch">★ Watch</button></div>
-        <div class="thread" id="thread"></div>
+        <div class="card-h"><h3 id="thHead"></h3><span class="sp"></span><button class="btn sm" type="button" id="acOnMap" data-goto="map" data-i18n="ac.on_map">Show on map</button><button class="btn sm" type="button" data-demo-action data-i18n="ac.watch">★ Watch</button></div>
+        <div class="thread" id="thread"></div><div class="pager" id="thPager"></div>
       </div>
     </div>
   </section>
 
   <!-- map -->
-  <section data-panel="map" data-needs-data hidden>
+  <section data-panel="map" data-needs-data data-live hidden>
     <div class="split map-split">
-      <div class="mapbox"><svg viewBox="0 0 800 460" id="mapSvg" role="img" aria-label="Map of positions and ground stations" data-i18n-aria="map.aria"></svg></div>
+      <div class="mapbox"><svg viewBox="0 0 800 460" id="mapSvg" role="img" aria-label="Map of positions and ground stations" data-i18n-aria="map.aria"></svg>
+        <div class="map-ctl" id="mapCtl" hidden><button class="btn sm" type="button" id="mapIn" aria-label="Zoom in" data-i18n-aria="map.zoom_in">+</button><button class="btn sm" type="button" id="mapOut" aria-label="Zoom out" data-i18n-aria="map.zoom_out">−</button><button class="btn sm" type="button" id="mapFit" data-i18n="map.fit">Fit</button></div>
+        <div class="map-attr" id="mapAttr" hidden></div></div>
       <div class="card"><div class="card-b legend">
         <b data-i18n="map.legend">Legend</b>
         <span><i class="sw" style="background:#3ad1c5"></i><span data-i18n="map.l_acars">Position by ACARS (FMS report)</span></span>
         <span><i class="sw" style="background:#a78bfa"></i><span data-i18n="map.l_adsc">Position by ADS-C (ARINC 622)</span></span>
-        <span><i class="sw" style="background:#8ea0c4"></i><span data-i18n="map.l_adsb">ADS-B aircraft with messages</span></span>
+        <span data-demo-only><i class="sw" style="background:#8ea0c4"></i><span data-i18n="map.l_adsb">ADS-B aircraft with messages</span></span>
         <span><i class="sw sq" style="background:#f59e0b"></i><span data-i18n="map.l_ground">Ground station (squitter)</span></span>
         <span><i class="sw" style="background:#fff;border:1px solid #888"></i><span data-i18n="map.l_here">This station</span></span>
         <hr>
-        <label class="toggle" for="m1"><input type="checkbox" id="m1" checked><span class="tr"></span><span data-i18n="map.t_routes">Predicted routes (ADS-C)</span></label>
+        <label class="toggle" for="m1" data-demo-only><input type="checkbox" id="m1" checked><span class="tr"></span><span data-i18n="map.t_routes">Predicted routes (ADS-C)</span></label>
         <label class="toggle" for="m2"><input type="checkbox" id="m2" checked><span class="tr"></span><span data-i18n="map.t_ground">Ground stations</span></label>
-        <label class="toggle" for="m3"><input type="checkbox" id="m3"><span class="tr"></span><span data-i18n="map.t_noadsb">Only without ADS-B</span></label>
+        <label class="toggle" for="m3" data-demo-only><input type="checkbox" id="m3"><span class="tr"></span><span data-i18n="map.t_noadsb">Only without ADS-B</span></label>
         <label class="toggle" for="m4"><input type="checkbox" id="m4" checked><span class="tr"></span><span data-i18n="map.t_balloon">Balloon with the last message (20 s)</span></label>
       </div></div>
     </div>

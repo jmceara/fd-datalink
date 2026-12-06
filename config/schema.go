@@ -34,7 +34,16 @@ type Config struct {
 	Retention Retention `json:"retention"`
 	Alerts    Alerts    `json:"alerts"`
 	Display   Display   `json:"display,omitzero"`
+	Map       Map       `json:"map,omitzero"`
 	Web       Web       `json:"web"`
+}
+
+// Map chooses the background of the map page. Source is "" (automatic: OpenStreetMap standalone, the host map when
+// hosted), "osm", "dark" (no tiles, the drawn background), "url" (the operator's raster tiles) or "host".
+type Map struct {
+	Source string `json:"source,omitempty"`
+	// URL is a raster tile address with {z}, {x} and {y}, used when Source is "url".
+	URL string `json:"url,omitempty"`
 }
 
 // Station identifies the receiving station.

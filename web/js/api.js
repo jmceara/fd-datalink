@@ -36,6 +36,15 @@
     get: function (path) { return call("GET", path); },
     put: function (path, body) { return call("PUT", path, body); },
     post: function (path, body) { return call("POST", path, body); },
+    // blob fetches a binary answer (a map tile) with the same credentials as every other call.
+    blob: function (path) {
+      var o = { credentials: "same-origin", headers: {} }, tok = hostToken();
+      if (tok) o.headers.Authorization = "Bearer " + tok;
+      return g.fetch(DL.dir + "api/" + path, o).then(function (r) {
+        if (!r.ok) throw new Error(path + ": HTTP " + r.status);
+        return r.blob();
+      });
+    },
     wsUrl: function (path) {
       var tok = hostToken();
       if (tok) path += (path.indexOf("?") < 0 ? "?" : "&") + "token=" + encodeURIComponent(tok);

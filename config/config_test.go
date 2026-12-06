@@ -262,3 +262,21 @@ func TestStorageDefaultsAndValidation(t *testing.T) {
 		t.Fatal("unknown backend accepted")
 	}
 }
+
+func TestMapSourceIsValidated(t *testing.T) {
+	for _, c := range []struct {
+		m  Map
+		ok bool
+	}{
+		{Map{}, true}, {Map{Source: "osm"}, true}, {Map{Source: "dark"}, true}, {Map{Source: "host"}, true},
+		{Map{Source: "url", URL: "https://t.example/{z}/{x}/{y}.png"}, true},
+		{Map{Source: "url"}, false}, {Map{Source: "url", URL: "https://t.example/tile.png"}, false},
+		{Map{Source: "url", URL: "file:///{z}/{x}/{y}"}, false}, {Map{Source: "google"}, false},
+	} {
+		d := Default()
+		d.Map = c.m
+		if err := d.Validate(); (err == nil) != c.ok {
+			t.Errorf("%+v: %v", c.m, err)
+		}
+	}
+}
