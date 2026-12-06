@@ -14,11 +14,34 @@ satélite (Inmarsat Aero) estão planejados.
 
 ## Situação
 
-**Desenvolvimento inicial: nada é decodificado ainda.** A interface web já pode ser percorrida com dados
-fictícios (`--demo`): mensagens, aeronaves, mapa, canais com espectro e cascata, estatísticas, dispositivos,
-saídas e configurações, em inglês, português e espanhol, claro e escuro, no computador ou no celular. Sem
-`--demo` as telas ficam vazias. O arquivo de configuração e o login já funcionam; a maioria dos formulários das
-telas ainda não grava nele (os níveis de exibição, a largura do filtro de um canal e a senha gravam).
+**Desenvolvimento inicial.** A camada física do ACARS já decodifica: a partir do baseband de um canal (ou de
+áudio AM) entrega blocos com a sequência de verificação e a paridade dos caracteres conferidas, corrigindo bits
+fracos quando o resultado é inequívoco. A interface web pode ser percorrida com dados fictícios (`--demo`):
+mensagens, aeronaves, mapa, canais com espectro e cascata, estatísticas, dispositivos, saídas e configurações, em
+inglês, português e espanhol, claro e escuro, no computador ou no celular. Sem `--demo` as telas ficam vazias: o
+decodificador ainda não está ligado a elas. O arquivo de configuração e o login já funcionam; a maioria dos
+formulários das telas ainda não grava nele.
+
+### Medido contra o acarsdec
+
+Os dois decodificadores rodaram nas mesmas gravações reais de IQ (dois conjuntos, 19 horas, 1.597 mensagens que o
+acarsdec 4.7 decodificou), um canal de 12 kHz por vez:
+
+| | Conjunto A (10 h) | Conjunto B (9 h) |
+|---|---|---|
+| Mensagens decodificadas idênticas | **951 de 960 (99,1 %)** | **631 de 637 (99,1 %)** |
+| Mensagens válidas que o acarsdec não emitiu | +9 (1,0 %) | +14 (2,2 %) |
+| Mensagens com texto errado | 0 | 0 |
+
+As perdas são, na maioria, janelas sem portadora no instante da referência e alguns blocos muito fracos. Um bloco
+só é entregue quando a sequência de verificação fecha e a paridade de todos os caracteres está certa, então ruído
+nunca vira mensagem. Em sinais sintéticos, um canal de 12 kHz decodifica 100 % dos blocos a partir de 10 dB de
+relação portadora-ruído e 90 % em 8 dB, com erros de relógio de -100 a +400 ppm.
+
+CPU, um canal a 12 kHz num PC de mesa: **0,73 s por hora de sinal num canal silencioso** e 2,9 s por hora num
+canal ocupado (65 %). O acarsdec gasta cerca de 7,4 s por canal-hora (48-52 s por hora de IQ para 7 canais, com
+o canalizador), então este decodificador usa cerca de 10 % disso num canal ocioso e 40 % num ocupado, sem contar o
+canalizador compartilhado. Nada é alocado por amostra.
 
 ## Experimentar
 

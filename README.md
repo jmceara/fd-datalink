@@ -14,11 +14,33 @@ satellite (Inmarsat Aero) are planned.
 
 ## Status
 
-**Early development: nothing is decoded yet.** The web interface can already be walked through with fictitious
-data (`--demo`): messages, aircraft, map, channels with the spectrum and waterfall, statistics, devices, outputs
-and settings, in English, Portuguese and Spanish, light and dark, on a computer or a phone. Without `--demo` the
-pages are empty. The configuration file and the login already work; most forms of the pages do not save to it yet
-(the display levels, the filter width of a channel and the password do).
+**Early development.** The ACARS physical layer now decodes: from the baseband of a channel (or from AM audio) it
+delivers blocks whose check sequence and character parities are verified, correcting weak bits when the result is
+unambiguous. The web interface can be walked through with fictitious data (`--demo`): messages, aircraft, map,
+channels with the spectrum and waterfall, statistics, devices, outputs and settings, in English, Portuguese and
+Spanish, light and dark, on a computer or a phone. Without `--demo` the pages are empty: the decoder is not wired
+to them yet. The configuration file and the login already work; most forms of the pages do not save to it yet.
+
+### Measured against acarsdec
+
+Both decoders ran on the same real IQ recordings (two sets, 19 hours, 1,597 messages that acarsdec 4.7 decoded),
+one 12 kHz channel at a time:
+
+| | Set A (10 h) | Set B (9 h) |
+|---|---|---|
+| Messages decoded identically | **951 of 960 (99.1 %)** | **631 of 637 (99.1 %)** |
+| Valid messages acarsdec did not output | +9 (1.0 %) | +14 (2.2 %) |
+| Messages with a wrong text | 0 | 0 |
+
+The misses are mostly windows with no carrier at the reference timestamp and a few very weak blocks. A block is only
+delivered when its check sequence closes and every character parity is right, so noise never becomes a message.
+On synthetic signals a 12 kHz channel decodes 100 % of the blocks from 10 dB of carrier-to-noise ratio and 90 % at
+8 dB, with clock errors from -100 to +400 ppm.
+
+CPU, one channel at 12 kHz on a desktop PC: **0.73 s per hour of signal on a silent channel** and 2.9 s per hour on
+a busy one (65 % occupied). acarsdec spends about 7.4 s per channel-hour (48-52 s per hour of IQ for 7 channels,
+including its channelizer), so this decoder uses roughly 10 % of that on an idle channel and 40 % on a busy one,
+before counting the shared channelizer. Nothing allocates per sample.
 
 ## Try it
 
