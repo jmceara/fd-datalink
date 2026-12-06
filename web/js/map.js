@@ -87,7 +87,8 @@
   var live = false, view = { lat: 0, lon: 0, z: MINZ }, planes = [], ground = [], here = null, selected = "", tiles = {}, tileOrder = [];
   var mapInfo = { tiles: false }, fitted = false, timer = 0, drawQueued = false;
 
-  function tileUrl(t) { return "map/tiles/" + t.z + "/" + t.x + "/" + t.y; }
+  // the source is part of the address, so the browser never shows a tile it kept from another one
+  function tileUrl(t) { return "map/tiles/" + t.z + "/" + t.x + "/" + t.y + "?s=" + mapInfo.source; }
 
   // tile returns the object URL of a tile, asking the server the first time; undefined while it is on its way, null when
   // the source did not give one.
@@ -116,9 +117,11 @@
     var c = project(view.lat, view.lon, view.z), ox = c.x - W / 2, oy = c.y - H / 2, out = background();
     function at(p) { var q = project(p.lat, p.lon, view.z); return { x: q.x - ox, y: q.y - oy }; }
     if (mapInfo.tiles) {
-      tilesFor(ox, oy, W, H, view.z).forEach(function (t) {
+      // beyond the deepest zoom of an archive its last tiles are enlarged
+      var tz = mapInfo.max_zoom ? Math.min(view.z, mapInfo.max_zoom) : view.z, k = Math.pow(2, view.z - tz);
+      tilesFor(ox / k, oy / k, W / k, H / k, tz).forEach(function (t) {
         var u = tile(t);
-        if (u) out.push('<image href="' + u + '" x="' + t.px + '" y="' + t.py + '" width="' + TILE + '" height="' + TILE + '"/>');
+        if (u) out.push('<image href="' + u + '" x="' + t.px * k + '" y="' + t.py * k + '" width="' + TILE * k + '" height="' + TILE * k + '"/>');
       });
     }
     if ($on("m2")) {
@@ -225,16 +228,33 @@
     if (live) draw();
   }
 
+  // source follows the choice of the settings: another source means other tiles.
+  function source(info) {
+    var was = JSON.stringify(mapInfo);
+    if (JSON.stringify(info) === was) return false;
+    if (info.source !== mapInfo.source) {
+      tileOrder.forEach(function (k) { if (tiles[k]) g.URL.revokeObjectURL(tiles[k]); });
+      tiles = {};
+      tileOrder = [];
+    }
+    mapInfo = info;
+    var attr = DL.$("mapAttr");
+    attr.hidden = !(info.tiles && info.attribution);
+    attr.textContent = info.attribution || "";
+    return true;
+  }
+
   function setup(status) {
-    if (live || !status.live || status.demo) return;
+    if (!status.live || status.demo) return;
+    if (live) {
+      if (source(status.map || { tiles: false })) draw();
+      return;
+    }
     live = true;
-    mapInfo = status.map || { tiles: false };
+    source(status.map || { tiles: false });
     here = status.station || null;
     $("mapSvg").setAttribute("class", "live");
     DL.$("mapCtl").hidden = false;
-    var attr = DL.$("mapAttr");
-    attr.hidden = !(mapInfo.tiles && mapInfo.attribution);
-    attr.textContent = mapInfo.attribution || "";
     draw();
     if (DL.app.tab() === "map") reload();
   }

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/jmceara/fd-datalink/config"
+	"github.com/jmceara/fd-datalink/internal/pmtiles/pmtest"
 )
 
 var pngHeader = []byte("\x89PNG\r\n\x1a\n")
@@ -138,5 +139,33 @@ func TestMapProviderAddressIsInOneFile(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestTilesComeFromAPMTilesFile(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "m.pmtiles")
+	if err := pmtest.Write(file, []pmtest.Tile{{ID: 0, Data: []byte("\x89PNGworld")}}, pmtest.Options{Gzip: true, Metadata: `{"attribution":"Someone"}`, MaxZoom: 1}); err != nil {
+		t.Fatal(err)
+	}
+	h := withMap(t, config.Map{Source: "pmtiles", File: file}, Options{Standalone: true})
+	rec := call(t, h, "GET", "/api/map/tiles/0/0/0", "")
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/png" || rec.Body.String() != "\x89PNGworld" {
+		t.Fatalf("%d %q", rec.Code, rec.Body)
+	}
+	if got := call(t, h, "GET", "/api/map/tiles/1/0/0", "").Code; got != http.StatusNotFound {
+		t.Errorf("a tile the file lacks = %d", got)
+	}
+	s, _ := get[status](t, h, "/api/status")
+	if s.Map.Source != "pmtiles" || !s.Map.Tiles || s.Map.Attribution != "Someone" || s.Map.MaxZoom != 1 || s.Map.Error != "" {
+		t.Fatalf("%+v", s.Map)
+	}
+	if err := os.WriteFile(file, []byte("replaced by something else"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ = get[status](t, h, "/api/status"); s.Map.Tiles || s.Map.Error == "" {
+		t.Fatalf("a damaged file must say why: %+v", s.Map)
+	}
+	if got := call(t, h, "GET", "/api/map/tiles/0/0/0", "").Code; got != http.StatusBadGateway {
+		t.Errorf("damaged file = %d", got)
 	}
 }

@@ -25,6 +25,7 @@ import (
 
 	"github.com/jmceara/fd-datalink/config"
 	"github.com/jmceara/fd-datalink/engine"
+	"github.com/jmceara/fd-datalink/internal/pmtiles"
 	"github.com/jmceara/fd-datalink/output"
 	"github.com/jmceara/fd-datalink/store"
 	"github.com/jmceara/fd-datalink/web/demo"
@@ -89,6 +90,7 @@ type handler struct {
 	statsC  statsCache
 	tiles   tileCache
 	detailC detailCache
+	maps    *pmtiles.Archive
 }
 
 // New returns the API handler.

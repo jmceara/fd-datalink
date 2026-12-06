@@ -39,11 +39,14 @@ type Config struct {
 }
 
 // Map chooses the background of the map page. Source is "" (automatic: OpenStreetMap standalone, the host map when
-// hosted), "osm", "dark" (no tiles, the drawn background), "url" (the operator's raster tiles) or "host".
+// hosted), "osm", "dark" (no tiles, the drawn background), "url" (the operator's raster tiles), "pmtiles" (a local archive) or "host".
 type Map struct {
 	Source string `json:"source,omitempty"`
 	// URL is a raster tile address with {z}, {x} and {y}, used when Source is "url".
 	URL string `json:"url,omitempty"`
+	// File is a PMTiles archive of raster tiles, used when Source is "pmtiles"; a relative path starts at the
+	// directory of the configuration file.
+	File string `json:"file,omitempty"`
 }
 
 // Station identifies the receiving station.

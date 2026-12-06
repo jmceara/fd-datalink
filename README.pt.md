@@ -31,6 +31,11 @@ desenha os ladrilhos do OpenStreetMap, de um servidor seu ou um fundo offline, s
 telas mostram os estados vazios até serem ligadas. O arquivo de configuração e o login funcionam; a
 maioria dos formulários das telas ainda não grava nele.
 
+O mapa também funciona sem internet: escolha "Arquivo offline (PMTiles)" nas Configurações (`map.source` =
+`pmtiles`, `map.file` = o arquivo, relativo ao arquivo de configuração). O arquivo precisa ter ladrilhos de imagem
+(png, jpeg ou webp); arquivos vetoriais são recusados. Nenhum dado de mapa acompanha o programa: confira a licença
+dos dados que usar.
+
 No modo avançado a tela Canais mostra como um canal está sendo recebido: o diagrama de olho do último bloco, o
 erro de frequência da portadora em Hz e ppm, e os blocos que não fecharam a verificação, cada um baixável como IQ
 (cf32, 12 kHz). O demodulador só registra isso enquanto a página pede (`GET /api/channels/{id}/eye`, `/lost` e

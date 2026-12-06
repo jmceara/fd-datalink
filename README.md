@@ -30,6 +30,10 @@ server, a "new messages" notice when you are not on the first page, decoded weat
 draws the tiles of OpenStreetMap, of your own tile server or an offline background, always fetched through this server); the forms of Devices, Outputs and Settings save to the configuration file, and a
 refused value is shown next to its field.
 
+The map can also work with no internet: choose "Offline file (PMTiles)" in Settings (`map.source` = `pmtiles`,
+`map.file` = the archive, relative to the configuration file). The archive must hold raster tiles (png, jpeg or
+webp); vector archives are refused. No map data comes with the program: check the licence of the data you use.
+
 In advanced mode the Channels page shows how well a channel is received: the eye diagram of its last block, the
 carrier frequency error in Hz and ppm, and the blocks whose check did not close, each downloadable as IQ (cf32,
 12 kHz). The demodulator records this only while the page asks for it (`GET /api/channels/{id}/eye`, `/lost` and

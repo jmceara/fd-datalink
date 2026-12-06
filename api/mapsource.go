@@ -6,10 +6,13 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/jmceara/fd-datalink/internal/pmtiles"
 )
 
 // This file is the only place that names a map provider. The page never contacts one: it asks this server for tiles
@@ -40,11 +43,15 @@ const (
 )
 
 type mapStatus struct {
-	// Source is the one in use: osm, dark, url or host.
+	// Source is the one in use: osm, dark, url, pmtiles or host.
 	Source string `json:"source"`
 	// Tiles is true when /api/map/tiles answers; false means the drawn background.
 	Tiles       bool   `json:"tiles"`
 	Attribution string `json:"attribution,omitempty"`
+	// MaxZoom is the deepest zoom the source holds, when it is known: the page enlarges those tiles beyond it.
+	MaxZoom int `json:"max_zoom,omitempty"`
+	// Error says why the chosen archive cannot be shown (the page draws its own background then).
+	Error string `json:"error,omitempty"`
 }
 
 type stationPos struct {
@@ -71,6 +78,8 @@ func (h *handler) mapSource() (source, template string) {
 		return source, osmTemplate
 	case "url":
 		return source, c.URL
+	case "pmtiles":
+		return source, "" // read from the file, not fetched
 	case "host":
 		if h.o.HostMapURL == "" {
 			return "dark", ""
@@ -85,6 +94,14 @@ func (h *handler) mapStatus() mapStatus {
 	st := mapStatus{Source: src, Tiles: tpl != "" && !h.o.Demo}
 	if src == "osm" && st.Tiles {
 		st.Attribution = osmAttribution
+	}
+	if src == "pmtiles" && !h.o.Demo {
+		a, err := h.archive()
+		if err != nil {
+			st.Error = err.Error()
+		} else {
+			st.Tiles, st.Attribution, st.MaxZoom = true, a.Attribution, a.MaxZoom
+		}
 	}
 	return st
 }
@@ -149,7 +166,11 @@ func (h *handler) tile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_tile", "z, x and y must be a tile of the world")
 		return
 	}
-	_, tpl := h.mapSource()
+	src, tpl := h.mapSource()
+	if src == "pmtiles" && !h.o.Demo {
+		h.archiveTile(w, z, x, y)
+		return
+	}
 	if tpl == "" || h.o.Demo {
 		writeError(w, http.StatusNotFound, "no_tiles", "this instance draws its own background")
 		return
@@ -169,6 +190,41 @@ func (h *handler) tile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, max-age=86400")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	_, _ = w.Write(e.body)
+}
+
+// archive returns the chosen PMTiles file, read again when the choice or the file changed.
+func (h *handler) archive() (*pmtiles.Archive, error) {
+	path := h.o.Config.Current().Map.File
+	if p := h.o.Config.Path(); p != "" && !filepath.IsAbs(path) {
+		path = filepath.Join(filepath.Dir(p), path)
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if a := h.maps; a != nil && a.Path() == path && !a.Changed() {
+		return a, nil
+	}
+	a, err := pmtiles.Open(path)
+	h.maps = a // nil after an error: the next request tries again
+	return a, err
+}
+
+func (h *handler) archiveTile(w http.ResponseWriter, z, x, y int) {
+	a, err := h.archive()
+	var body []byte
+	if err == nil {
+		body, err = a.Tile(z, x, y)
+	}
+	switch {
+	case errors.Is(err, pmtiles.ErrNotFound):
+		writeError(w, http.StatusNotFound, "no_tiles", "the archive has no such tile")
+	case err != nil:
+		h.o.Logf("map archive: %v", err)
+		writeError(w, http.StatusBadGateway, "tile_unavailable", "the map archive cannot be read")
+	default:
+		w.Header().Set("Content-Type", a.ContentType)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, _ = w.Write(body) // not cached by the browser: reading the file again is cheap and the file may change
+	}
 }
 
 func (h *handler) fetchTile(ctx context.Context, url string, now time.Time) (tileEntry, error) {

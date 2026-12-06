@@ -307,7 +307,7 @@ func (c *Config) validateStorage(add adder) {
 	}
 }
 
-var mapSources = set("", "osm", "dark", "url", "host")
+var mapSources = set("", "osm", "dark", "url", "host", "pmtiles")
 
 // TileTemplateOK reports whether s is an http(s) tile address with the three placeholders.
 func TileTemplateOK(s string) bool {
@@ -317,7 +317,10 @@ func TileTemplateOK(s string) bool {
 
 func (c *Config) validateMap(add adder) {
 	if !mapSources[c.Map.Source] {
-		add("map.source", "must be osm, dark, url, host or empty")
+		add("map.source", "must be osm, dark, url, pmtiles, host or empty")
+	}
+	if c.Map.Source == "pmtiles" && c.Map.File == "" {
+		add("map.file", "needs the path of a .pmtiles file")
 	}
 	if c.Map.Source == "url" && !TileTemplateOK(c.Map.URL) {
 		add("map.url", "must be an http(s) address with {z}, {x} and {y}")

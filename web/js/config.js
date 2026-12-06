@@ -334,5 +334,6 @@
     });
   });
   DL.app.onStatus(setup);
+  DL.app.onStatus(function (s) { $("mapErr").textContent = (s.map && s.map.error) || ""; });
   DL.app.onTab(function (t) { if (live && t === "settings") load(); refresh(); });
 })(window);
