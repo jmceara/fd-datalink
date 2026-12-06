@@ -32,7 +32,7 @@ DL.app = { onData() {}, onStatus() {}, onTab() {}, locked: () => false, tab: () 
 win.document.addEventListener = () => {};
 vm.createContext(win);
 win.window = win;
-for (const f of ["pager.js", "messages.js", "map.js"]) vm.runInContext(fs.readFileSync(path.join(dir, f), "utf8"), win, { filename: f });
+for (const f of ["pager.js", "messages.js", "map.js", "config.js"]) vm.runInContext(fs.readFileSync(path.join(dir, f), "utf8"), win, { filename: f });
 const eq = (a, b, what) => { if (JSON.stringify(a) !== JSON.stringify(b)) { console.error(what + ": " + JSON.stringify(a) + " != " + JSON.stringify(b)); process.exit(1); } };
 
 eq(DL.pagerPages(1, 1), [1], "one page");
@@ -77,6 +77,16 @@ const wrap = DL.map.tilesFor(-300, 0, 800, 100, 2);
 eq(wrap[0].x, 2, "x wraps around the world");
 eq(DL.map.fitZoom([{ lat: -23.4, lon: -46.4 }, { lat: -22.9, lon: -43.2 }]) > 5, true, "a close pair zooms in");
 eq(DL.map.fitZoom([{ lat: -60, lon: -170 }, { lat: 60, lon: 170 }]), 2, "the whole world stays at the minimum");
+
+// the configuration pages: key paths and the OpenWebRX link
+const doc = { a: { b: 1 } };
+DL.cfgPath.set(doc, "a.c.d", 2);
+DL.cfgPath.set(doc, "a.b", undefined);
+eq(doc, { a: { c: { d: 2 } } }, "setp creates and deletes");
+eq(DL.cfgPath.get(doc, "a.c.d"), 2, "getp");
+eq(DL.cfgPath.get(doc, "x.y"), undefined, "getp on a missing path");
+eq(DL.parseLink("https://rx.example:8073/#freq=131725000,secondary_mod=acars"), { url: "https://rx.example:8073/", freq: 131725000, mode: "acars" }, "link");
+eq(DL.parseLink("spy.example:5555"), { url: "spy.example:5555" }, "plain address");
 console.log("ok");
 `
 
@@ -86,7 +96,7 @@ func TestMessageLogicWithoutABrowser(t *testing.T) {
 		t.Skip("node is not installed")
 	}
 	dir := t.TempDir()
-	for _, name := range []string{"pager.js", "messages.js", "map.js"} {
+	for _, name := range []string{"pager.js", "messages.js", "map.js", "config.js"} {
 		b, err := os.ReadFile(filepath.Join("js", name))
 		if err != nil {
 			t.Fatal(err)

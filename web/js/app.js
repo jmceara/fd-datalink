@@ -93,6 +93,10 @@
     $("cpuPill").textContent = "CPU " + status.cpu_percent + " %";
     $("demoBanner").hidden = !status.demo;
     all("[data-demo-only]").forEach(function (el) { el.hidden = !status.demo; }); // what has no live source
+    all("[data-live-only]").forEach(function (el) { el.hidden = !!status.demo || !status.live; }); // what the demonstration has no use for
+    var managed = status.managed || [];
+    all("[data-standalone-only]").forEach(function (el) { el.hidden = managed.indexOf("storage") >= 0; }); // the host keeps the storage
+    all("[data-hosted-note]").forEach(function (el) { el.hidden = managed.indexOf("storage") < 0; });
   }
 
   function loadData() {

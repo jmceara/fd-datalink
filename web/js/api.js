@@ -25,6 +25,7 @@
         var err = new Error(path + ": HTTP " + r.status);
         err.status = r.status;
         err.code = e && e.error;
+        err.fields = (e && e.fields) || null; // a refused configuration: path -> what is wrong
         // the session ended: show the login screen
         if (r.status === 401 && path.indexOf("auth") !== 0 && DL.auth) DL.auth.refresh();
         throw err;
@@ -61,7 +62,13 @@
     update: function (fn) {
       var run = queue.then(function () {
         return DL.api.get("config").then(function (c) {
-          return fn(c) === false ? c : DL.api.put("config", c);
+          var before = {};
+          Object.keys(c).forEach(function (k) { before[k] = JSON.stringify(c[k]); });
+          if (fn(c) === false) return c;
+          // only the sections that changed are sent: a host that manages one (storage) refuses a document that carries it
+          var out = {};
+          Object.keys(c).forEach(function (k) { if (JSON.stringify(c[k]) !== before[k]) out[k] = c[k]; });
+          return Object.keys(out).length ? DL.api.put("config", out) : c;
         });
       });
       queue = run.then(null, function () { /* the caller sees the error */ });

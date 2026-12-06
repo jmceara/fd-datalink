@@ -19,6 +19,7 @@
 <script src="js/channels.js" defer></script>
 <script src="js/stats.js" defer></script>
 <script src="js/panels.js" defer></script>
+<script src="js/config.js" defer></script>
 <script src="js/auth.js" defer></script>
 <script src="js/levels.js" defer></script>
 <script src="third_party/alpine.min.js" defer></script>
@@ -186,21 +187,28 @@
   </section>
 
   <!-- devices -->
-  <section data-panel="devices" data-needs-data hidden>
-    <div class="dev">
+  <section data-panel="devices" data-needs-data data-live hidden>
+    <div class="row filters" data-live-only>
+      <div class="field"><label for="dvDriver" data-i18n="dev.driver">Driver</label><select id="dvDriver"><option value="rtlsdr">RTL-SDR</option><option value="airspy">Airspy</option><option value="soapy">SoapySDR</option><option value="rtltcp">rtl_tcp</option><option value="spyserver">SpyServer</option><option value="iqfile">IQ file</option></select></div>
+      <div class="field grow"><label for="dvUrl" data-i18n="dev.address">Address or serial</label><input type="text" id="dvUrl" class="mono"></div>
+      <button class="btn sm primary end" type="button" id="dvAdd" data-i18n="app.add">+ Add</button>
+    </div>
+    <div class="dev" id="devList">
       <div class="card"><div class="card-h"><h3>Dongle 1</h3><span class="pill ok"><span class="dot"></span><span data-i18n="dev.shared">Shared</span></span></div><div class="card-b"><dl class="kv"><dt data-i18n="dev.model">Model</dt><dd>RTL-SDR Blog V4 · serial 00000101</dd><dt data-i18n="dev.owner">Owner</dt><dd data-i18n="dev.owner_voice">A voice receiver (the datalink uses channels of the same dongle)</dd><dt data-i18n="dev.centre">Centre</dt><dd class="mono">131.050 MHz · 2.4 MS/s</dd><dt data-i18n="dev.gain">Gain</dt><dd data-i18n="dev.gain_auto">Automatic</dd><dt class="adv">PPM</dt><dd class="adv mono">+0.4</dd></dl></div></div>
       <div class="card"><div class="card-h"><h3>Dongle 2</h3><span class="pill ok"><span class="dot"></span><span>Datalink</span></span></div><div class="card-b"><dl class="kv"><dt data-i18n="dev.model">Model</dt><dd>Airspy Mini · serial 00000102</dd><dt data-i18n="dev.use">Use</dt><dd data-i18n="dev.use_div">Diversity on 131.550</dd><dt data-i18n="dev.centre">Centre</dt><dd class="mono">131.300 MHz · 3 MS/s</dd><dt data-i18n="dev.gain">Gain</dt><dd data-i18n="dev.gain_lin">Linearity 17</dd></dl></div></div>
       <div class="card"><div class="card-h"><h3>Dongle 3</h3><span class="pill"><span class="dot"></span><span>ADS-B</span></span></div><div class="card-b"><dl class="kv"><dt data-i18n="dev.model">Model</dt><dd>RTL-SDR · serial 00000103</dd><dt data-i18n="dev.use">Use</dt><dd data-i18n="dev.use_other">ADS-B (another program). The datalink does not touch it.</dd></dl></div></div>
     </div>
     <div class="card gap-top">
-      <div class="card-h"><h3 data-i18n="rem.title">Remote receivers</h3><span class="muted small" data-i18n="rem.sub">messages from other places, with no dongle here</span><span class="sp"></span><button class="btn sm primary" type="button" data-demo-action data-i18n="app.add">+ Add</button></div>
+      <div class="card-h"><h3 data-i18n="rem.title">Remote receivers</h3><span class="muted small" data-i18n="rem.sub">messages from other places, with no dongle here</span><span class="sp"></span><button class="btn sm primary" type="button" id="remAdd" data-demo-action data-i18n="app.add">+ Add</button></div>
       <div class="card-b stack">
         <div class="row"><div class="field grow wide"><label for="rUrl" data-i18n="rem.url">Address</label><input type="text" id="rUrl" class="mono" value="https://receiver.example:8073/#freq=131725000,secondary_mod=acars"></div>
-        <div class="field"><label for="rType" data-i18n="rem.type">Type</label><select id="rType"><option>OpenWebRX / OpenWebRX+</option><option>SpyServer</option><option>rtl_tcp</option><option disabled>KiwiSDR (HFDL)</option></select></div>
-        <div class="field"><label for="rDec" data-i18n="rem.decode">Decode</label><select id="rDec"><option data-i18n="rem.dec_ours">With our decoder (audio/IQ)</option><option data-i18n="rem.dec_site">Use what the site decodes</option></select></div></div>
+        <div class="field"><label for="rType" data-i18n="rem.type">Type</label><select id="rType"><option value="openwebrx">OpenWebRX / OpenWebRX+</option><option value="spyserver">SpyServer</option><option value="rtltcp">rtl_tcp</option><option disabled>KiwiSDR (HFDL)</option></select></div>
+        <div class="field"><label for="rDec" data-i18n="rem.decode">Decode</label><select id="rDec"><option value="ours" data-i18n="rem.dec_ours">With our decoder (audio/IQ)</option><option value="site" data-i18n="rem.dec_site">Use what the site decodes</option></select></div></div>
+        <div class="row" data-live-only><div class="field"><label for="rMode" data-i18n="rem.mode">Mode</label><select id="rMode"><option value="acars">ACARS</option><option value="vdl2">VDL2</option><option value="hfdl">HFDL</option></select></div>
+        <div class="field"><label for="rFreq" data-i18n="ch.freq">Frequency</label><input type="text" id="rFreq" class="mono" placeholder="131.725"></div></div>
         <div class="tbl-wrap"><table>
           <thead><tr><th data-i18n="rem.receiver">Receiver</th><th data-i18n="rem.mode">Mode</th><th data-i18n="ch.freq">Frequency</th><th data-i18n="rem.state">State</th><th data-i18n="rem.today">Msg today</th><th></th></tr></thead>
-          <tbody>
+          <tbody id="remBody">
             <tr><td class="mono">receiver.example</td><td>ACARS · audio</td><td class="num">131.725</td><td><span class="chip live" data-i18n="rem.s_rx">receiving</span></td><td class="num">131</td><td><button class="btn sm" type="button" data-demo-action data-i18n="app.stop">Stop</button></td></tr>
             <tr><td class="mono">other.example</td><td>VDL2 · site</td><td class="num">136.975</td><td><span class="chip scan" data-i18n="rem.s_session">site session ends in 41 min</span></td><td class="num">83</td><td><button class="btn sm" type="button" data-demo-action data-i18n="app.stop">Stop</button></td></tr>
             <tr><td class="mono">spy.example:5555</td><td>ACARS · IQ</td><td class="num">131.550</td><td><span class="chip" data-i18n="rem.s_full">server full, retrying in 30 s</span></td><td class="num">0</td><td><button class="btn sm" type="button" data-demo-action data-i18n="app.stop">Stop</button></td></tr>
@@ -211,14 +219,14 @@
   </section>
 
   <!-- outputs -->
-  <section data-panel="outputs" data-needs-data hidden>
+  <section data-panel="outputs" data-needs-data data-live hidden>
     <div class="row filters">
       <span class="muted" data-i18n="out.intro">Each output receives the messages that pass its filter.</span>
       <span class="sp"></span>
-      <div class="field"><label for="newOut" data-i18n="out.new">New output</label><select id="newOut"><option>airframes.io</option><option>UDP JSON</option><option>MQTT</option><option data-i18n="out.file_day">JSON file per day</option><option class="adv" data-i18n="out.program">External program</option></select></div>
-      <button class="btn sm primary end" type="button" data-demo-action data-i18n="app.add">+ Add</button>
+      <div class="field"><label for="newOut" data-i18n="out.new">New output</label><select id="newOut"><option value="airframes">airframes.io</option><option value="udp">UDP JSON</option><option value="mqtt">MQTT</option><option value="file" data-i18n="out.file_day">JSON file per day</option><option value="program" class="adv" data-i18n="out.program">External program</option></select></div>
+      <button class="btn sm primary end" type="button" id="outAdd" data-demo-action data-i18n="app.add">+ Add</button>
     </div>
-    <div class="dev">
+    <div class="dev" id="outList">
       <div class="card"><div class="card-h"><h3>airframes.io</h3><span class="pill ok"><span class="dot"></span><span data-i18n="out.sending">Sending</span></span><span class="sp"></span><label class="toggle"><input type="checkbox" checked aria-label="airframes.io"><span class="tr"></span></label></div><div class="card-b"><div class="field"><label data-i18n="out.station">Station identifier</label><input type="text" value="XX-SBSP-ACARS" class="mono"></div><div class="small muted gap-top">feed.airframes.io · UDP 5550 · JSON</div></div></div>
       <div class="card"><div class="card-h"><h3>ACARS Hub</h3><span class="pill ok"><span class="dot"></span><span data-i18n="out.active">Active</span></span><span class="sp"></span><label class="toggle"><input type="checkbox" checked aria-label="ACARS Hub"><span class="tr"></span></label></div><div class="card-b"><div class="field"><label data-i18n="out.udp">UDP destination</label><input type="text" value="192.0.2.10:5550" class="mono"></div><div class="small muted gap-top" data-i18n="out.compat">JSON compatible with the usual ACARS tools: whoever already uses them keeps using them.</div></div></div>
       <div class="card"><div class="card-h"><h3>MQTT</h3><span class="pill"><span class="dot"></span><span data-i18n="out.off">Off</span></span><span class="sp"></span><label class="toggle"><input type="checkbox" aria-label="MQTT"><span class="tr"></span></label></div><div class="card-b"><div class="field"><label data-i18n="out.server">Server</label><input type="text" value="tcp://broker.local:1883" class="mono"></div><div class="field gap-top"><label data-i18n="out.topic">Topic</label><input type="text" value="datalink/station" class="mono"></div></div></div>
@@ -227,21 +235,45 @@
   </section>
 
   <!-- settings -->
-  <section data-panel="settings" hidden>
+  <section data-panel="settings" data-live hidden>
     <div class="two">
       <div class="card"><div class="card-h"><h3 data-i18n="set.station">Station</h3></div><div class="card-b form-grid-2">
-        <div class="field"><label data-i18n="set.ident">Identifier</label><input type="text" value="XX-SBSP" class="mono"><span class="hint" data-i18n="set.ident_hint">Used by the outputs; the mode is appended (-ACARS, -VDL2).</span></div>
-        <div class="field"><label data-i18n="set.keep">Keep messages for</label><select><option data-i18n="set.d30">30 days</option><option data-i18n="set.d7">7 days</option><option data-i18n="set.d90">90 days</option></select><span class="hint" data-i18n="set.keep_hint">Alerts are kept for 120 days.</span></div>
-        <div class="field"><label data-i18n="set.region">Frequency region</label><select><option data-i18n="region.sa">South America</option><option data-i18n="region.na">North America</option><option data-i18n="region.eu">Europe</option><option data-i18n="region.ap">Asia/Pacific</option></select></div>
-        <div class="field"><label data-i18n="set.airlines">Airline codes (IATA → ICAO)</label><select><option data-i18n="set.airlines_base">Built-in table</option><option data-i18n="set.airlines_mine">Built-in plus my corrections</option></select></div>
+        <div class="field"><label for="sId" data-i18n="set.ident">Identifier</label><input type="text" id="sId" data-cfg="station.id" value="XX-SBSP" class="mono"><span class="hint" data-i18n="set.ident_hint">Used by the outputs; the mode is appended (-ACARS, -VDL2).</span></div>
+        <div class="field"><label for="sKeep" data-i18n="set.keep">Keep messages for</label><select id="sKeep" data-cfg="retention.messages_days" data-kind="int"><option value="30" data-i18n="set.d30">30 days</option><option value="7" data-i18n="set.d7">7 days</option><option value="90" data-i18n="set.d90">90 days</option></select><span class="hint" data-i18n="set.keep_hint">Alerts are kept for 120 days.</span></div>
+        <div class="field"><label for="sRegion" data-i18n="set.region">Frequency region</label><select id="sRegion" data-cfg="station.region"><option value="">—</option><option value="sa" data-i18n="region.sa">South America</option><option value="na" data-i18n="region.na">North America</option><option value="eu" data-i18n="region.eu">Europe</option><option value="ap" data-i18n="region.ap">Asia/Pacific</option></select></div>
+        <div class="field" data-demo-only><label data-i18n="set.airlines">Airline codes (IATA → ICAO)</label><select><option data-i18n="set.airlines_base">Built-in table</option><option data-i18n="set.airlines_mine">Built-in plus my corrections</option></select></div>
       </div></div>
       <div class="card"><div class="card-h"><h3 data-i18n="set.alerts">Alerts</h3></div><div class="card-b stack">
-        <div class="field"><label data-i18n="set.watched">Watched registrations and flights</label><input type="text" value="PR-XBA, XB3301" class="mono"></div>
-        <div class="field"><label data-i18n="set.words">Words in the text</label><input type="text" value="MAYDAY, PAN PAN, DIVERT, MEDICAL" class="mono"></div>
-        <label class="toggle" for="a1"><input type="checkbox" id="a1" checked><span class="tr"></span><span data-i18n="set.notify">Show notifications</span></label>
+        <div class="field"><label for="aWatch" data-i18n="set.watched">Watched registrations and flights</label><input type="text" id="aWatch" data-cfg="alerts.watched" data-kind="list" value="PR-XBA, XB3301" class="mono"></div>
+        <div class="field"><label for="aWords" data-i18n="set.words">Words in the text</label><input type="text" id="aWords" data-cfg="alerts.words" data-kind="list" value="MAYDAY, PAN PAN, DIVERT, MEDICAL" class="mono"></div>
+        <label class="toggle" for="a1"><input type="checkbox" id="a1" data-cfg="alerts.notify" data-kind="bool" checked><span class="tr"></span><span data-i18n="set.notify">Show notifications</span></label>
       </div></div>
     </div>
-    <div class="card adv gap-top"><div class="card-h"><h3 data-i18n="set.decoding">Decoding</h3><span class="adv-tag" data-i18n="app.adv_tag">advanced</span></div><div class="card-b form-grid-2">
+    <div class="two gap-top" data-standalone-only>
+      <div class="card" data-draft="storage"><div class="card-h"><h3 data-i18n="set.db">Database</h3><span class="adv-tag" data-i18n="set.standalone">standalone only</span></div><div class="card-b form-grid-2">
+        <div class="field"><label for="dbBackend" data-i18n="set.db_where">Where to keep</label><select id="dbBackend" data-cfg="storage.backend"><option value="sqlite" data-i18n="set.db_sqlite">SQLite (file, default)</option><option value="mariadb">MariaDB</option><option value="postgres">PostgreSQL</option></select><span class="hint" data-i18n="set.db_switch">Changing the database starts empty: the history is not copied.</span></div>
+        <div class="field" data-db="sqlite"><label for="dbPath" data-i18n="set.db_file">File</label><input type="text" id="dbPath" data-cfg="storage.path" class="mono" placeholder="datalink.db"></div>
+        <div class="field" data-db="net"><label for="dbHost" data-i18n="set.db_host">Server</label><input type="text" id="dbHost" data-cfg="storage.database.host" class="mono"></div>
+        <div class="field" data-db="net"><label for="dbPort" data-i18n="set.db_port">Port</label><input type="text" id="dbPort" data-cfg="storage.database.port" data-kind="int" class="mono"></div>
+        <div class="field" data-db="net"><label for="dbName" data-i18n="set.db_name">Database</label><input type="text" id="dbName" data-cfg="storage.database.name" class="mono"></div>
+        <div class="field" data-db="net"><label for="dbUser" data-i18n="set.db_user">User</label><input type="text" id="dbUser" data-cfg="storage.database.user" class="mono"></div>
+        <div class="field" data-db="net"><label for="dbPass" data-i18n="set.db_pass">Password</label><input type="password" id="dbPass" data-cfg="storage.database.password" class="mono" autocomplete="new-password"><span class="hint" data-i18n="set.db_pass_hint">It never comes back to the screen once saved; empty = keep.</span></div>
+        <div class="field" data-db="net"><label for="dbTls" data-i18n="set.db_tls">Secure connection</label><select id="dbTls" data-cfg="storage.database.tls"><option value="" data-i18n="set.db_tls_default">Server default</option><option value="required" data-i18n="set.db_tls_required">Required</option><option value="skip-verify" data-i18n="set.db_tls_skip">Do not verify the certificate</option></select></div>
+        <div class="row" style="grid-column:1/-1"><button class="btn" type="button" id="dbTest" data-db="net" data-i18n="set.db_test">Test connection</button><button class="btn primary" type="button" id="dbSave" data-i18n="set.db_save">Save</button><span class="pill" id="dbResult" hidden></span><span class="muted small" data-i18n="set.db_down">If the database goes down, messages stay in memory (up to the limit) and are written when it comes back.</span></div>
+        <p class="lost" id="dbError" role="alert" hidden style="grid-column:1/-1"></p>
+      </div></div>
+      <div class="card"><div class="card-h"><h3 data-i18n="set.sd">SD card protection</h3><span class="adv-tag" data-i18n="set.standalone">standalone only</span></div><div class="card-b form-grid-2">
+        <div class="field"><label for="sdFlush" data-i18n="set.sd_flush">Write to disk every</label><select id="sdFlush" data-cfg="storage.flush_interval_sec" data-kind="int" data-default="900"><option value="900" data-i18n="set.sd_15">15 minutes</option><option value="300" data-i18n="set.sd_5">5 minutes</option><option value="60" data-i18n="set.sd_1">1 minute</option><option value="0" data-i18n="set.sd_0">At once (wears the card)</option></select><span class="hint" data-i18n="set.sd_flush_hint">New messages stay in memory and go to disk together. A power cut loses at most this interval.</span></div>
+        <div class="field"><label for="sdMax" data-i18n="set.sd_max">Messages kept in memory</label><input type="text" id="sdMax" data-cfg="storage.max_buffered" data-kind="int" data-default="20000" class="mono"><span class="hint" data-i18n="set.sd_max_hint">On reaching it, it writes earlier.</span></div>
+        <div class="field"><label for="sdFree" data-i18n="set.sd_free">Stop writing below (MB free)</label><input type="text" id="sdFree" data-cfg="storage.min_free_disk_mb" data-kind="int" data-default="200" class="mono"><span class="hint" data-i18n="set.sd_free_hint">Keeps the card from filling; messages stay in memory and the warning shows.</span></div>
+      </div></div>
+    </div>
+    <div class="card gap-top"><div class="card-h"><h3 data-i18n="set.map">Map</h3></div><div class="card-b form-grid-2">
+      <div class="field"><label for="mapSrc" data-i18n="set.map_bg">Map background</label><select id="mapSrc" data-cfg="map.source" data-default="osm"><option value="osm" data-i18n="set.map_osm">OpenStreetMap (default when standalone)</option><option value="host" data-i18n="set.map_host">The host's map (when hosted)</option><option value="dark" data-i18n="set.map_dark">Plain dark background, offline</option><option value="url" data-i18n="set.map_url">Own address…</option></select><span class="hint" data-i18n="set.map_hint">No third-party map, airway, radar or satellite comes built in.</span></div>
+      <div class="field"><label for="mapUrl" data-i18n="set.map_own">Own address</label><input type="text" id="mapUrl" data-cfg="map.url" class="mono" placeholder="https://tiles.example/{z}/{x}/{y}.png"><span class="hint" data-i18n="set.map_own_hint">Only if you choose "Own address".</span></div>
+    </div></div>
+    <p class="muted small gap-top" data-hosted-note hidden data-i18n="set.hosted">Hosted: the database and SD-card cards are hidden because the host keeps the storage, and the map is the host's.</p>
+    <div class="card adv gap-top" data-demo-only><div class="card-h"><h3 data-i18n="set.decoding">Decoding</h3><span class="adv-tag" data-i18n="app.adv_tag">advanced</span></div><div class="card-b form-grid-2">
       <div class="field"><label data-i18n="set.fec">Error correction</label><select><option data-i18n="set.fec_normal">Normal (up to 2 bits per message)</option><option data-i18n="set.fec_hard">Aggressive (soft decision, more bits)</option><option data-i18n="set.fec_off">Off</option></select><span class="hint" data-i18n="set.fec_hint">More correction saves more messages and uses more CPU; a message with a wrong CRC is never delivered.</span></div>
       <div class="field"><label data-i18n="set.ignore">Ignore</label><select><option data-i18n="set.ignore_screen">Squitters and empty ones on screen only</option><option data-i18n="set.ignore_all">Squitters and empty ones everywhere</option><option data-i18n="set.ignore_none">Nothing</option></select></div>
       <label class="toggle" for="d1"><input type="checkbox" id="d1" checked><span class="tr"></span><span data-i18n="set.multi">Join multi-block messages</span></label>
