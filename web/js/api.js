@@ -5,11 +5,20 @@
   var DL = (g.DL = g.DL || {});
   var AB = (g.AB = g.AB || {});
 
+  // Embedded in a host (?embed=1) the page is an iframe of the host dashboard, which keeps its token in this origin's
+  // per-tab session store ("jwt_token"): requests carry it as a Bearer header and WebSockets as ?token=.
+  function hostToken() {
+    if (!/(^|[?&])embed=1(&|$)/.test(g.location.search)) return "";
+    try { return g.sessionStorage.getItem("jwt_token") || ""; } catch (e) { return ""; }
+  }
+
   function call(method, path, body) {
     var o = { method: method, credentials: "same-origin", headers: {} };
     // the server takes a change only as JSON, which a page of another origin cannot send unasked
     if (method !== "GET") o.headers["Content-Type"] = "application/json";
     if (body !== undefined) o.body = JSON.stringify(body);
+    var tok = hostToken();
+    if (tok) o.headers.Authorization = "Bearer " + tok;
     return g.fetch(DL.dir + "api/" + path, o).then(function (r) {
       if (r.ok) return r.status === 204 ? null : r.json();
       return r.json().then(null, function () { return {}; }).then(function (e) {
@@ -27,7 +36,11 @@
     get: function (path) { return call("GET", path); },
     put: function (path, body) { return call("PUT", path, body); },
     post: function (path, body) { return call("POST", path, body); },
-    wsUrl: function (path) { return DL.dir.replace(/^http/, "ws") + "api/" + path; }
+    wsUrl: function (path) {
+      var tok = hostToken();
+      if (tok) path += (path.indexOf("?") < 0 ? "?" : "&") + "token=" + encodeURIComponent(tok);
+      return DL.dir.replace(/^http/, "ws") + "api/" + path;
+    }
   };
   AB.api = DL.api;
 

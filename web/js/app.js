@@ -140,7 +140,10 @@
   }
 
   function theme() {
-    var saved = DL.lsGet("dl-theme");
+    // inside a host application (?embed=1&theme=dark) the header is the host's and its theme wins
+    var q = g.location.search;
+    if (/(^|[?&])embed=1(&|$)/.test(q)) d.body.classList.add("embed");
+    var saved = (/[?&]theme=(light|dark)(&|$)/.exec(q) || [])[1] || DL.lsGet("dl-theme");
     if (saved === "light" || saved === "dark") d.documentElement.setAttribute("data-theme", saved);
     $("themeBtn").addEventListener("click", function () {
       var now = d.documentElement.getAttribute("data-theme");

@@ -53,6 +53,9 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .btn.icon{padding:5px 7px}
 .btn[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 22%,var(--surface2));border-color:var(--accent)}
 
+/* embedded in a host application, which has its own header */
+body.embed .hdr{display:none}
+
 /* shell */
 main{min-width:0;padding-block:16px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 .page-head{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:12px}
