@@ -117,3 +117,25 @@ func TestWeatherPhenomenaAreTranslated(t *testing.T) {
 		}
 	}
 }
+
+// The spectrum, the waterfall and the level controls are the plot kit's, the same files the airband serves; this module
+// must not carry a copy of them (a difference between the two screens would be a defect).
+func TestWebDoesNotForkPlotKit(t *testing.T) {
+	for _, name := range []string{"spectrum.js", "waterfall.js", "plotview.js", "levels.js"} {
+		if _, err := os.Stat(filepath.Join("js", name)); err == nil {
+			t.Errorf("web/js/%s is a copy of the plot kit's file", name)
+		}
+	}
+	served := readAll(t)
+	for _, name := range []string{"js/spectrum.js", "js/waterfall.js", "js/plotview.js", "js/levels.js"} {
+		if served[name] == "" {
+			t.Errorf("the plot kit's %s is not served", name)
+		}
+	}
+	// and nothing here draws a spectrum or a waterfall of its own
+	for _, name := range []string{"js/channels.js", "js/plothost.js", "js/stats.js"} {
+		if strings.Contains(served[name], "getImageData") || strings.Contains(served[name], "putImageData") {
+			t.Errorf("%s paints pixels: spectrum and waterfall belong to the plot kit", name)
+		}
+	}
+}

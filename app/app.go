@@ -46,6 +46,8 @@ type Options struct {
 	Config     *config.Manager
 	// Standalone turns on the built-in login. A host that authenticates before the handler leaves it false.
 	Standalone bool
+	// HostMapURL is the tile address ({z}/{x}/{y}) of the map of the host application, the default background when hosted.
+	HostMapURL string
 	Demo       bool
 	Version    string
 	// Storage, when non-nil, is the host's policy.
@@ -71,6 +73,9 @@ type Receiver struct {
 	out   *output.Router
 	mgr   *device.Manager
 	h     http.Handler
+
+	devMu sync.Mutex
+	devSt map[string]api.DeviceState
 
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
@@ -127,6 +132,8 @@ func New(o Options) (*Receiver, error) {
 	}
 	ao.Store, ao.Engine = st, r.eng
 	ao.Outputs = r.out.Status
+	ao.Devices = r.deviceStates
+	ao.HostMapURL = o.HostMapURL
 	ao.TestStorage = func(ctx context.Context, st config.Storage) error {
 		return store.TestConn(ctx, st.Backend, connOf(st.Database))
 	}

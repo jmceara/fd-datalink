@@ -60,6 +60,83 @@
     x.stroke();
   }
 
+  // ---- live: the configured channels with what the decoder counted on each ---------------------------------------------
+
+  var live = false, timer = 0, REFRESH_MS = 5000;
+
+  function pct(n, total) { return total ? Math.round(100 * n / total) : 0; }
+
+  function tableLive(chans, stats) {
+    var by = {};
+    (stats.channels || []).forEach(function (c) { by[c.id] = c; });
+    $("chTbl").innerHTML = chans.map(function (c) {
+      var s = by[c.id] || { blocks: 0, corrected: 0, crc_fail: 0 }, all = s.blocks + s.crc_fail;
+      var fixed = pct(s.corrected, all), lost = pct(s.crc_fail, all), good = Math.max(0, 100 - fixed - lost);
+      if (!all) { good = fixed = lost = 0; }
+      return '<tr><td class="num"><b>' + esc(DL.num((c.freq_hz / 1e6).toFixed(3))) + '</b> <span class="muted small">' + esc(c.label || "") + "</span></td>" +
+        '<td class="num">' + esc(DL.count(s.blocks)) + "</td>" +
+        '<td><div class="qbar"><i class="a" style="width:' + good + '%"></i><i class="b" style="width:' + fixed + '%"></i><i class="c" style="width:' + lost + '%"></i></div></td>' +
+        '<td class="small muted">—</td><td class="small muted">—</td>' +
+        '<td><label class="toggle"><input type="checkbox" data-ch="' + esc(c.id) + '"' + (c.enabled ? " checked" : "") + ' aria-label="' + esc(DL.t("ch.enable")) + '"><span class="tr"></span></label>' +
+        ' <button class="btn sm" type="button" data-del="' + esc(c.id) + '" aria-label="' + esc(DL.t("ch.remove")) + '">×</button></td></tr>';
+    }).join("") || '<tr><td colspan="6" class="muted">' + esc(DL.t("ch.none")) + "</td></tr>";
+  }
+
+  function reload() {
+    g.clearTimeout(timer);
+    if (!live || DL.app.locked() || DL.app.tab() !== "channels") return;
+    Promise.all([DL.api.get("config"), DL.api.get("stats")]).then(function (r) {
+      var cfg = r[0];
+      tableLive(cfg.channels || [], r[1]);
+    }, function () { /* the status poll shows the server is away */ }).then(function () {
+      if (live && DL.app.tab() === "channels") timer = g.setTimeout(reload, REFRESH_MS);
+    });
+  }
+
+  function change(fn) {
+    return g.AB.config.update(fn).then(function () { reload(); }, function (e) { DL.toast(e.code ? e.code : DL.t("err.save")); });
+  }
+
+  // addChannel adds an ACARS channel at the frequency (MHz as typed or Hz) and turns it on.
+  function addChannel(mhz) {
+    var hz = Math.round(+String(mhz).replace(",", ".") * 1e6);
+    if (!(hz > 117e6 && hz < 137e6)) { DL.toast(DL.t("ch.bad_freq")); return Promise.resolve(); }
+    return change(function (c) {
+      var id = "ch-" + Math.round(hz / 1000);
+      if ((c.channels || []).some(function (x) { return x.freq_hz === hz; })) return false;
+      c.channels = (c.channels || []).concat([{ id: id, freq_hz: hz, enabled: true }]);
+    });
+  }
+
+  function setupLive(s) {
+    if (live || !s.live || s.demo) return;
+    live = true;
+    $("chRateTh").textContent = DL.t("ch.blocks");
+    if (DL.app.tab() === "channels") reload();
+  }
+
+  d.addEventListener("DOMContentLoaded", function () {
+    $("chTbl").addEventListener("change", function (e) {
+      var id = e.target.getAttribute && e.target.getAttribute("data-ch");
+      if (!id) return;
+      var on = e.target.checked;
+      change(function (c) { (c.channels || []).forEach(function (x) { if (x.id === id) x.enabled = on; }); });
+    });
+    $("chTbl").addEventListener("click", function (e) {
+      var id = e.target.getAttribute && e.target.getAttribute("data-del");
+      if (!id || !g.confirm(DL.t("ch.remove_ask"))) return;
+      change(function (c) { c.channels = (c.channels || []).filter(function (x) { return x.id !== id; }); });
+    });
+    $("chAdd").addEventListener("click", function () {
+      if (!live) return;
+      var v = g.prompt(DL.t("ch.add_ask"), "131.550");
+      if (v) addChannel(v);
+    });
+  });
+  DL.app.onStatus(setupLive);
+  DL.app.onTab(function (t) { if (live && t === "channels") reload(); else g.clearTimeout(timer); });
+  DL.channels = { add: addChannel };
+
   DL.app.onData(function (data) {
     table(data);
     plan();

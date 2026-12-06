@@ -276,3 +276,23 @@ func TestStatusSaysWhenTheInstanceIsLive(t *testing.T) {
 		t.Fatalf("%d %+v", code, st)
 	}
 }
+
+func TestStatsDetailSummarisesTheLastDay(t *testing.T) {
+	h, _, _ := live(t, 12, nil)
+	d, code := get[statsDetailJSON](t, h, "/api/stats/detail")
+	if code != http.StatusOK || d.Messages == 0 {
+		t.Fatalf("%d %+v", code, d)
+	}
+	if len(d.Heat) == 0 || len(d.Heat[0].Hours) != 24 || len(d.Labels) == 0 || d.Labels[0].Count == 0 {
+		t.Fatalf("%+v", d)
+	}
+	peak := 0
+	for _, r := range d.Heat {
+		for _, v := range r.Hours {
+			peak = max(peak, v)
+		}
+	}
+	if peak != 100 {
+		t.Errorf("the busiest cell must be 100, got %d", peak)
+	}
+}

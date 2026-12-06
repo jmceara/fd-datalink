@@ -17,12 +17,16 @@ const ChannelRate = 12000
 // is mixed to baseband and decimated to ChannelRate on the device's own goroutine; the planner chooses the
 // center so that every channel lies inside the sample rate.
 type DeviceFeed struct {
+	// ID names the device in the spectrum leases (Engine.WatchSpectrum); empty keeps the feed out of them.
+	ID     string
 	Device driver.Device
 	// Center and Rate are what the device runs at; 0 keeps what the device already has (a recording's own).
 	Center int64
 	Rate   int
 	// Channels are the frequencies to decode; the feed assigns Number from the order.
 	Channels []ChannelInfo
+	// OnTuned, when set, is told the center and rate the device really runs at, once, with its first samples.
+	OnTuned func(center int64, rate int)
 	// Now stamps blocks whose capture time is unset (default time.Now).
 	Now func() time.Time
 }
@@ -87,6 +91,7 @@ type blockSink struct {
 	setup  bool
 	err    error
 	tmp    []complex64
+	tap    *specTap
 }
 
 // Push implements driver.Sink; the samples are processed before it returns.
@@ -119,6 +124,16 @@ func (s *blockSink) Push(b *driver.Block) {
 	if b.CaptureNs == 0 {
 		at = s.f.Now()
 	}
+	if s.f.ID != "" && s.e.spec.wanted(s.f.ID) {
+		if s.tap == nil || s.tap.rate != b.Rate || s.tap.centre != float64(b.Center) {
+			s.tap, _ = newSpecTap(b.Rate, float64(b.Center))
+		}
+		if s.tap != nil {
+			s.tap.process(s.f.ID, src, &s.e.spec, s.f.Now())
+		}
+	} else {
+		s.tap = nil // nobody watches: the memory goes back
+	}
 	for _, c := range s.chains {
 		if cap(c.mix) < n {
 			c.mix = make([]complex64, n)
@@ -140,6 +155,9 @@ func (s *blockSink) build(b *driver.Block) error {
 	rate := float64(b.Rate)
 	if rate <= 0 || int(rate)%ChannelRate != 0 {
 		return fmt.Errorf("sample rate %d is not a multiple of %d", b.Rate, ChannelRate)
+	}
+	if s.f.OnTuned != nil {
+		s.f.OnTuned(b.Center, b.Rate)
 	}
 	dec := int(rate) / ChannelRate
 	taps, err := dsp.Lowpass(dsp.LowpassSpec{SampleRate: rate, PassbandHz: 4500, TransitionHz: 3500, AttenuationDB: 60})

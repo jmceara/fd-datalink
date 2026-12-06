@@ -191,3 +191,21 @@ func TestExternalBackendOpensWithoutAServer(t *testing.T) {
 	}
 	be.Close()
 }
+
+func TestRecordingAddressFlags(t *testing.T) {
+	for _, c := range []struct {
+		addr     string
+		path     string
+		rt, loop bool
+	}{
+		{"cap.cu8", "cap.cu8", false, false},
+		{"cap.cu8?realtime", "cap.cu8", true, false},
+		{"cap.cu8?realtime&loop", "cap.cu8", true, true},
+		{"odd?name.cu8", "odd?name.cu8", false, false},
+	} {
+		o := recordingOptions(c.addr)
+		if o.Path != c.path || o.Realtime != c.rt || o.Loop != c.loop {
+			t.Errorf("%s: %+v", c.addr, o)
+		}
+	}
+}

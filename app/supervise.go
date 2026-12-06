@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"git.jonis.com.br/jmaurin/fd-datalink/api"
 	"git.jonis.com.br/jmaurin/fd-datalink/config"
 	"git.jonis.com.br/jmaurin/fd-datalink/engine"
 )
@@ -79,10 +80,15 @@ func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []confi
 		r.o.Logf("device %s: %s", d.ID, s)
 	}
 	wait := time.Second
+	defer r.setState(d.ID, api.DeviceState{State: "stopped"})
 	for ctx.Err() == nil {
+		r.setState(d.ID, api.DeviceState{State: "starting"})
 		dev, err := r.o.Opener.Open(ctx, d)
 		if err == nil {
-			feed := &engine.DeviceFeed{Device: dev, Center: plan.Center, Rate: plan.Rate, Channels: plan.Channels, Now: r.o.Now}
+			feed := &engine.DeviceFeed{ID: d.ID, Device: dev, Center: plan.Center, Rate: plan.Rate, Channels: plan.Channels, Now: r.o.Now,
+				OnTuned: func(centre int64, rate int) {
+					r.setState(d.ID, api.DeviceState{State: "running", CentreHz: float64(centre), SampleRate: rate})
+				}}
 			started := time.Now()
 			err = feed.Run(ctx, r.eng)
 			if time.Since(started) > time.Minute {
@@ -96,6 +102,7 @@ func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []confi
 			return
 		}
 		r.o.Logf("device %s: %v (retry in %s)", d.ID, err, wait)
+		r.setState(d.ID, api.DeviceState{State: "retrying", Error: err.Error()})
 		select {
 		case <-ctx.Done():
 			return
@@ -103,4 +110,27 @@ func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []confi
 		}
 		wait = min(wait*2, 30*time.Second)
 	}
+}
+
+func (r *Receiver) setState(id string, s api.DeviceState) {
+	s.ID = id
+	r.devMu.Lock()
+	defer r.devMu.Unlock()
+	if r.devSt == nil {
+		r.devSt = map[string]api.DeviceState{}
+	}
+	r.devSt[id] = s
+}
+
+// deviceStates lists the devices the supervisor has run, in configuration order.
+func (r *Receiver) deviceStates() []api.DeviceState {
+	r.devMu.Lock()
+	defer r.devMu.Unlock()
+	var out []api.DeviceState
+	for _, d := range r.cfg.Current().Devices {
+		if s, ok := r.devSt[d.ID]; ok && s.State != "stopped" {
+			out = append(out, s)
+		}
+	}
+	return out
 }

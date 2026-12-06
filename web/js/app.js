@@ -92,6 +92,7 @@
     $("cpuPill").hidden = status.cpu_percent == null;
     $("cpuPill").textContent = "CPU " + status.cpu_percent + " %";
     $("demoBanner").hidden = !status.demo;
+    all("[data-demo-only]").forEach(function (el) { el.hidden = !status.demo; }); // what has no live source
   }
 
   function loadData() {
@@ -168,7 +169,7 @@
     d.addEventListener("click", function (e) {
       var go = e.target.closest ? e.target.closest("[data-goto]") : null;
       if (go) show(go.getAttribute("data-goto"));
-      if (e.target.closest && e.target.closest("[data-demo-action]")) DL.toast(DL.t("demo.action"));
+      if (status && status.demo && e.target.closest && e.target.closest("[data-demo-action]")) DL.toast(DL.t("demo.action"));
     });
     g.addEventListener("hashchange", route);
     setAdvanced(DL.lsGet("dl-adv") === "1");

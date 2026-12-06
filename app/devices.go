@@ -80,7 +80,7 @@ func managerOpener(m *device.Manager) Opener {
 		case "rtltcp":
 			return rtltcp.Open(ctx, rtltcp.Options{Addr: d.URL, Rate: d.SampleRate})
 		case "iqfile":
-			return iqfile.Open(iqfile.Options{Path: d.URL})
+			return iqfile.Open(recordingOptions(d.URL))
 		case "spyserver", "sdrpp":
 			return nil, fmt.Errorf("%w: the %s driver arrives with the remote receivers", driver.ErrUnavailable, d.Driver)
 		}
@@ -199,4 +199,31 @@ func channelsFor(c *config.Config, d config.Device) []config.Channel {
 		}
 	}
 	return out
+}
+
+// recordingOptions reads the address of a recording: the path, optionally followed by "?realtime" (pace the samples at
+// the recorded rate, like a live receiver) and "&loop" (start again at the end), which is how a recording stands in
+// for a dongle on a bench or in a demonstration.
+func recordingOptions(addr string) iqfile.Options {
+	o := iqfile.Options{Path: addr}
+	if i := strings.LastIndex(addr, "?"); i >= 0 {
+		flags := addr[i+1:]
+		known := true
+		for _, f := range strings.Split(flags, "&") {
+			switch f {
+			case "realtime":
+				o.Realtime = true
+			case "loop":
+				o.Loop = true
+			default:
+				known = false
+			}
+		}
+		if known {
+			o.Path = addr[:i]
+		} else {
+			o.Realtime, o.Loop = false, false
+		}
+	}
+	return o
 }

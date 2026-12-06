@@ -211,7 +211,6 @@
     live = true;
     mapInfo = status.map || { tiles: false };
     here = status.station || null;
-    DL.all("[data-demo-only]").forEach(function (el) { el.hidden = true; });
     $("mapSvg").setAttribute("class", "live");
     DL.$("mapCtl").hidden = false;
     var attr = DL.$("mapAttr");

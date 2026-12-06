@@ -74,6 +74,8 @@ type Engine struct {
 	ground  map[string]*GroundStation
 	lastRet time.Time
 
+	spec spectrumHub
+
 	subMu sync.Mutex
 	subs  map[int]chan Event
 	next  int

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"net/http"
 	"sort"
 	"strconv"
@@ -573,4 +574,142 @@ func (h *handler) storageTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+type heatRow struct {
+	FreqMHz float64 `json:"freq_mhz"`
+	// Hours[23] is the current hour, Hours[0] the one 23 hours before it; each is a share of the busiest cell, 0..100.
+	Hours  []int `json:"hours"`
+	Counts []int `json:"counts"`
+}
+
+type countItem struct {
+	Name  string `json:"name"`
+	Count int    `json:"count"`
+}
+
+type weatherRow struct {
+	Aerodrome string    `json:"aerodrome"`
+	Kind      string    `json:"kind"`
+	Raw       string    `json:"raw"`
+	Decoded   any       `json:"decoded"`
+	Time      time.Time `json:"time"`
+	From      string    `json:"from"`
+}
+
+type statsDetailJSON struct {
+	Since     time.Time    `json:"since"`
+	Messages  int          `json:"messages"`
+	Heat      []heatRow    `json:"heat"`
+	Labels    []countItem  `json:"labels"`
+	Countries []countItem  `json:"countries"`
+	Weather   []weatherRow `json:"weather"`
+}
+
+const (
+	detailWindow  = 24 * time.Hour
+	detailMaxRows = 20000
+	detailTTL     = time.Minute
+)
+
+type detailCache struct {
+	mu   sync.Mutex
+	at   time.Time
+	data statsDetailJSON
+}
+
+// statsDetail summarises the last 24 hours: messages per hour and channel, the most frequent labels and countries and
+// the latest weather bulletins. It reads at most detailMaxRows messages and is kept for a minute.
+func (h *handler) statsDetail(w http.ResponseWriter, r *http.Request) {
+	if !h.needStore(w) {
+		return
+	}
+	c := &h.detailC
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	now := h.o.Now()
+	if c.at.IsZero() || now.Sub(c.at) >= detailTTL {
+		d, err := h.buildDetail(now, lang(r))
+		if err != nil {
+			h.storeError(w, err)
+			return
+		}
+		c.at, c.data = now, d
+	}
+	writeJSON(w, http.StatusOK, c.data)
+}
+
+func (h *handler) buildDetail(now time.Time, lg string) (statsDetailJSON, error) {
+	since := now.Add(-detailWindow)
+	d := statsDetailJSON{Since: since.UTC(), Heat: []heatRow{}, Labels: []countItem{}, Countries: []countItem{}, Weather: []weatherRow{}}
+	grid := map[float64]*heatRow{}
+	labels, countries := map[string]int{}, map[string]int{}
+	for off := 0; off < detailMaxRows; off += store.MaxLimit {
+		pg, err := h.o.Store.Query(store.Query{Since: since, Offset: off, Limit: store.MaxLimit})
+		if err != nil {
+			return d, err
+		}
+		for _, rec := range pg.Items {
+			m := rec.Msg
+			d.Messages++
+			f := math.Round(m.FreqHz/1e3) / 1e3
+			row := grid[f]
+			if row == nil {
+				row = &heatRow{FreqMHz: f, Hours: make([]int, 24), Counts: make([]int, 24)}
+				grid[f] = row
+			}
+			if ago := int(now.Sub(m.Time) / time.Hour); ago >= 0 && ago < 24 {
+				row.Counts[23-ago]++
+			}
+			labels[m.Label]++
+			if rec.Country != "" {
+				name := rec.Country
+				if c, ok := apps.CountryOf(m.Registration); ok {
+					name = c.Name
+				}
+				countries[name]++
+			}
+			if len(d.Weather) < 12 {
+				for _, wx := range apps.Analyze(m, lg).Weather {
+					d.Weather = append(d.Weather, weatherRow{Aerodrome: wx.Station, Kind: wx.Kind, Raw: wx.Raw, Decoded: wx.Decode(), Time: m.Time.UTC(), From: m.Registration})
+				}
+			}
+		}
+		if len(pg.Items) < store.MaxLimit {
+			break
+		}
+	}
+	peak := 1
+	for _, row := range grid {
+		for _, n := range row.Counts {
+			peak = max(peak, n)
+		}
+	}
+	for _, row := range grid {
+		for i, n := range row.Counts {
+			row.Hours[i] = n * 100 / peak
+		}
+		d.Heat = append(d.Heat, *row)
+	}
+	sort.Slice(d.Heat, func(i, j int) bool { return d.Heat[i].FreqMHz < d.Heat[j].FreqMHz })
+	d.Labels, d.Countries = top(labels, 8), top(countries, 8)
+	return d, nil
+}
+
+// top returns the n largest counts, largest first (ties by name, so the answer is stable).
+func top(m map[string]int, n int) []countItem {
+	out := make([]countItem, 0, len(m))
+	for k, v := range m {
+		out = append(out, countItem{k, v})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Count != out[j].Count {
+			return out[i].Count > out[j].Count
+		}
+		return out[i].Name < out[j].Name
+	})
+	if len(out) > n {
+		out = out[:n]
+	}
+	return out
 }

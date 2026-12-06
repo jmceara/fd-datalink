@@ -67,6 +67,8 @@ type Options struct {
 	// TestStorage tries a storage configuration (connect, authenticate, one statement) without changing
 	// anything; nil leaves the route without an answer.
 	TestStorage func(ctx context.Context, s config.Storage) error
+	// Devices reports the state of the running receivers; nil lists none.
+	Devices func() []DeviceState
 	// HostMapURL is the tile address (with {z}, {x}, {y}) of the map the host application shows; it is the default
 	// background when the instance is hosted.
 	HostMapURL string
@@ -79,10 +81,11 @@ type handler struct {
 	mux  *http.ServeMux
 	auth *auth
 
-	mu     sync.Mutex
-	widths map[string]int // filter widths of the demonstration channels
-	statsC statsCache
-	tiles  tileCache
+	mu      sync.Mutex
+	widths  map[string]int // filter widths of the demonstration channels
+	statsC  statsCache
+	tiles   tileCache
+	detailC detailCache
 }
 
 // New returns the API handler.
@@ -117,6 +120,7 @@ func New(o Options) http.Handler {
 	h.mux.HandleFunc("GET /api/alerts", h.alerts)
 	h.mux.HandleFunc("POST /api/alerts/seen", h.alertsSeen)
 	h.mux.HandleFunc("GET /api/stats", h.stats)
+	h.mux.HandleFunc("GET /api/stats/detail", h.statsDetail)
 	h.mux.HandleFunc("GET /api/outputs", h.outputs)
 	h.mux.HandleFunc("POST /api/storage/test", h.storageTest)
 	h.mux.HandleFunc("GET /api/ws/messages", h.wsMessages)
@@ -191,6 +195,15 @@ type statusDevice struct {
 	SampleRate int     `json:"sample_rate"`
 }
 
+// DeviceState is what the receiver supervisor knows about one device.
+type DeviceState struct {
+	ID         string
+	State      string // starting, running, retrying, stopped
+	CentreHz   float64
+	SampleRate int
+	Error      string
+}
+
 type statusChannel struct {
 	ID     string `json:"id"`
 	Device string `json:"device"`
@@ -234,6 +247,22 @@ func (h *handler) status(w http.ResponseWriter, _ *http.Request) {
 		for _, c := range demo.Channels() {
 			if !c.Voice {
 				s.Engine.Channels = append(s.Engine.Channels, statusChannel{ID: c.ID, Device: c.Device, Open: demo.Open(c.FreqHz, false, tick)})
+			}
+		}
+	}
+	if !h.o.Demo && h.o.Devices != nil {
+		running := map[string]bool{}
+		for _, d := range h.o.Devices() {
+			s.Engine.Devices = append(s.Engine.Devices, statusDevice{ID: d.ID, State: d.State, CentreHz: d.CentreHz, SampleRate: d.SampleRate})
+			running[d.ID] = d.State == "running"
+		}
+		for _, c := range h.o.Config.Current().Channels {
+			if c.Enabled && (running[c.Device] || (c.Device == "" && len(s.Engine.Devices) == 1 && running[s.Engine.Devices[0].ID])) {
+				id := c.Device
+				if id == "" {
+					id = s.Engine.Devices[0].ID
+				}
+				s.Engine.Channels = append(s.Engine.Channels, statusChannel{ID: c.ID, Device: id})
 			}
 		}
 	}
@@ -403,10 +432,22 @@ func (h *handler) wsSpectrum(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	idx := -1
 	var dev demo.Device
+	var watch *engine.SpectrumWatch
 	if h.o.Demo {
 		for i, d := range demo.Devices() {
 			if d.ID == q.Get("device") {
 				idx, dev = i, d
+			}
+		}
+	} else if h.o.Engine != nil {
+		devs := h.o.Config.Current().Devices
+		id := q.Get("device")
+		if id == "" && len(devs) == 1 {
+			id = devs[0].ID
+		}
+		for i, d := range devs {
+			if d.ID == id {
+				idx = i
 			}
 		}
 	}
@@ -417,12 +458,31 @@ func (h *handler) wsSpectrum(w http.ResponseWriter, r *http.Request) {
 	var p plotkit.Params
 	p.Width, _ = strconv.Atoi(q.Get("width"))
 	p.FPS, _ = strconv.Atoi(q.Get("fps"))
-	p.Clamp(demo.TicksPerSecond)
+	maxFPS := demo.TicksPerSecond
+	if !h.o.Demo {
+		maxFPS = engine.MaxSpectrumFPS
+	}
+	p.Clamp(maxFPS)
+	if !h.o.Demo {
+		var err error
+		if watch, err = h.o.Engine.WatchSpectrum(h.o.Config.Current().Devices[idx].ID, p.FPS); err != nil {
+			writeError(w, http.StatusInternalServerError, "spectrum_failed", err.Error())
+			return
+		}
+	}
 	c, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
+		if watch != nil {
+			watch.Close()
+		}
 		return // the upgrader already answered
 	}
 	defer c.Close()
+	defer func() {
+		if watch != nil {
+			watch.Close()
+		}
+	}()
 	c.SetReadLimit(1024)
 
 	// the reader ends with the connection; what it receives changes the width and the rate
@@ -436,7 +496,7 @@ func (h *handler) wsSpectrum(w http.ResponseWriter, r *http.Request) {
 			if err := c.ReadJSON(&n); err != nil {
 				return
 			}
-			n.Clamp(demo.TicksPerSecond)
+			n.Clamp(maxFPS)
 			select {
 			case <-asked: // only the newest request matters
 			default:
@@ -445,32 +505,56 @@ func (h *handler) wsSpectrum(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
+	// the demonstration paces itself with a ticker; a live device delivers frames through its lease
 	ticker := time.NewTicker(time.Second / time.Duration(p.FPS))
 	defer ticker.Stop()
+	var live <-chan engine.SpectrumFrame
+	if watch != nil {
+		ticker.Stop()
+		live = watch.C()
+	}
 	var (
 		buf   []byte
 		pacer plotkit.Pacer
 	)
+	send := func(f plotkit.Frame) bool {
+		buf = plotkit.AppendFrame(buf[:0], f, uint16(idx), p.Width)
+		start := time.Now()
+		_ = c.SetWriteDeadline(start.Add(writeTimeout))
+		if err := c.WriteMessage(websocket.BinaryMessage, buf); err != nil {
+			return false
+		}
+		pacer.Sent(time.Since(start), p.FPS)
+		return true
+	}
 	for {
 		select {
 		case <-gone:
 			return
 		case <-r.Context().Done():
 			return
-		case p = <-asked:
-			pacer.Reset()
-			ticker.Reset(time.Second / time.Duration(p.FPS))
-		case <-ticker.C:
-			if !pacer.Take() {
-				continue
+		case n := <-asked:
+			if watch != nil && n.FPS != p.FPS {
+				nw, err := h.o.Engine.WatchSpectrum(h.o.Config.Current().Devices[idx].ID, n.FPS)
+				if err != nil {
+					return
+				}
+				watch.Close()
+				watch, live = nw, nw.C()
 			}
-			buf = plotkit.AppendFrame(buf[:0], demo.Spectrum(dev, h.tick()), uint16(idx), p.Width)
-			start := time.Now()
-			_ = c.SetWriteDeadline(start.Add(writeTimeout))
-			if err := c.WriteMessage(websocket.BinaryMessage, buf); err != nil {
+			p = n
+			pacer.Reset()
+			if watch == nil {
+				ticker.Reset(time.Second / time.Duration(p.FPS))
+			}
+		case f := <-live:
+			if pacer.Take() && !send(plotkit.Frame{Seq: uint32(f.Seq), CentreHz: f.CentreHz, SpanHz: f.SpanHz, NoiseDB: f.NoiseDB, Bins: f.Bins}) {
 				return
 			}
-			pacer.Sent(time.Since(start), p.FPS)
+		case <-ticker.C:
+			if pacer.Take() && !send(demo.Spectrum(dev, h.tick())) {
+				return
+			}
 		}
 	}
 }

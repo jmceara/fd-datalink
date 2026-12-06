@@ -14,7 +14,7 @@
   AB.plotHost = {
     active: function () {
       var s = DL.app.status();
-      return DL.app.tab() === "channels" && !!(s && s.demo);
+      return DL.app.tab() === "channels" && !!(s && (s.demo || (s.live && s.engine && s.engine.devices && s.engine.devices.length)));
     },
     loadMarkers: function () { return DL.api.get("channels").then(function (r) { return (r && r.items) || []; }); },
     saveWidth: function (channel, widthHz) {
@@ -26,7 +26,7 @@
     },
     menu: function (info) {
       var hz = Math.round(info.hz / RASTER_HZ) * RASTER_HZ;
-      return [{ text: DL.t("plot.add", { mhz: AB.spectrum.fmtMHz(hz) }), run: function () { DL.toast(DL.t("demo.action")); } }];
+      return [{ text: DL.t("plot.add", { mhz: AB.spectrum.fmtMHz(hz) }), run: function () { var s = DL.app.status(); if (s && s.demo) DL.toast(DL.t("demo.action")); else DL.channels.add(hz / 1e6); } }];
     }
   };
 })(window);
