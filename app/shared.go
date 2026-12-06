@@ -8,8 +8,8 @@ import (
 	"github.com/jmceara/fd-sdr/driver"
 	"github.com/jmceara/fd-sdr/share"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/api"
-	"git.jonis.com.br/jmaurin/fd-datalink/config"
+	"github.com/jmceara/fd-datalink/api"
+	"github.com/jmceara/fd-datalink/config"
 )
 
 // SharedDriver is the driver name of a device that is not a dongle of its own but a share of one the host

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/message"
+	"github.com/jmceara/fd-datalink/message"
 )
 
 // runBackendSuite is the one test every Backend must pass: SQLite always, MariaDB and PostgreSQL in the

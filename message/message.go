@@ -13,7 +13,7 @@ package message
 import (
 	"time"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/acars/phy"
+	"github.com/jmceara/fd-datalink/acars/phy"
 )
 
 // Mode is the link a message arrived on.

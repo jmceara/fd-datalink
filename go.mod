@@ -1,4 +1,4 @@
-module git.jonis.com.br/jmaurin/fd-datalink
+module github.com/jmceara/fd-datalink
 
 go 1.25.0
 

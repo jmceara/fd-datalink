@@ -1,6 +1,6 @@
 // Package web is the application's browser interface: static HTML, CSS and JavaScript embedded in the binary
 // (//go:embed, no build step, no CDN, nothing fetched from the internet). The page talks to
-// git.jonis.com.br/jmaurin/fd-datalink/api with paths relative to its own directory, so the same files work at "/"
+// github.com/jmceara/fd-datalink/api with paths relative to its own directory, so the same files work at "/"
 // and under a sub-path of a host application.
 //
 //	mux.Handle("/api/", api.New(options))

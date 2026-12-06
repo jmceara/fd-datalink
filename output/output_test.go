@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/config"
-	"git.jonis.com.br/jmaurin/fd-datalink/message"
+	"github.com/jmceara/fd-datalink/config"
+	"github.com/jmceara/fd-datalink/message"
 )
 
 var t0 = time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)

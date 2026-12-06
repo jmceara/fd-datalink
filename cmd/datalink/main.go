@@ -21,9 +21,9 @@ import (
 	"syscall"
 	"time"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/app"
-	"git.jonis.com.br/jmaurin/fd-datalink/config"
-	"git.jonis.com.br/jmaurin/fd-datalink/version"
+	"github.com/jmceara/fd-datalink/app"
+	"github.com/jmceara/fd-datalink/config"
+	"github.com/jmceara/fd-datalink/version"
 )
 
 const shutdownGrace = 5 * time.Second

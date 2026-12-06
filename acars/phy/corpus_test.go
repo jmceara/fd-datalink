@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/acars/phy"
+	"github.com/jmceara/fd-datalink/acars/phy"
 	"github.com/jmceara/fd-sdr/dsp"
 )
 

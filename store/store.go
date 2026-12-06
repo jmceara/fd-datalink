@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/message"
+	"github.com/jmceara/fd-datalink/message"
 )
 
 // Record is one stored message with the fields the interface filters on.

@@ -13,12 +13,12 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/apps"
-	"git.jonis.com.br/jmaurin/fd-datalink/config"
-	"git.jonis.com.br/jmaurin/fd-datalink/engine"
-	"git.jonis.com.br/jmaurin/fd-datalink/freqs"
-	"git.jonis.com.br/jmaurin/fd-datalink/message"
-	"git.jonis.com.br/jmaurin/fd-datalink/store"
+	"github.com/jmceara/fd-datalink/apps"
+	"github.com/jmceara/fd-datalink/config"
+	"github.com/jmceara/fd-datalink/engine"
+	"github.com/jmceara/fd-datalink/freqs"
+	"github.com/jmceara/fd-datalink/message"
+	"github.com/jmceara/fd-datalink/store"
 )
 
 // list is the envelope of every paginated answer.

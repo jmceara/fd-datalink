@@ -10,7 +10,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/config"
+	"github.com/jmceara/fd-datalink/config"
 )
 
 const password = "correct horse"

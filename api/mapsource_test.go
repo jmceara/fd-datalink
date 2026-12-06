@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/config"
+	"github.com/jmceara/fd-datalink/config"
 )
 
 var pngHeader = []byte("\x89PNG\r\n\x1a\n")

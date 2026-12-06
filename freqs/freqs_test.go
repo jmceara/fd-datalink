@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/config"
+	"github.com/jmceara/fd-datalink/config"
 )
 
 func TestSuggestByPosition(t *testing.T) {

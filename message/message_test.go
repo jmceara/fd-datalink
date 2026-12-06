@@ -6,7 +6,7 @@ import (
 	"time"
 	"unicode"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/acars/phy"
+	"github.com/jmceara/fd-datalink/acars/phy"
 )
 
 var t0 = time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)

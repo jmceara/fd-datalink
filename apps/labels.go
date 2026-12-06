@@ -3,7 +3,7 @@ package apps
 import (
 	"strings"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/message"
+	"github.com/jmceara/fd-datalink/message"
 )
 
 // LabelInfo describes one message label: its usual meaning in three languages

@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/message"
+	"github.com/jmceara/fd-datalink/message"
 )
 
 func near(a, b float64) bool { return math.Abs(a-b) < 1e-4 }

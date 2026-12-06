@@ -23,11 +23,11 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/config"
-	"git.jonis.com.br/jmaurin/fd-datalink/engine"
-	"git.jonis.com.br/jmaurin/fd-datalink/output"
-	"git.jonis.com.br/jmaurin/fd-datalink/store"
-	"git.jonis.com.br/jmaurin/fd-datalink/web/demo"
+	"github.com/jmceara/fd-datalink/config"
+	"github.com/jmceara/fd-datalink/engine"
+	"github.com/jmceara/fd-datalink/output"
+	"github.com/jmceara/fd-datalink/store"
+	"github.com/jmceara/fd-datalink/web/demo"
 	"github.com/jmceara/fd-sdr/plotkit"
 )
 

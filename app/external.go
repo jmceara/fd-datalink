@@ -3,8 +3,8 @@ package app
 import (
 	"time"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/config"
-	"git.jonis.com.br/jmaurin/fd-datalink/store"
+	"github.com/jmceara/fd-datalink/config"
+	"github.com/jmceara/fd-datalink/store"
 )
 
 // connOf maps the configuration's database section to a store connection.

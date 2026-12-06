@@ -16,11 +16,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/acars/phy"
-	"git.jonis.com.br/jmaurin/fd-datalink/apps"
-	"git.jonis.com.br/jmaurin/fd-datalink/config"
-	"git.jonis.com.br/jmaurin/fd-datalink/message"
-	"git.jonis.com.br/jmaurin/fd-datalink/store"
+	"github.com/jmceara/fd-datalink/acars/phy"
+	"github.com/jmceara/fd-datalink/apps"
+	"github.com/jmceara/fd-datalink/config"
+	"github.com/jmceara/fd-datalink/message"
+	"github.com/jmceara/fd-datalink/store"
 )
 
 // Feed is a source of channel baseband. Run adds its inputs to the engine, pushes

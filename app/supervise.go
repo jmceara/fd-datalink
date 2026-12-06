@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/api"
-	"git.jonis.com.br/jmaurin/fd-datalink/config"
-	"git.jonis.com.br/jmaurin/fd-datalink/engine"
+	"github.com/jmceara/fd-datalink/api"
+	"github.com/jmceara/fd-datalink/config"
+	"github.com/jmceara/fd-datalink/engine"
 	"github.com/jmceara/fd-sdr/driver"
 	"github.com/jmceara/fd-sdr/share"
 )

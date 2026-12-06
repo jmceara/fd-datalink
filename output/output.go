@@ -10,7 +10,7 @@ import (
 	"math"
 	"strings"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/message"
+	"github.com/jmceara/fd-datalink/message"
 )
 
 // wire is the acarsdec `--output json` object. The field names and types are the ones the common readers of

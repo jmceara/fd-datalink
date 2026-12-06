@@ -14,11 +14,11 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/config"
-	"git.jonis.com.br/jmaurin/fd-datalink/engine"
-	"git.jonis.com.br/jmaurin/fd-datalink/freqs"
-	"git.jonis.com.br/jmaurin/fd-datalink/message"
-	"git.jonis.com.br/jmaurin/fd-datalink/store"
+	"github.com/jmceara/fd-datalink/config"
+	"github.com/jmceara/fd-datalink/engine"
+	"github.com/jmceara/fd-datalink/freqs"
+	"github.com/jmceara/fd-datalink/message"
+	"github.com/jmceara/fd-datalink/store"
 )
 
 var d0 = time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)

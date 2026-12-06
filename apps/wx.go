@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/apps/wx"
+	"github.com/jmceara/fd-datalink/apps/wx"
 )
 
 // Kinds of weather report found in message text.

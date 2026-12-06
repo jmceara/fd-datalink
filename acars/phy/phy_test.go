@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"testing"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/acars/phy"
-	"git.jonis.com.br/jmaurin/fd-datalink/internal/siggen"
+	"github.com/jmceara/fd-datalink/acars/phy"
+	"github.com/jmceara/fd-datalink/internal/siggen"
 )
 
 var testBlock = siggen.Block{Mode: '2', Addr: ".N123AB", Ack: 0x15, Label: "H1", BlockID: '3',

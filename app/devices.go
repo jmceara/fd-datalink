@@ -7,8 +7,8 @@ import (
 	"sort"
 	"strings"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/config"
-	"git.jonis.com.br/jmaurin/fd-datalink/engine"
+	"github.com/jmceara/fd-datalink/config"
+	"github.com/jmceara/fd-datalink/engine"
 	"github.com/jmceara/fd-sdr/device"
 	"github.com/jmceara/fd-sdr/driver"
 	"github.com/jmceara/fd-sdr/driver/airspy"

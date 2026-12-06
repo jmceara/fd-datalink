@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/message"
+	"github.com/jmceara/fd-datalink/message"
 )
 
 // Dialect holds the few things that differ between SQLite, MariaDB and PostgreSQL.

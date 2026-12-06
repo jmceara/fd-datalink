@@ -3,9 +3,9 @@ package apps
 import (
 	"strings"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/apps/arinc622"
-	"git.jonis.com.br/jmaurin/fd-datalink/apps/miam"
-	"git.jonis.com.br/jmaurin/fd-datalink/message"
+	"github.com/jmceara/fd-datalink/apps/arinc622"
+	"github.com/jmceara/fd-datalink/apps/miam"
+	"github.com/jmceara/fd-datalink/message"
 )
 
 // Analysis is everything the application layer reads from one message. Each

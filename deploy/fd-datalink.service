@@ -1,0 +1,33 @@
+[Unit]
+Description=FD Datalink receiver
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+# A dedicated, unprivileged account. USB dongles are opened through the plugdev group.
+User=fd
+Group=fd
+SupplementaryGroups=plugdev
+WorkingDirectory=/var/lib/fd/datalink
+# The first visit to the web UI asks for the admin password.
+ExecStart=/opt/fd/datalink/fd-datalink -config /etc/fd/datalink/datalink.json
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=fd-datalink
+
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+PrivateTmp=true
+ReadWritePaths=/etc/fd/datalink /var/lib/fd/datalink
+
+[Install]
+WantedBy=multi-user.target

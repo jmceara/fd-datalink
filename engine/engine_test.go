@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/config"
-	"git.jonis.com.br/jmaurin/fd-datalink/internal/siggen"
-	"git.jonis.com.br/jmaurin/fd-datalink/message"
-	"git.jonis.com.br/jmaurin/fd-datalink/store"
+	"github.com/jmceara/fd-datalink/config"
+	"github.com/jmceara/fd-datalink/internal/siggen"
+	"github.com/jmceara/fd-datalink/message"
+	"github.com/jmceara/fd-datalink/store"
 	"github.com/jmceara/fd-sdr/driver/iqfile"
 	"github.com/jmceara/fd-sdr/dsp"
 )

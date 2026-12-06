@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/message"
+	"github.com/jmceara/fd-datalink/message"
 )
 
 // Position is a position report read from a message.

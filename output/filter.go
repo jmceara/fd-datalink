@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/apps"
-	"git.jonis.com.br/jmaurin/fd-datalink/message"
+	"github.com/jmceara/fd-datalink/apps"
+	"github.com/jmceara/fd-datalink/message"
 )
 
 // Filter selects which messages an output sends. The text form is space-separated terms that must all match:

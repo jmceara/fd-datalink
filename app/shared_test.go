@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/config"
+	"github.com/jmceara/fd-datalink/config"
 	"github.com/jmceara/fd-sdr/driver"
 	"github.com/jmceara/fd-sdr/driver/iqfile"
 	"github.com/jmceara/fd-sdr/share"

@@ -3,7 +3,7 @@ package apps
 import (
 	"testing"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/message"
+	"github.com/jmceara/fd-datalink/message"
 )
 
 func TestMediaAdvisory(t *testing.T) {

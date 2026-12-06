@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/message"
+	"github.com/jmceara/fd-datalink/message"
 )
 
 // TestCorpusReference runs the application layer over the reference decoder's
