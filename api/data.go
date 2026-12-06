@@ -605,6 +605,24 @@ type statsDetailJSON struct {
 	Labels    []countItem  `json:"labels"`
 	Countries []countItem  `json:"countries"`
 	Weather   []weatherRow `json:"weather"`
+	// The counters of the Messages page: since local midnight and in the last hour, aircraft heard today, the share of
+	// messages saved by error correction, the messages merged from several copies or blocks, the enabled remote
+	// receivers, and what each channel carried (last message, mean level) in the window.
+	Today    int           `json:"today"`
+	Hour     int           `json:"hour"`
+	Aircraft int           `json:"aircraft_today"`
+	FixedPct float64       `json:"fixed_pct"`
+	Dups     int           `json:"duplicates"`
+	Multi    int           `json:"multi_block"`
+	Remote   int           `json:"remote"`
+	Channels []channelLast `json:"channels"`
+}
+
+type channelLast struct {
+	FreqMHz  float64   `json:"freq_mhz"`
+	Messages int       `json:"messages"`
+	Last     time.Time `json:"last"`
+	LevelDB  float64   `json:"level_db"`
 }
 
 const (
@@ -645,6 +663,13 @@ func (h *handler) buildDetail(now time.Time, lg string) (statsDetailJSON, error)
 	d := statsDetailJSON{Since: since.UTC(), Heat: []heatRow{}, Labels: []countItem{}, Countries: []countItem{}, Weather: []weatherRow{}}
 	grid := map[float64]*heatRow{}
 	labels, countries := map[string]int{}, map[string]int{}
+	local := now.Local()
+	midnight := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, local.Location())
+	regs := map[string]bool{}
+	chans := map[float64]*channelLast{}
+	levels := map[float64]float64{}
+	fixed := 0
+	d.Channels = []channelLast{}
 	for off := 0; off < detailMaxRows; off += store.MaxLimit {
 		pg, err := h.o.Store.Query(store.Query{Since: since, Offset: off, Limit: store.MaxLimit})
 		if err != nil {
@@ -663,6 +688,34 @@ func (h *handler) buildDetail(now time.Time, lg string) (statsDetailJSON, error)
 				row.Counts[23-ago]++
 			}
 			labels[m.Label]++
+			if !m.Time.Before(midnight) {
+				d.Today++
+				if m.Registration != "" {
+					regs[m.Registration] = true
+				}
+			}
+			if now.Sub(m.Time) < time.Hour {
+				d.Hour++
+			}
+			if m.Corrected > 0 {
+				fixed++
+			}
+			if m.Copies > 1 {
+				d.Dups++
+			}
+			if m.Blocks > 1 {
+				d.Multi++
+			}
+			cl := chans[f]
+			if cl == nil {
+				cl = &channelLast{FreqMHz: f}
+				chans[f] = cl
+			}
+			cl.Messages++
+			levels[f] += m.LevelDB
+			if m.Time.After(cl.Last) {
+				cl.Last = m.Time.UTC()
+			}
 			if rec.Country != "" {
 				name := rec.Country
 				if c, ok := apps.CountryOf(m.Registration); ok {
@@ -694,6 +747,20 @@ func (h *handler) buildDetail(now time.Time, lg string) (statsDetailJSON, error)
 	}
 	sort.Slice(d.Heat, func(i, j int) bool { return d.Heat[i].FreqMHz < d.Heat[j].FreqMHz })
 	d.Labels, d.Countries = top(labels, 8), top(countries, 8)
+	d.Aircraft = len(regs)
+	if d.Messages > 0 {
+		d.FixedPct = math.Round(1000*float64(fixed)/float64(d.Messages)) / 10
+	}
+	for f, cl := range chans {
+		cl.LevelDB = math.Round(10*levels[f]/float64(cl.Messages)) / 10
+		d.Channels = append(d.Channels, *cl)
+	}
+	sort.Slice(d.Channels, func(i, j int) bool { return d.Channels[i].FreqMHz < d.Channels[j].FreqMHz })
+	for _, r := range h.o.Config.Current().Remotes {
+		if r.Enabled {
+			d.Remote++
+		}
+	}
 	return d, nil
 }
 

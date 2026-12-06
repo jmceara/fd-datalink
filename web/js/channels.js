@@ -66,9 +66,15 @@
 
   function pct(n, total) { return total ? Math.round(100 * n / total) : 0; }
 
-  function tableLive(chans, stats) {
+  // lvl draws the signal bars of a channel from its mean level in dB (about -30 weak to -5 strong).
+  function lvl(c) { return c ? DL.bars(Math.max(1, Math.min(5, Math.round((c.level_db + 35) / 6)))) : "—"; }
+  function lastSeen(c) { return c ? ago(Math.max(0, Math.round((Date.now() - new Date(c.last).getTime()) / 1000))) : "—"; }
+
+  function tableLive(chans, stats, detail) {
     var by = {};
     (stats.channels || []).forEach(function (c) { by[c.id] = c; });
+    var last = {};
+    (detail.channels || []).forEach(function (c) { last[c.freq_mhz] = c; });
     $("chTbl").innerHTML = chans.map(function (c) {
       var s = by[c.id] || { blocks: 0, corrected: 0, crc_fail: 0 }, all = s.blocks + s.crc_fail;
       var fixed = pct(s.corrected, all), lost = pct(s.crc_fail, all), good = Math.max(0, 100 - fixed - lost);
@@ -76,7 +82,7 @@
       return '<tr><td class="num"><b>' + esc(DL.num((c.freq_hz / 1e6).toFixed(3))) + '</b> <span class="muted small">' + esc(c.label || "") + "</span></td>" +
         '<td class="num">' + esc(DL.count(s.blocks)) + "</td>" +
         '<td><div class="qbar"><i class="a" style="width:' + good + '%"></i><i class="b" style="width:' + fixed + '%"></i><i class="c" style="width:' + lost + '%"></i></div></td>' +
-        '<td class="small muted">—</td><td class="small muted">—</td>' +
+        "<td>" + lvl(last[Math.round(c.freq_hz / 1e3) / 1e3]) + '</td><td class="small muted">' + esc(lastSeen(last[Math.round(c.freq_hz / 1e3) / 1e3])) + "</td>" +
         '<td><label class="toggle"><input type="checkbox" data-ch="' + esc(c.id) + '"' + (c.enabled ? " checked" : "") + ' aria-label="' + esc(DL.t("ch.enable")) + '"><span class="tr"></span></label>' +
         ' <button class="btn sm" type="button" data-del="' + esc(c.id) + '" aria-label="' + esc(DL.t("ch.remove")) + '">×</button></td></tr>';
     }).join("") || '<tr><td colspan="6" class="muted">' + esc(DL.t("ch.none")) + "</td></tr>";
@@ -85,9 +91,9 @@
   function reload() {
     g.clearTimeout(timer);
     if (!live || DL.app.locked() || DL.app.tab() !== "channels") return;
-    Promise.all([DL.api.get("config"), DL.api.get("stats")]).then(function (r) {
+    Promise.all([DL.api.get("config"), DL.api.get("stats"), DL.api.get("stats/detail")]).then(function (r) {
       var cfg = r[0];
-      tableLive(cfg.channels || [], r[1]);
+      tableLive(cfg.channels || [], r[1], r[2]);
     }, function () { /* the status poll shows the server is away */ }).then(function () {
       if (live && DL.app.tab() === "channels") timer = g.setTimeout(reload, REFRESH_MS);
     });

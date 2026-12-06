@@ -294,13 +294,10 @@
   function pollStats() {
     g.clearTimeout(statsTimer);
     if (src !== "live" || DL.app.locked()) return;
-    Promise.all([DL.api.get("stats"), DL.api.get("stations?limit=1")]).then(function (r) {
-      var s = r[0], blocks = 0, fixed = 0;
-      (s.channels || []).forEach(function (c) { blocks += c.blocks; fixed += c.corrected; });
-      kpis([
-        ["kpi.stored", DL.count(s.messages)], ["kpi.heard", DL.count(s.aircraft)],
-        ["kpi.fixed_live", blocks ? DL.num((100 * fixed / blocks).toFixed(1)) + " %" : "—"], ["kpi.ground", DL.count(r[1].total)]
-      ]);
+    Promise.all([DL.api.get("stats/detail?lang=" + DL.i18n.lang()), DL.api.get("stations?limit=1")]).then(function (r) {
+      var k = r[0];
+      kpis([["kpi.today", DL.count(k.today)], ["kpi.hour", DL.count(k.hour)], ["kpi.aircraft_live", DL.count(k.aircraft_today)],
+        ["kpi.fixed", DL.num(k.fixed_pct) + " %"], ["kpi.ground", DL.count(r[1].total)], ["kpi.remote_live", DL.count(k.remote)]]);
     }, function () { /* try again at the next tick */ }).then(function () {
       if (src === "live" && !DL.app.locked()) statsTimer = g.setTimeout(pollStats, STATS_MS);
     });

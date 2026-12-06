@@ -287,6 +287,9 @@ func TestStatsDetailSummarisesTheLastDay(t *testing.T) {
 	if len(d.Heat) == 0 || len(d.Heat[0].Hours) != 24 || len(d.Labels) == 0 || d.Labels[0].Count == 0 {
 		t.Fatalf("%+v", d)
 	}
+	if d.Today == 0 || d.Hour == 0 || d.Aircraft == 0 || len(d.Channels) == 0 || d.Channels[0].Messages == 0 || d.Channels[0].Last.IsZero() {
+		t.Errorf("the counters of the Messages page and the channel summary are missing: %+v", d)
+	}
 	peak := 0
 	for _, r := range d.Heat {
 		for _, v := range r.Hours {

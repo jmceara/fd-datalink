@@ -130,7 +130,7 @@
         <span><i class="sw sq" style="background:#f59e0b"></i><span data-i18n="map.l_ground">Ground station (squitter)</span></span>
         <span><i class="sw" style="background:#fff;border:1px solid #888"></i><span data-i18n="map.l_here">This station</span></span>
         <hr>
-        <label class="toggle" for="m1" data-demo-only><input type="checkbox" id="m1" checked><span class="tr"></span><span data-i18n="map.t_routes">Predicted routes (ADS-C)</span></label>
+        <label class="toggle" for="m1"><input type="checkbox" id="m1" checked><span class="tr"></span><span data-i18n="map.t_routes">Predicted routes (ADS-C)</span></label>
         <label class="toggle" for="m2"><input type="checkbox" id="m2" checked><span class="tr"></span><span data-i18n="map.t_ground">Ground stations</span></label>
         <label class="toggle" for="m3" data-demo-only><input type="checkbox" id="m3"><span class="tr"></span><span data-i18n="map.t_noadsb">Only without ADS-B</span></label>
         <label class="toggle" for="m4"><input type="checkbox" id="m4" checked><span class="tr"></span><span data-i18n="map.t_balloon">Balloon with the last message (20 s)</span></label>
@@ -145,6 +145,10 @@
       <!--plotkit:plots-->
       <!--plotkit:popups-->
     </div>
+    <div class="card gap-top" data-live-only><div class="card-h"><h3 data-i18n="ch.region_title">Channels of your region</h3><span class="sp"></span>
+      <select id="chRegionSel" aria-label="Region"><option value="sa" data-i18n="region.sa">South America</option><option value="na" data-i18n="region.na">North America</option><option value="eu" data-i18n="region.eu">Europe</option><option value="ap" data-i18n="region.ap">Asia/Pacific</option></select>
+      <button class="btn sm primary" type="button" id="chRegionUse" data-i18n="ch.region_use">Select the usual ones</button></div>
+      <div class="card-b"><div class="chips" id="chRegionChips"></div><p class="muted small gap-top" data-i18n="ch.region_help">Click a frequency to listen to it or to stop. The region is the one in Settings; changing it here changes it there.</p></div></div>
     <div class="two gap-top">
       <div class="card">
         <div class="card-h"><h3 data-i18n="ch.title">ACARS channels</h3><span class="sp"></span><button class="btn sm" type="button" id="chSuggest" data-demo-action data-i18n="ch.suggest">Suggest by region</button><button class="btn sm primary" type="button" id="chAdd" data-demo-action data-i18n="ch.add">+ Channel</button></div>
@@ -242,6 +246,8 @@
         <div class="field"><label for="sId" data-i18n="set.ident">Identifier</label><input type="text" id="sId" data-cfg="station.id" value="XX-SBSP" class="mono"><span class="hint" data-i18n="set.ident_hint">Used by the outputs; the mode is appended (-ACARS, -VDL2).</span></div>
         <div class="field"><label for="sKeep" data-i18n="set.keep">Keep messages for</label><select id="sKeep" data-cfg="retention.messages_days" data-kind="int"><option value="30" data-i18n="set.d30">30 days</option><option value="7" data-i18n="set.d7">7 days</option><option value="90" data-i18n="set.d90">90 days</option></select><span class="hint" data-i18n="set.keep_hint">Alerts are kept for 120 days.</span></div>
         <div class="field"><label for="sRegion" data-i18n="set.region">Frequency region</label><select id="sRegion" data-cfg="station.region"><option value="">—</option><option value="sa" selected data-i18n="region.sa">South America</option><option value="na" data-i18n="region.na">North America</option><option value="eu" data-i18n="region.eu">Europe</option><option value="ap" data-i18n="region.ap">Asia/Pacific</option></select></div>
+        <div class="field"><label for="sLat" data-i18n="set.lat">Station latitude</label><input type="text" id="sLat" data-cfg="station.lat" data-kind="float" value="-23.43" class="mono"><span class="hint" data-i18n="set.pos_hint">Degrees, negative south and west. Centres the map and chooses the suggested channels.</span></div>
+        <div class="field"><label for="sLon" data-i18n="set.lon">Station longitude</label><input type="text" id="sLon" data-cfg="station.lon" data-kind="float" value="-46.47" class="mono"></div>
         <div class="field" data-demo-only><label data-i18n="set.airlines">Airline codes (IATA → ICAO)</label><select><option data-i18n="set.airlines_base">Built-in table</option><option data-i18n="set.airlines_mine">Built-in plus my corrections</option></select></div>
       </div></div>
       <div class="card"><div class="card-h"><h3 data-i18n="set.alerts">Alerts</h3></div><div class="card-b stack">

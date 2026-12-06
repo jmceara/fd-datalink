@@ -77,7 +77,52 @@
     });
   }
 
+  // ---- Channels page: the region's channels, each a switch ---------------------------------------------------------------
+
+  var rlist = [], rcfg = null;
+
+  function regionDraw() {
+    var have = {};
+    (rcfg.channels || []).forEach(function (c) { have[c.freq_hz] = c; });
+    $("chRegionChips").innerHTML = rlist.map(function (f) {
+      var on = !!have[f.freq_hz];
+      return '<button type="button" class="chip' + (on ? " live" : "") + '" data-rhz="' + f.freq_hz + '" aria-pressed="' + on + '" title="' + esc((f.network || "") + " " + f.note) + '">' + esc(mhz(f.freq_hz)) + (f.network ? " " + esc(f.network) : "") + "</button>";
+    }).join("");
+  }
+
+  function regionLoad() {
+    if (!live) return Promise.resolve();
+    return DL.api.get("config").then(function (c) {
+      rcfg = c;
+      var sel = $("chRegionSel");
+      if (c.station && c.station.region) sel.value = c.station.region;
+      return DL.api.get("frequencies?region=" + encodeURIComponent(sel.value));
+    }).then(function (r) { rlist = r.items || []; $("chRegionSel").value = r.region; regionDraw(); }, function () { /* the status poll shows it */ });
+  }
+
+  function regionToggle(hz) {
+    var f = rlist.filter(function (x) { return x.freq_hz === hz; })[0];
+    g.AB.config.update(function (c) {
+      c.channels = c.channels || [];
+      var i = c.channels.findIndex(function (x) { return x.freq_hz === hz; });
+      if (i >= 0) { c.channels.splice(i, 1); return; }
+      var dev = c.devices && (c.devices.filter(function (x) { return x.enabled; })[0] || c.devices[0]);
+      if (!dev) throw Object.assign(new Error("no device"), { code: "no_device" });
+      c.channels.push({ id: "ch-" + Math.round(hz / 1000), label: f && f.network || undefined, freq_hz: hz, enabled: true, device: dev.id });
+    }).then(regionLoad, fail);
+  }
+
   d.addEventListener("DOMContentLoaded", function () {
+    $("chRegionChips").addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("[data-rhz]") : null;
+      if (b && live) regionToggle(+b.getAttribute("data-rhz"));
+    });
+    $("chRegionSel").addEventListener("change", function () {
+      if (!live) return;
+      var v = $("chRegionSel").value;
+      g.AB.config.update(function (c) { c.station = c.station || {}; c.station.region = v; }).then(regionLoad, fail);
+    });
+    $("chRegionUse").addEventListener("click", function () { suggest(); g.setTimeout(regionLoad, 600); });
     $("chSuggest").addEventListener("click", suggest);
     $("wzStart").addEventListener("click", start);
     $("wzChips").addEventListener("click", function (e) {
@@ -92,7 +137,8 @@
     if (live || !s.live || s.demo) return;
     live = true;
     load();
+    regionLoad();
   });
-  DL.app.onTab(function (t) { if (live && t === "wizard") load(); });
+  DL.app.onTab(function (t) { if (live && t === "wizard") load(); if (live && t === "channels") regionLoad(); });
   DL.wizard = { suggest: suggest };
 })(window);

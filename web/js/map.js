@@ -132,6 +132,13 @@
       var h = at(here);
       out.push('<circle cx="' + h.x + '" cy="' + h.y + '" r="6" fill="#fff" stroke="#555"/>' + text(h.x + 10, h.y + 4, "#c8d4ee", 11, DL.t("map.here"), "sans-serif"));
     }
+    if ($on("m1")) {
+      planes.forEach(function (a) {
+        if (!a.route || !a.route.length) return;
+        var pts = [at(a)].concat(a.route.map(at));
+        out.push('<polyline points="' + pts.map(function (p) { return p.x + "," + p.y; }).join(" ") + '" fill="none" stroke="' + COLOURS.adsc + '" stroke-width="1.5" stroke-dasharray="5 4" opacity=".8"/>');
+      });
+    }
     planes.forEach(function (a) {
       var p = at(a), col = COLOURS[a.source];
       out.push('<g class="plane" data-reg="' + esc(a.reg) + '" transform="translate(' + p.x + " " + p.y + ')" style="cursor:pointer"><circle r="14" fill="transparent"/><path d="' + PLANE +
@@ -173,6 +180,18 @@
     return [t.getHours(), t.getMinutes(), t.getSeconds()].map(function (x) { return (x < 10 ? "0" : "") + x; }).join(":");
   }
 
+  // predicted reads the next two waypoints of an ADS-C predicted-route group, [] when the message has none.
+  function predicted(m) {
+    var tags = (m.arinc622 && m.arinc622.ADSC && m.arinc622.ADSC.Tags) || [], out = [];
+    tags.forEach(function (t) {
+      var x = t.Data;
+      if (!x || x.LatNext == null) return;
+      out = [{ lat: x.LatNext, lon: x.LonNext }];
+      if (x.LatNextNext || x.LonNextNext) out.push({ lat: x.LatNextNext, lon: x.LonNextNext });
+    });
+    return out;
+  }
+
   function reload() {
     g.clearTimeout(timer);
     if (!live || DL.app.locked()) return;
@@ -184,7 +203,7 @@
         if (!m.position || !m.registration || seen[m.registration]) return;
         seen[m.registration] = true;
         planes.push({ reg: m.registration, flight: m.flight, lat: m.position.lat, lon: m.position.lon, label: m.label, text: m.text, time: m.time, clock: clock(m.time),
-          source: m.arinc622 ? "adsc" : "acars" });
+          source: m.arinc622 ? "adsc" : "acars", route: predicted(m) });
       });
       ground = r[1].items.filter(function (s) { return s.lat != null && s.lon != null; });
       if (!fitted) { fit(); fitted = true; }

@@ -24,6 +24,7 @@
     if (kind === "bool") return el.checked;
     var v = el.value.trim();
     if (kind === "int") return v === "" ? undefined : Math.round(+v);
+    if (kind === "float") return v === "" ? undefined : +v.replace(",", ".");
     if (kind === "list") return v ? v.split(",").map(function (x) { return x.trim(); }).filter(Boolean) : [];
     return v;
   }

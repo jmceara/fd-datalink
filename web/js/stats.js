@@ -41,15 +41,15 @@
     return ["wx.wind", "wx.vis", "wx.present", "wx.clouds", "wx.temp", "wx.qnh"].map(function (k) { return "<td>" + esc(by[k] || "—") + "</td>"; }).join("");
   }
 
-  function qualityLive(s) {
+  function qualityLive(s, d) {
     var good = 0, fixed = 0, lost = 0;
     (s.channels || []).forEach(function (c) { good += c.blocks - c.corrected; fixed += c.corrected; lost += c.crc_fail; });
     var all = good + fixed + lost, p = function (n) { return all ? " (" + DL.num((100 * n / all).toFixed(1)) + " %)" : ""; };
     $("qGood").textContent = DL.count(good) + p(good);
     $("qFixed").textContent = DL.count(fixed) + p(fixed);
     $("qLost").textContent = DL.count(lost) + p(lost);
-    $("qDup").textContent = "—";
-    $("qMulti").textContent = "—";
+    $("qDup").textContent = DL.count(d.duplicates);
+    $("qMulti").textContent = DL.count(d.multi_block);
   }
 
   function reload() {
@@ -64,7 +64,7 @@
         return '<tr><td class="mono">' + esc(w.aerodrome) + '</td><td class="mono">' + esc(w.raw) + '</td><td class="num">' + esc(new Date(w.time).toLocaleTimeString(DL.i18n.lang(), { hour: "2-digit", minute: "2-digit" })) +
           '</td><td class="mono">' + esc(w.from) + "</td>" + wxCells(w) + "</tr>";
       }).join("") || '<tr><td colspan="10" class="muted">' + esc(DL.t("msg.none")) + "</td></tr>";
-      qualityLive(r[1]);
+      qualityLive(r[1], d);
     }, function () { /* the status poll shows the server is away */ }).then(function () {
       if (live && DL.app.tab() === "stats") timer = g.setTimeout(reload, REFRESH_MS);
     });
