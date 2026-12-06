@@ -7,6 +7,10 @@ require (
 	github.com/jmceara/fd-sdr v0.0.0
 )
 
-require golang.org/x/sys v0.44.0 // indirect
+require (
+	github.com/fsnotify/fsnotify v1.7.0 // indirect
+	golang.org/x/crypto v0.53.0 // indirect
+	golang.org/x/sys v0.46.0 // indirect
+)
 
 replace github.com/jmceara/fd-sdr => ../fd-sdr

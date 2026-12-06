@@ -1,0 +1,261 @@
+package config
+
+import (
+	"fmt"
+	"net"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+// FieldError is one validation failure at a JSON path such as "outputs[1].address".
+type FieldError struct {
+	Path string `json:"path"`
+	Msg  string `json:"msg"`
+}
+
+func (e FieldError) Error() string { return e.Path + ": " + e.Msg }
+
+// ValidationError lists every problem found; it is never empty when returned.
+type ValidationError struct{ Errors []FieldError }
+
+func (e *ValidationError) Error() string {
+	parts := make([]string, len(e.Errors))
+	for i, fe := range e.Errors {
+		parts[i] = fe.Error()
+	}
+	return "invalid datalink config: " + strings.Join(parts, "; ")
+}
+
+// Limits.
+const (
+	MinFreqHz   = 117_975_000 // the VHF aeronautical band
+	MaxFreqHz   = 137_000_000
+	MinHFHz     = 2_000_000
+	MaxHFHz     = 30_000_000
+	MaxDays     = 3650
+	maxEntries  = 100
+	maxEntryLen = 40
+)
+
+var (
+	idPattern      = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
+	stationPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,23}$`)
+	drivers        = set("rtlsdr", "airspy", "soapy", "rtltcp", "spyserver", "sdrpp", "iqfile")
+	remoteDrivers  = set("rtltcp", "spyserver", "sdrpp", "iqfile")
+	regions        = set("", "sa", "na", "eu", "ap")
+	outputTypes    = set("airframes", "udp", "mqtt", "file", "program")
+	remoteTypes    = set("openwebrx", "spyserver", "rtltcp")
+	remoteModes    = set("acars", "vdl2", "hfdl")
+	decoders       = set("ours", "site")
+)
+
+func set(v ...string) map[string]bool {
+	m := make(map[string]bool, len(v))
+	for _, s := range v {
+		m[s] = true
+	}
+	return m
+}
+
+type adder func(path, format string, args ...any)
+
+// Validate reports every problem of the document; the error is a *ValidationError.
+func (c *Config) Validate() error {
+	var errs []FieldError
+	add := func(path, format string, args ...any) {
+		errs = append(errs, FieldError{path, fmt.Sprintf(format, args...)})
+	}
+	if c.Version != CurrentVersion {
+		add("version", "must be %d", CurrentVersion)
+	}
+	c.validateStation(add)
+	devices := c.validateDevices(add)
+	c.validateChannels(add, devices)
+	c.validateOutputs(add)
+	c.validateRemotes(add)
+	validateDays(add, "retention.messages_days", c.Retention.MessagesDays)
+	validateDays(add, "retention.alerts_days", c.Retention.AlertsDays)
+	validateEntries(add, "alerts.watched", c.Alerts.Watched)
+	validateEntries(add, "alerts.words", c.Alerts.Words)
+	c.Display.Validate(func(field, message string) { add("display."+field, "%s", message) })
+	if !hostPort(c.Web.Listen, true) {
+		add("web.listen", "must be host:port")
+	}
+	if len(errs) > 0 {
+		return &ValidationError{errs}
+	}
+	return nil
+}
+
+func validateDays(add adder, path string, v int) {
+	if v < 1 || v > MaxDays {
+		add(path, "must be within 1..%d", MaxDays)
+	}
+}
+
+func validateEntries(add adder, path string, list []string) {
+	if len(list) > maxEntries {
+		add(path, "at most %d entries", maxEntries)
+	}
+	for i, s := range list {
+		if strings.TrimSpace(s) == "" || len(s) > maxEntryLen {
+			add(fmt.Sprintf("%s[%d]", path, i), "must have 1..%d characters", maxEntryLen)
+		}
+	}
+}
+
+func (c *Config) validateStation(add adder) {
+	s := c.Station
+	if s.ID != "" && !stationPattern.MatchString(s.ID) {
+		add("station.id", "letters, digits and hyphens, up to 24")
+	}
+	if !regions[s.Region] {
+		add("station.region", "must be sa, na, eu, ap or empty")
+	}
+	if (s.Lat == nil) != (s.Lon == nil) {
+		add("station.lat", "latitude and longitude go together")
+	}
+	if s.Lat != nil && !(*s.Lat >= -90 && *s.Lat <= 90) {
+		add("station.lat", "must be within -90..90")
+	}
+	if s.Lon != nil && !(*s.Lon >= -180 && *s.Lon <= 180) {
+		add("station.lon", "must be within -180..180")
+	}
+}
+
+// checkID reports a malformed or repeated identifier.
+func checkID(add adder, path, id string, seen map[string]bool) {
+	switch {
+	case !idPattern.MatchString(id):
+		add(path+".id", "lowercase letters, digits, _ and -, up to 32")
+	case seen[id]:
+		add(path+".id", "already used")
+	}
+	seen[id] = true
+}
+
+func (c *Config) validateDevices(add adder) map[string]bool {
+	seen := map[string]bool{}
+	for i, d := range c.Devices {
+		p := fmt.Sprintf("devices[%d]", i)
+		checkID(add, p, d.ID, seen)
+		if !drivers[d.Driver] {
+			add(p+".driver", "unknown driver")
+		}
+		if remoteDrivers[d.Driver] && d.URL == "" {
+			add(p+".url", "this driver needs an address")
+		}
+		if d.Gain != "auto" {
+			if v, err := strconv.ParseFloat(d.Gain, 64); err != nil || !(v >= 0 && v <= 100) {
+				add(p+".gain", `must be "auto" or 0..100 dB`)
+			}
+		}
+		if d.SampleRate < 0 || d.SampleRate > 20_000_000 {
+			add(p+".sample_rate", "must be within 0..20000000")
+		}
+		if d.PPM < -1000 || d.PPM > 1000 {
+			add(p+".ppm", "must be within -1000..1000")
+		}
+	}
+	return seen
+}
+
+func (c *Config) validateChannels(add adder, devices map[string]bool) {
+	seen := map[string]bool{}
+	for i, ch := range c.Channels {
+		p := fmt.Sprintf("channels[%d]", i)
+		checkID(add, p, ch.ID, seen)
+		if ch.FreqHz < MinFreqHz || ch.FreqHz > MaxFreqHz {
+			add(p+".freq_hz", "must be within the VHF aeronautical band (117.975..137 MHz)")
+		}
+		if ch.Device != "" && !devices[ch.Device] {
+			add(p+".device", "no such device")
+		}
+		if a := ch.Advanced; a != nil && a.BandwidthHz != 0 && (a.BandwidthHz < 2000 || a.BandwidthHz > 25000) {
+			add(p+".advanced.bandwidth_hz", "must be within 2000..25000")
+		}
+	}
+}
+
+func (c *Config) validateOutputs(add adder) {
+	seen := map[string]bool{}
+	for i, o := range c.Outputs {
+		p := fmt.Sprintf("outputs[%d]", i)
+		checkID(add, p, o.ID, seen)
+		if !outputTypes[o.Type] {
+			add(p+".type", "unknown output type")
+		}
+		switch o.Type {
+		case "airframes", "udp":
+			if !hostPort(o.Address, false) {
+				add(p+".address", "must be host:port")
+			}
+			if o.Type == "airframes" && o.Enabled && c.Station.ID == "" {
+				add("station.id", "airframes.io needs a station identifier")
+			}
+		case "mqtt":
+			if !urlWith(o.Address, "tcp", "ssl", "tls", "ws", "wss", "mqtt", "mqtts") {
+				add(p+".address", "must be a broker address such as tcp://host:1883")
+			}
+			if o.Topic == "" || strings.ContainsAny(o.Topic, "+#") {
+				add(p+".topic", "a topic without wildcards")
+			}
+		case "file":
+			if o.Dir == "" {
+				add(p+".dir", "a folder")
+			}
+			validateDays(add, p+".keep_days", o.KeepDays)
+		case "program":
+			if strings.TrimSpace(o.Command) == "" {
+				add(p+".command", "the program to run")
+			}
+		}
+	}
+}
+
+func (c *Config) validateRemotes(add adder) {
+	seen := map[string]bool{}
+	for i, r := range c.Remotes {
+		p := fmt.Sprintf("remotes[%d]", i)
+		checkID(add, p, r.ID, seen)
+		switch {
+		case !remoteTypes[r.Type]:
+			add(p+".type", "unknown receiver type")
+		case r.Type == "openwebrx" && !urlWith(r.URL, "http", "https"):
+			add(p+".url", "must be a web address")
+		case r.Type != "openwebrx" && !hostPort(r.URL, false):
+			add(p+".url", "must be host:port")
+		}
+		if !remoteModes[r.Mode] {
+			add(p+".mode", "must be acars, vdl2 or hfdl")
+		}
+		low, high := int64(MinFreqHz), int64(MaxFreqHz)
+		if r.Mode == "hfdl" {
+			low, high = MinHFHz, MaxHFHz
+		}
+		if r.FreqHz < low || r.FreqHz > high {
+			add(p+".freq_hz", "outside the band of this mode")
+		}
+		if !decoders[r.Decode] {
+			add(p+".decode", "must be ours or site")
+		}
+	}
+}
+
+// hostPort reports whether s is host:port with a usable port; when listening, an empty host and port 0 are
+// accepted too.
+func hostPort(s string, listen bool) bool {
+	host, port, err := net.SplitHostPort(s)
+	if err != nil || (host == "" && !listen) {
+		return false
+	}
+	n, err := strconv.Atoi(port)
+	return err == nil && n >= 0 && n <= 65535 && (listen || n > 0)
+}
+
+func urlWith(s string, schemes ...string) bool {
+	u, err := url.Parse(s)
+	return err == nil && u.Host != "" && set(schemes...)[u.Scheme]
+}

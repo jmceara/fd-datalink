@@ -18,6 +18,7 @@
 <script src="js/channels.js" defer></script>
 <script src="js/stats.js" defer></script>
 <script src="js/panels.js" defer></script>
+<script src="js/auth.js" defer></script>
 <script src="js/levels.js" defer></script>
 <script src="third_party/alpine.min.js" defer></script>
 </head>
@@ -32,9 +33,20 @@
   <span class="pill hide-sm" id="linkPill"><span class="dot"></span><span id="linkText"></span></span>
   <select id="langSel" class="sel sm" aria-label="Language" data-i18n-aria="app.language"><option value="en">English</option><option value="pt">Português</option><option value="es">Español</option></select>
   <button class="btn sm" id="themeBtn" type="button" aria-label="Switch between light and dark theme" data-i18n-aria="theme.aria" data-i18n="theme.toggle">Theme</button>
+  <button class="btn sm" id="logoutBtn" type="button" hidden data-i18n="app.logout">Log out</button>
 </header>
 
 <main>
+  <div class="card login" id="login" hidden>
+    <form class="card-b stack" id="loginForm">
+      <h2 id="loginTitle"></h2>
+      <p class="muted" id="loginText" data-i18n="login.setup_text">Choose the administrator password of this installation.</p>
+      <div class="field"><label for="loginPassword" data-i18n="login.password">Password</label><input type="password" id="loginPassword" maxlength="72" required></div>
+      <div class="field" id="loginConfirmField"><label for="loginConfirm" data-i18n="login.confirm">Repeat the password</label><input type="password" id="loginConfirm" maxlength="72" autocomplete="new-password"></div>
+      <p class="lost" id="loginError" role="alert" hidden></p>
+      <button type="submit" class="btn primary" id="loginSubmit"></button>
+    </form>
+  </div>
   <div class="demo-banner" id="demoBanner" role="status" hidden data-i18n="demo.banner">DEMONSTRATION — fictitious data. Nothing here was received by radio.</div>
 
   <div class="page-head">
@@ -234,6 +246,15 @@
       <label class="toggle" for="d3"><input type="checkbox" id="d3" checked><span class="tr"></span><span data-i18n="set.adsb">Link registrations to ADS-B</span></label>
       <label class="toggle" for="d4"><input type="checkbox" id="d4" checked><span class="tr"></span><span data-i18n="set.positions">Share positions with the map</span></label>
     </div></div>
+    <div class="card gap-top" id="pwCard" hidden><div class="card-h"><h3 data-i18n="pw.title">Password</h3></div>
+      <form class="card-b form-grid-2" id="pwForm">
+        <div class="field"><label for="pwCurrent" data-i18n="pw.current">Current password</label><input type="password" id="pwCurrent" maxlength="72" autocomplete="current-password" required></div>
+        <div class="field"><label for="pwNew" data-i18n="pw.new">New password</label><input type="password" id="pwNew" maxlength="72" autocomplete="new-password" required></div>
+        <div class="field"><label for="pwConfirm" data-i18n="login.confirm">Repeat the password</label><input type="password" id="pwConfirm" maxlength="72" autocomplete="new-password" required></div>
+        <button type="submit" class="btn end" data-i18n="pw.save">Change password</button>
+        <p class="lost" id="pwError" role="alert" hidden></p>
+      </form>
+    </div>
     <div class="two gap-top">
       <div class="card" x-data="dlWaterfall"><div class="card-h"><h3 data-i18n="set.waterfall">Waterfall</h3></div><div class="card-b stack">
         <!--plotkit:settings-->

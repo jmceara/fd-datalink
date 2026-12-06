@@ -4,6 +4,7 @@
  *   DL.app.onTab(fn)      fn(tab) after a tab change
  *   DL.app.onStatus(fn)   fn(status) on every poll
  *   DL.app.onData(fn)     fn(data) once, when the demonstration data arrives
+ *   DL.app.lock()         nobody is signed in: hide the page and stop asking; DL.app.unlock() goes on
  *   DL.toast(text)        a short note at the bottom of the screen
  */
 (function (g) {
@@ -14,6 +15,7 @@
   var TABS = ["msgs", "aircraft", "map", "channels", "stats", "devices", "outputs", "settings", "wizard"];
   var POLL_MS = 2000;
   var tab = "msgs", status = null, data = null, dataAsked = false, toastTimer = 0;
+  var locked = true, started = false, pollTimer = 0, polling = false;
   var tabHooks = [], statusHooks = [], dataHooks = [];
 
   function $(id) { return d.getElementById(id); }
@@ -49,6 +51,7 @@
       if (here && blocked) empty = true;
     });
     $("emptyState").hidden = !empty || !status;
+    d.body.classList.toggle("locked", started && locked);
     all('.tabs [role="tab"]').forEach(function (b) { b.setAttribute("aria-selected", String(b.getAttribute("data-tab") === tab)); });
   }
 
@@ -77,7 +80,7 @@
   }
 
   function header() {
-    var up = !!status;
+    var up = !!status || locked; // the login screen is itself an answer of the server
     $("linkPill").className = "pill hide-sm " + (up ? "ok" : "bad");
     $("linkText").textContent = DL.t(up ? "link.ok" : "link.down");
     if (!status) return;
@@ -99,7 +102,11 @@
   }
 
   function poll() {
+    g.clearTimeout(pollTimer);
+    if (locked || polling) return;
+    polling = true;
     DL.api.get("status").then(function (s) {
+      if (locked) return;
       status = s;
       header();
       layout();
@@ -108,7 +115,28 @@
     }, function () {
       status = null;
       header();
-    }).then(function () { g.setTimeout(poll, POLL_MS); });
+    }).then(function () {
+      polling = false;
+      if (!locked) pollTimer = g.setTimeout(poll, POLL_MS);
+    });
+  }
+
+  function lock() {
+    started = true;
+    locked = true;
+    g.clearTimeout(pollTimer);
+    status = null;
+    header();
+    layout();
+    tabHooks.forEach(function (fn) { fn(tab); }); // the plots close their sockets
+  }
+
+  function unlock() {
+    var was = locked;
+    started = true;
+    locked = false;
+    layout();
+    if (was) poll();
   }
 
   function theme() {
@@ -140,11 +168,15 @@
     g.addEventListener("hashchange", route);
     setAdvanced(DL.lsGet("dl-adv") === "1");
     route();
-    poll();
+    DL.auth.start();
+    // without an answer about the login the page goes on and the status poll reports the server
+    DL.auth.refresh().then(function () { if (!started) unlock(); });
   }
 
   DL.app = {
     show: show,
+    lock: lock,
+    unlock: unlock,
     tab: function () { return tab; },
     advanced: function () { return d.body.classList.contains("advanced"); },
     status: function () { return status; },

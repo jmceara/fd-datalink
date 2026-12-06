@@ -1,16 +1,20 @@
 // Package api is the HTTP API of the interface, mounted at /api/. Until there is a receiver it answers in one of
-// two ways: empty (no dongle, no channel) or, in demonstration mode, with the fictitious data of web/demo.
+// two ways: with the configuration and no dongle or, in demonstration mode, with the fictitious data of web/demo.
+//
+//	GET  api/auth, POST api/auth/{setup,login,logout}, PUT api/auth/password   the standalone login
 //
 //	GET  api/status                    receiver state, polled by the page
 //	GET  api/demo                      the demonstration document (404 outside demonstration mode)
 //	GET  api/channels                  channels drawn over the plots
-//	PUT  api/channels/{id}             filter width of a channel (kept in memory)
-//	GET  api/config, PUT api/config    display levels (kept in memory)
+//	PUT  api/channels/{id}             filter width of a channel
+//	GET  api/config, PUT api/config    datalink.json without its secrets; PUT replaces the sections it carries
 //	GET  api/ws/spectrum?device&width&fps   binary spectrum frames
 package api
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"sync"
@@ -18,6 +22,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"git.jonis.com.br/jmaurin/fd-datalink/config"
 	"git.jonis.com.br/jmaurin/fd-datalink/web/demo"
 	"github.com/jmceara/fd-sdr/plotkit"
 )
@@ -33,17 +38,28 @@ const (
 type Options struct {
 	Demo    bool
 	Version string
-	// Now is the clock of the demonstration; nil means time.Now.
+	// Config holds datalink.json; nil keeps a default document in memory.
+	Config *config.Manager
+	// Standalone turns on the built-in login (while web.auth.enabled and outside demonstration mode). A host
+	// application that authenticates before this handler leaves it false.
+	Standalone bool
+	// SessionTTL is how long an unused session lasts; 0 means DefaultSessionTTL.
+	SessionTTL time.Duration
+	// BcryptCost of new passwords; 0 means the library's default.
+	BcryptCost int
+	// Now is the clock; nil means time.Now.
 	Now func() time.Time
+	// Logf reports events; nil discards them.
+	Logf func(format string, args ...any)
 }
 
 type handler struct {
-	o   Options
-	mux *http.ServeMux
+	o    Options
+	mux  *http.ServeMux
+	auth *auth
 
-	mu      sync.Mutex
-	display plotkit.Display
-	widths  map[string]int
+	mu     sync.Mutex
+	widths map[string]int // filter widths of the demonstration channels
 }
 
 // New returns the API handler.
@@ -51,7 +67,18 @@ func New(o Options) http.Handler {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	h := &handler{o: o, mux: http.NewServeMux(), display: plotkit.Display{Levels: plotkit.LevelsAuto}, widths: map[string]int{}}
+	if o.Logf == nil {
+		o.Logf = func(string, ...any) {}
+	}
+	if o.SessionTTL <= 0 {
+		o.SessionTTL = DefaultSessionTTL
+	}
+	if o.Config == nil {
+		o.Config, _ = config.Open("") // a memory-only document cannot fail
+	}
+	h := &handler{o: o, mux: http.NewServeMux(), widths: map[string]int{}}
+	h.auth = newAuth(&h.o)
+	h.auth.routes(h.mux)
 	h.mux.HandleFunc("GET /api/status", h.status)
 	h.mux.HandleFunc("GET /api/demo", h.demo)
 	h.mux.HandleFunc("GET /api/channels", h.channels)
@@ -71,6 +98,9 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnsupportedMediaType, "content_type", "send application/json")
 		return
 	}
+	if !h.auth.allow(w, r) {
+		return
+	}
 	h.mux.ServeHTTP(w, r)
 }
 
@@ -82,6 +112,41 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 
 func writeError(w http.ResponseWriter, code int, id, message string) {
 	writeJSON(w, code, map[string]string{"error": id, "message": message})
+}
+
+// readJSON decodes the body into v, refusing unknown keys; on failure the answer is already written.
+func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_json", err.Error())
+		return false
+	}
+	return true
+}
+
+var (
+	errAlreadySet     = errors.New("the admin password is already set")
+	errUnknownChannel = errors.New("no such channel")
+)
+
+// writeUpdateError answers for a change of the configuration that did not happen.
+func writeUpdateError(w http.ResponseWriter, err error) {
+	var invalid *config.ValidationError
+	switch {
+	case errors.As(err, &invalid):
+		fields := map[string]string{}
+		for _, e := range invalid.Errors {
+			fields[e.Path] = e.Msg
+		}
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "invalid", "fields": fields})
+	case errors.Is(err, errAlreadySet):
+		writeError(w, http.StatusConflict, "already_set", err.Error())
+	case errors.Is(err, errUnknownChannel):
+		writeError(w, http.StatusNotFound, "unknown_channel", err.Error())
+	default:
+		writeError(w, http.StatusInternalServerError, "save_failed", err.Error())
+	}
 }
 
 type statusDevice struct {
@@ -139,16 +204,20 @@ func (h *handler) demo(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write(demo.Data())
 }
 
+type channelAdvanced struct {
+	BandwidthHz int `json:"bandwidth_hz,omitempty"`
+}
+
+type channelLive struct {
+	Device string `json:"device"`
+}
+
 type channel struct {
-	ID       string `json:"id"`
-	Label    string `json:"label"`
-	FreqHz   int64  `json:"freq_hz"`
-	Advanced struct {
-		BandwidthHz int `json:"bandwidth_hz,omitempty"`
-	} `json:"advanced"`
-	Live *struct {
-		Device string `json:"device"`
-	} `json:"live,omitempty"`
+	ID       string          `json:"id"`
+	Label    string          `json:"label"`
+	FreqHz   int64           `json:"freq_hz"`
+	Advanced channelAdvanced `json:"advanced"`
+	Live     *channelLive    `json:"live,omitempty"`
 }
 
 func (h *handler) channels(w http.ResponseWriter, _ *http.Request) {
@@ -157,74 +226,124 @@ func (h *handler) channels(w http.ResponseWriter, _ *http.Request) {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		for _, c := range demo.Channels() {
-			if c.Voice {
-				continue
+			if !c.Voice {
+				items = append(items, channel{ID: c.ID, Label: c.Label, FreqHz: c.FreqHz,
+					Advanced: channelAdvanced{h.widths[c.ID]}, Live: &channelLive{c.Device}})
 			}
+		}
+	} else {
+		for _, c := range h.o.Config.Current().Channels {
 			it := channel{ID: c.ID, Label: c.Label, FreqHz: c.FreqHz}
-			it.Advanced.BandwidthHz = h.widths[c.ID]
-			it.Live = &struct {
-				Device string `json:"device"`
-			}{c.Device}
+			if c.Advanced != nil {
+				it.Advanced.BandwidthHz = c.Advanced.BandwidthHz
+			}
 			items = append(items, it)
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
+// putChannel keeps the filter width of a channel; the page sends the channel back as it read it, and only the width
+// is taken.
 func (h *handler) putChannel(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	known := false
-	for _, c := range demo.Channels() {
-		known = known || (h.o.Demo && !c.Voice && c.ID == id)
-	}
-	if !known {
-		writeError(w, http.StatusNotFound, "unknown_channel", "no channel "+strconv.Quote(id))
-		return
-	}
 	var c channel
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&c); err != nil {
 		writeError(w, http.StatusBadRequest, "bad_json", err.Error())
 		return
 	}
-	if hz := c.Advanced.BandwidthHz; hz != 0 && (hz < minWidthHz || hz > maxWidthHz) {
+	hz := c.Advanced.BandwidthHz
+	if hz != 0 && (hz < minWidthHz || hz > maxWidthHz) {
 		writeError(w, http.StatusUnprocessableEntity, "bandwidth", "bandwidth_hz out of range")
 		return
 	}
-	h.mu.Lock()
-	h.widths[id] = c.Advanced.BandwidthHz
-	h.mu.Unlock()
+	id := r.PathValue("id")
+	if h.o.Demo {
+		for _, d := range demo.Channels() {
+			if !d.Voice && d.ID == id {
+				h.mu.Lock()
+				h.widths[id] = hz
+				h.mu.Unlock()
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+		}
+		writeUpdateError(w, errUnknownChannel)
+		return
+	}
+	_, err := h.o.Config.Update(func(doc *config.Config) error {
+		for i := range doc.Channels {
+			if doc.Channels[i].ID == id {
+				doc.Channels[i].Advanced = nil
+				if hz != 0 {
+					doc.Channels[i].Advanced = &config.ChannelAdvanced{BandwidthHz: hz}
+				}
+				return nil
+			}
+		}
+		return errUnknownChannel
+	})
+	if err != nil {
+		writeUpdateError(w, err)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-type document struct {
-	Display plotkit.Display `json:"display"`
-}
-
 func (h *handler) getConfig(w http.ResponseWriter, _ *http.Request) {
-	h.mu.Lock()
-	d := document{h.display}
-	h.mu.Unlock()
-	writeJSON(w, http.StatusOK, d)
+	writeJSON(w, http.StatusOK, h.o.Config.Current().Public())
 }
 
+// putConfig replaces the sections (top-level keys) the body carries and keeps the others, so that a page that
+// changes one section cannot empty the rest. Secrets are never taken from a blank field.
 func (h *handler) putConfig(w http.ResponseWriter, r *http.Request) {
-	var d document
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+	var sections map[string]json.RawMessage
+	if !readJSON(w, r, &sections) {
+		return
+	}
+	var badBody error
+	saved, err := h.o.Config.Update(func(c *config.Config) error {
+		merged, err := merge(c, sections)
+		if err != nil {
+			badBody = err
+			return err
+		}
+		merged.KeepSecrets(c)
+		*c = *merged
+		return nil
+	})
+	switch {
+	case badBody != nil:
+		writeError(w, http.StatusBadRequest, "bad_json", badBody.Error())
+	case err != nil:
+		writeUpdateError(w, err)
+	default:
+		writeJSON(w, http.StatusOK, saved.Public())
+	}
+}
+
+// merge returns c with the given sections replaced.
+func merge(c *config.Config, sections map[string]json.RawMessage) (*config.Config, error) {
+	b, err := json.Marshal(c)
+	if err != nil {
+		return nil, err
+	}
+	doc := map[string]json.RawMessage{}
+	if err := json.Unmarshal(b, &doc); err != nil {
+		return nil, err
+	}
+	for k, v := range sections {
+		doc[k] = v
+	}
+	if b, err = json.Marshal(doc); err != nil {
+		return nil, err
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&d); err != nil {
-		writeError(w, http.StatusBadRequest, "bad_json", err.Error())
-		return
+	var out config.Config
+	if err := dec.Decode(&out); err != nil {
+		return nil, err
 	}
-	problems := map[string]string{}
-	d.Display.Validate(func(field, message string) { problems["display."+field] = message })
-	if len(problems) > 0 {
-		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "invalid", "fields": problems})
-		return
-	}
-	h.mu.Lock()
-	h.display = d.Display
-	h.mu.Unlock()
-	writeJSON(w, http.StatusOK, d)
+	return &out, nil
 }
 
 var upgrader = websocket.Upgrader{ReadBufferSize: 1024, WriteBufferSize: 16 << 10} // same origin only

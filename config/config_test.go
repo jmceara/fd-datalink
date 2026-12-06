@@ -1,0 +1,227 @@
+package config
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestDefaultIsValidAndHasNoNullLists(t *testing.T) {
+	c := Default()
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if !c.Web.Auth.Enabled || c.Web.Listen != DefaultListen || c.Retention.MessagesDays != 30 || c.Retention.AlertsDays != 120 {
+		t.Fatalf("%+v", c)
+	}
+	b, err := Encode(c)
+	if err != nil || strings.Contains(string(b), "null") || strings.Contains(string(b), `"display"`) {
+		t.Fatalf("%v\n%s", err, b)
+	}
+}
+
+func full() *Config {
+	c := Default()
+	lat, lon := -23.4, -46.5
+	c.Station = Station{ID: "XX-TEST", Region: "sa", Lat: &lat, Lon: &lon}
+	c.Devices = []Device{{ID: "d1", Driver: "rtlsdr", Enabled: true}}
+	c.Channels = []Channel{{ID: "a", FreqHz: 131_550_000, Enabled: true, Device: "d1", Advanced: &ChannelAdvanced{BandwidthHz: 8000}}}
+	c.Outputs = []Output{
+		{ID: "af", Type: "airframes", Enabled: true},
+		{ID: "u", Type: "udp", Address: "192.0.2.10:5550"},
+		{ID: "m", Type: "mqtt", Address: "tcp://broker.example:1883", Topic: "datalink/station", Password: "s3cret"},
+		{ID: "f", Type: "file", Dir: "data/messages"},
+		{ID: "p", Type: "program", Command: "tool --stdin"},
+	}
+	c.Remotes = []Remote{{ID: "r", Type: "openwebrx", URL: "https://receiver.example:8073/", Mode: "acars", FreqHz: 131_725_000}}
+	c.Alerts.Watched, c.Alerts.Words = []string{"PR-XAA"}, []string{"MAYDAY"}
+	c.ApplyDefaults()
+	return c
+}
+
+func TestSaveLoadRoundTripIsAtomic(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "datalink.json")
+	if err := Save(path, full()); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Outputs[0].Address != DefaultAirframes || c.Outputs[3].KeepDays != 30 || c.Remotes[0].Decode != "ours" || c.Devices[0].Gain != "auto" {
+		t.Fatalf("defaults: %+v", c)
+	}
+	if left, err := os.ReadDir(dir); err != nil || len(left) != 1 {
+		t.Errorf("temporary files left: %v %v", left, err)
+	}
+	if fmt.Sprint(c.Outputs[2].Password) != "***" || strings.Contains(fmt.Sprintf("%#v", c.Outputs[2]), "s3cret") {
+		t.Error("a secret prints itself")
+	}
+}
+
+func TestValidationNamesEveryField(t *testing.T) {
+	c := full()
+	lat := 100.0
+	c.Station = Station{ID: "bad id", Region: "xx", Lat: &lat}
+	c.Devices = append(c.Devices, Device{ID: "d1", Driver: "magic", Gain: "loud"})
+	c.Channels = append(c.Channels, Channel{ID: "b", FreqHz: 88_000_000, Device: "none"})
+	c.Outputs[1].Address = "nowhere"
+	c.Outputs[2].Topic = "a/#"
+	c.Remotes[0].Mode = "morse"
+	c.Retention.MessagesDays = -1
+	c.Alerts.Words = []string{" "}
+	c.Display.Levels = "loud"
+	c.Web.Listen = "8091"
+	var ve *ValidationError
+	if err := c.Validate(); !errors.As(err, &ve) {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, e := range ve.Errors {
+		got[e.Path] = true
+	}
+	for _, want := range []string{"station.id", "station.region", "station.lat", "devices[1].id", "devices[1].driver", "devices[1].gain",
+		"channels[1].freq_hz", "channels[1].device", "outputs[1].address", "outputs[2].topic", "remotes[0].mode",
+		"retention.messages_days", "alerts.words[0]", "display.levels", "web.listen"} {
+		if !got[want] {
+			t.Errorf("no error at %s (got %v)", want, ve)
+		}
+	}
+}
+
+func TestAirframesNeedsAStationID(t *testing.T) {
+	c := full()
+	c.Station.ID = ""
+	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "station.id") {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestDecodeRefusesUnknownKeysAndNewerFiles(t *testing.T) {
+	if _, err := Decode([]byte(`{"version":1,"chanels":[]}`)); err == nil {
+		t.Error("a misspelt key was accepted")
+	}
+	if _, err := Decode([]byte(`{"version":2}`)); !errors.Is(err, ErrFutureVersion) {
+		t.Errorf("newer file: %v", err)
+	}
+	if _, err := Decode([]byte(`{}{}`)); err == nil {
+		t.Error("trailing data was accepted")
+	}
+}
+
+// Version 1 is the first schema: there is nothing to migrate and its bytes stay as they are.
+func TestMigrationIsEmpty(t *testing.T) {
+	if len(steps) != 0 {
+		t.Fatal("a migration was added: give it a test")
+	}
+	in := []byte(`{"version":1}`)
+	out, err := Migrate(in)
+	if err != nil || string(out) != string(in) {
+		t.Fatalf("%s %v", out, err)
+	}
+	if c, err := Decode([]byte(`{}`)); err != nil || c.Version != 1 {
+		t.Fatalf("a file without a version: %v", err)
+	}
+}
+
+func TestPublicAndKeepSecrets(t *testing.T) {
+	stored := full()
+	stored.Web.Auth.PasswordHash = "hash"
+	p := stored.Public()
+	if p.Web.Auth.PasswordHash != "" || p.Outputs[2].Password != "" || stored.Outputs[2].Password != "s3cret" {
+		t.Fatalf("public: %#v", p)
+	}
+	p.Web.Auth.PasswordHash = "forged"
+	p.KeepSecrets(stored)
+	if p.Web.Auth.PasswordHash != "hash" || p.Outputs[2].Password != "s3cret" {
+		t.Fatal("the stored secrets were not kept")
+	}
+}
+
+func TestManagerUpdateIsAllOrNothing(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "datalink.json")
+	m, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("opening must not write")
+	}
+	if _, err := m.Update(func(c *Config) error { c.Retention.MessagesDays = -5; return nil }); err == nil {
+		t.Fatal("an invalid change was accepted")
+	}
+	if m.Current().Retention.MessagesDays != 30 {
+		t.Fatal("the refused change stayed")
+	}
+	if _, err := m.Update(func(c *Config) error { c.Retention.MessagesDays = 7; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	m.Current().Retention.MessagesDays = 99 // a copy
+	again, err := Open(path)
+	if err != nil || again.Current().Retention.MessagesDays != 7 || m.Current().Retention.MessagesDays != 7 {
+		t.Fatal(err)
+	}
+}
+
+func TestMemoryManagerTouchesNoFile(t *testing.T) {
+	t.Chdir(t.TempDir())
+	m, err := Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Update(func(c *Config) error { c.Retention.MessagesDays = 1; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Watch(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if left, err := os.ReadDir("."); err != nil || len(left) != 0 {
+		t.Fatalf("%v %v", left, err)
+	}
+}
+
+func TestWatchSeesAnOutsideEdit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "datalink.json")
+	if err := Save(path, Default()); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	ready, changed := make(chan struct{}), make(chan *Config, 4)
+	done := make(chan error, 1)
+	go func() {
+		done <- Watch(ctx, path, WatchOptions{
+			Debounce: 10 * time.Millisecond,
+			OnReady:  func() { close(ready) },
+			OnChange: func(c *Config) { changed <- c },
+		})
+	}()
+	select {
+	case <-ready:
+	case err := <-done:
+		t.Fatal(err)
+	}
+	c := Default()
+	c.Retention.MessagesDays = 3
+	if err := Save(path, c); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-changed:
+		if got.Retention.MessagesDays != 3 {
+			t.Fatalf("%+v", got.Retention)
+		}
+	case <-ctx.Done():
+		t.Fatal("the edit was not seen")
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}

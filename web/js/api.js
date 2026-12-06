@@ -7,19 +7,26 @@
 
   function call(method, path, body) {
     var o = { method: method, credentials: "same-origin", headers: {} };
-    if (body !== undefined) {
-      o.headers["Content-Type"] = "application/json";
-      o.body = JSON.stringify(body);
-    }
+    // the server takes a change only as JSON, which a page of another origin cannot send unasked
+    if (method !== "GET") o.headers["Content-Type"] = "application/json";
+    if (body !== undefined) o.body = JSON.stringify(body);
     return g.fetch(DL.dir + "api/" + path, o).then(function (r) {
-      if (!r.ok) throw new Error(path + ": HTTP " + r.status);
-      return r.status === 204 ? null : r.json();
+      if (r.ok) return r.status === 204 ? null : r.json();
+      return r.json().then(null, function () { return {}; }).then(function (e) {
+        var err = new Error(path + ": HTTP " + r.status);
+        err.status = r.status;
+        err.code = e && e.error;
+        // the session ended: show the login screen
+        if (r.status === 401 && path.indexOf("auth") !== 0 && DL.auth) DL.auth.refresh();
+        throw err;
+      });
     });
   }
 
   DL.api = {
     get: function (path) { return call("GET", path); },
     put: function (path, body) { return call("PUT", path, body); },
+    post: function (path, body) { return call("POST", path, body); },
     wsUrl: function (path) { return DL.dir.replace(/^http/, "ws") + "api/" + path; }
   };
   AB.api = DL.api;

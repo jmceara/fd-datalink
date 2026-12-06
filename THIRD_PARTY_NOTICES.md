@@ -6,7 +6,9 @@
 |---|---|
 | `github.com/jmceara/fd-sdr` | Apache-2.0 (sister project) |
 | `github.com/gorilla/websocket` | BSD-2-Clause |
-| `golang.org/x/sys` (through fd-sdr) | BSD-3-Clause |
+| `github.com/fsnotify/fsnotify` | BSD-3-Clause |
+| `golang.org/x/crypto` (bcrypt) | BSD-3-Clause |
+| `golang.org/x/sys` | BSD-3-Clause |
 
 ## Included in the web interface
 
