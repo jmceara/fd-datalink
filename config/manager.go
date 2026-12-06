@@ -29,6 +29,9 @@ func Open(path string) (*Manager, error) {
 }
 
 // Current returns a copy of the document.
+// Path is the file the document is kept in ("" for a memory-only document).
+func (m *Manager) Path() string { return m.path }
+
 func (m *Manager) Current() *Config {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

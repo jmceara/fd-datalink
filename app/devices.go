@@ -1,0 +1,202 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+
+	"git.jonis.com.br/jmaurin/fd-datalink/config"
+	"git.jonis.com.br/jmaurin/fd-datalink/engine"
+	"github.com/jmceara/fd-sdr/device"
+	"github.com/jmceara/fd-sdr/driver"
+	"github.com/jmceara/fd-sdr/driver/airspy"
+	"github.com/jmceara/fd-sdr/driver/iqfile"
+	"github.com/jmceara/fd-sdr/driver/rtlsdr"
+	"github.com/jmceara/fd-sdr/driver/rtltcp"
+	"github.com/jmceara/fd-sdr/driver/soapy"
+)
+
+// Opener opens the receiver a configured device names.
+type Opener interface {
+	Open(ctx context.Context, d config.Device) (driver.Device, error)
+}
+
+// OpenerFunc adapts a function to an Opener.
+type OpenerFunc func(ctx context.Context, d config.Device) (driver.Device, error)
+
+// Open calls f.
+func (f OpenerFunc) Open(ctx context.Context, d config.Device) (driver.Device, error) {
+	return f(ctx, d)
+}
+
+// owner is the name the device manager records for this application's claims.
+const owner = "datalink"
+
+// nativeSources are the dongle drivers the device manager discovers; each library is loaded on first use, and a
+// missing one only makes that driver unavailable.
+func nativeSources() []device.Source {
+	return []device.Source{
+		device.SourceFuncs{
+			Name:   "rtlsdr",
+			ListFn: func(context.Context) ([]driver.Info, error) { return rtlsdr.List("") },
+			OpenFn: func(_ context.Context, t device.Target) (driver.Device, error) {
+				o := rtlsdr.Options{Index: t.Index}
+				if t.Info.Serial != "" && !t.Duplicate {
+					o.Serial = t.Info.Serial
+				}
+				return rtlsdr.Open(o)
+			},
+		},
+		device.SourceFuncs{
+			Name:   "airspy",
+			ListFn: func(context.Context) ([]driver.Info, error) { return airspy.List("") },
+			OpenFn: func(_ context.Context, t device.Target) (driver.Device, error) {
+				o := airspy.Options{Index: t.Index}
+				if t.Info.Serial != "" && !t.Duplicate {
+					o.Serial = t.Info.Serial
+				}
+				return airspy.Open(o)
+			},
+		},
+		device.SourceFuncs{
+			Name: "soapy",
+			ListFn: func(context.Context) ([]driver.Info, error) {
+				return soapy.List("")
+			},
+			OpenFn: func(_ context.Context, t device.Target) (driver.Device, error) {
+				return soapy.Open(soapy.Options{Args: strings.TrimPrefix(t.Info.ID, "soapy:")})
+			},
+		},
+	}
+}
+
+// managerOpener opens dongles through the device manager (one owner, never a unit an external program holds),
+// a remote rtl_tcp server and an IQ recording directly.
+func managerOpener(m *device.Manager) Opener {
+	return OpenerFunc(func(ctx context.Context, d config.Device) (driver.Device, error) {
+		switch d.Driver {
+		case "rtltcp":
+			return rtltcp.Open(ctx, rtltcp.Options{Addr: d.URL, Rate: d.SampleRate})
+		case "iqfile":
+			return iqfile.Open(iqfile.Options{Path: d.URL})
+		case "spyserver", "sdrpp":
+			return nil, fmt.Errorf("%w: the %s driver arrives with the remote receivers", driver.ErrUnavailable, d.Driver)
+		}
+		for _, en := range m.Snapshot() {
+			if d.Driver != "" && en.Info.Driver != "" && en.Info.Driver != d.Driver {
+				continue
+			}
+			if (d.Serial != "" && en.Info.Serial == d.Serial) || en.Info.ID == d.ID || en.Key == d.ID || (d.URL != "" && en.Info.ID == d.URL) {
+				if en.Duplicate {
+					return nil, fmt.Errorf("several dongles report the serial %q: give each one its own", en.Info.Serial)
+				}
+				return m.Claim(ctx, en.Key, owner)
+			}
+		}
+		return nil, fmt.Errorf("%w: %s", driver.ErrNotFound, d.ID)
+	})
+}
+
+// Sample rates the planner may choose: multiples of 12 kHz that every supported tuner accepts.
+var planRates = []int{240000, 1200000, 1920000, 2400000}
+
+// guardHz is kept free at each edge of the band: the receiver's own filter rolls off there.
+const guardHz = 10000
+
+// Plan is what one device runs at and the channels it carries.
+type Plan struct {
+	Center   int64
+	Rate     int
+	Channels []engine.ChannelInfo
+	// Skipped are the channels that do not fit in one sample rate, with the reason.
+	Skipped []string
+}
+
+// PlanDevice chooses the center and the sample rate that cover every channel the device carries. A device
+// with a fixed sample rate keeps it; channels outside that span are skipped, never silently moved.
+func PlanDevice(d config.Device, chans []config.Channel) (Plan, error) {
+	var p Plan
+	if len(chans) == 0 {
+		return p, errors.New("no channels")
+	}
+	lo, hi := chans[0].FreqHz, chans[0].FreqHz
+	for _, c := range chans {
+		lo, hi = min(lo, c.FreqHz), max(hi, c.FreqHz)
+	}
+	need := int(hi-lo) + 2*guardHz + 2*8000
+	rate := d.SampleRate
+	if rate == 0 {
+		for _, r := range planRates {
+			if r >= need {
+				rate = r
+				break
+			}
+		}
+	}
+	if rate == 0 {
+		rate = planRates[len(planRates)-1]
+	}
+	if rate%engine.ChannelRate != 0 {
+		return p, fmt.Errorf("sample rate %d is not a multiple of %d", rate, engine.ChannelRate)
+	}
+	p.Rate = rate
+	p.Center = (lo + hi) / 2
+	half := int64(rate/2) - guardHz - 4000
+	if hi-lo > 2*half {
+		// the channels do not all fit: carry the largest group that does, in frequency order, and say what is left
+		sorted := append([]config.Channel(nil), chans...)
+		sort.Slice(sorted, func(i, j int) bool { return sorted[i].FreqHz < sorted[j].FreqHz })
+		bi, bn := 0, 0
+		for i := range sorted {
+			n := 0
+			for j := i; j < len(sorted) && sorted[j].FreqHz-sorted[i].FreqHz <= 2*half; j++ {
+				n++
+			}
+			if n > bn {
+				bi, bn = i, n
+			}
+		}
+		p.Center = (sorted[bi].FreqHz + sorted[bi+bn-1].FreqHz) / 2
+	}
+	for _, c := range chans {
+		if abs(c.FreqHz-p.Center) > half {
+			p.Skipped = append(p.Skipped, fmt.Sprintf("%s (%d Hz) does not fit at %d samples/s", c.ID, c.FreqHz, rate))
+			continue
+		}
+		p.Channels = append(p.Channels, engine.ChannelInfo{ID: c.ID, FreqHz: c.FreqHz})
+	}
+	if len(p.Channels) == 0 {
+		return p, errors.New("no channel fits")
+	}
+	return p, nil
+}
+
+func abs(v int64) int64 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+// channelsFor returns the enabled channels a device carries: the ones pinned to it, and, when only one device
+// is enabled, the ones pinned to none.
+func channelsFor(c *config.Config, d config.Device) []config.Channel {
+	enabledDevices := 0
+	for _, x := range c.Devices {
+		if x.Enabled {
+			enabledDevices++
+		}
+	}
+	var out []config.Channel
+	for _, ch := range c.Channels {
+		if !ch.Enabled {
+			continue
+		}
+		if ch.Device == d.ID || (ch.Device == "" && enabledDevices == 1) {
+			out = append(out, ch)
+		}
+	}
+	return out
+}

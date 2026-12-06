@@ -21,10 +21,9 @@ import (
 	"syscall"
 	"time"
 
-	"git.jonis.com.br/jmaurin/fd-datalink/api"
+	"git.jonis.com.br/jmaurin/fd-datalink/app"
 	"git.jonis.com.br/jmaurin/fd-datalink/config"
 	"git.jonis.com.br/jmaurin/fd-datalink/version"
-	"git.jonis.com.br/jmaurin/fd-datalink/web"
 )
 
 const shutdownGrace = 5 * time.Second
@@ -88,8 +87,18 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, onListen 
 			logger.Printf("configuration changes made outside are not followed: %v", err)
 		}
 	}()
-	srv := &http.Server{Handler: handler(api.Options{Demo: *demo, Version: version.String(), Config: conf, Standalone: true,
-		Logf: logger.Printf}), ReadHeaderTimeout: 10 * time.Second}
+	rcv, err := app.New(app.Options{Config: conf, Standalone: true, Demo: *demo, Version: version.String(), Logf: logger.Printf})
+	if err != nil {
+		ln.Close()
+		return err
+	}
+	rcv.Start(ctx)
+	defer func() {
+		if err := rcv.Close(); err != nil {
+			logger.Printf("closing: %v", err)
+		}
+	}()
+	srv := &http.Server{Handler: rcv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	served := make(chan error, 1)
 	go func() {
 		defer func() {
@@ -111,12 +120,4 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, onListen 
 	sctx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
 	defer cancel()
 	return srv.Shutdown(sctx)
-}
-
-// handler is the web server's: the API under /api/, the interface everywhere else.
-func handler(o api.Options) http.Handler {
-	mux := http.NewServeMux()
-	mux.Handle("/api/", api.New(o))
-	mux.Handle("/", web.Handler())
-	return mux
 }

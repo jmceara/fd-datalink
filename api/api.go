@@ -24,6 +24,7 @@ import (
 
 	"git.jonis.com.br/jmaurin/fd-datalink/config"
 	"git.jonis.com.br/jmaurin/fd-datalink/engine"
+	"git.jonis.com.br/jmaurin/fd-datalink/output"
 	"git.jonis.com.br/jmaurin/fd-datalink/store"
 	"git.jonis.com.br/jmaurin/fd-datalink/web/demo"
 	"github.com/jmceara/fd-sdr/plotkit"
@@ -60,6 +61,8 @@ type Options struct {
 	// Managed lists the configuration sections the host application controls ("storage", ...): the status
 	// reports them so the interface can hide the forms.
 	Managed []string
+	// Outputs returns the state of the configured outputs; nil lists none.
+	Outputs func() []output.Status
 }
 
 type handler struct {
@@ -103,6 +106,7 @@ func New(o Options) http.Handler {
 	h.mux.HandleFunc("GET /api/alerts", h.alerts)
 	h.mux.HandleFunc("POST /api/alerts/seen", h.alertsSeen)
 	h.mux.HandleFunc("GET /api/stats", h.stats)
+	h.mux.HandleFunc("GET /api/outputs", h.outputs)
 	h.mux.HandleFunc("GET /api/ws/messages", h.wsMessages)
 	return h
 }

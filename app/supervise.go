@@ -1,0 +1,106 @@
+package app
+
+import (
+	"context"
+	"time"
+
+	"git.jonis.com.br/jmaurin/fd-datalink/config"
+	"git.jonis.com.br/jmaurin/fd-datalink/engine"
+)
+
+// deviceRun is one receiver running under the supervisor: it is restarted, with back-off, when it fails, and
+// stopped when its configuration changes or goes away.
+type deviceRun struct {
+	key    [32]byte
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+func (d *deviceRun) stop() {
+	d.cancel()
+	<-d.done
+}
+
+// syncDevices starts a run for every enabled device with channels, restarts one whose configuration (or whose
+// channels) changed and stops the ones that are gone.
+func (r *Receiver) syncDevices(ctx context.Context, c *config.Config, runs map[string]*deviceRun) {
+	want := map[string]bool{}
+	for _, d := range c.Devices {
+		if !d.Enabled {
+			continue
+		}
+		chans := channelsFor(c, d)
+		if len(chans) == 0 {
+			continue
+		}
+		want[d.ID] = true
+		key := hashOf(d, chans)
+		if cur := runs[d.ID]; cur != nil {
+			if cur.key == key {
+				continue
+			}
+			cur.stop()
+		}
+		rctx, cancel := context.WithCancel(ctx)
+		run := &deviceRun{key: key, cancel: cancel, done: make(chan struct{})}
+		runs[d.ID] = run
+		go func() {
+			defer close(run.done)
+			defer func() {
+				if p := recover(); p != nil {
+					r.o.Logf("device %s: panic: %v", d.ID, p)
+				}
+			}()
+			r.runDevice(rctx, d, chans)
+		}()
+	}
+	for id, run := range runs {
+		if !want[id] {
+			run.stop()
+			delete(runs, id)
+		}
+	}
+}
+
+// runDevice opens the device and feeds the engine from it, again and again until ctx ends.
+func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []config.Channel) {
+	plan, err := PlanDevice(d, chans)
+	if d.Driver == "iqfile" { // a recording is fixed: the feed validates the channels against its own center and rate
+		plan, err = Plan{}, nil
+		for _, c := range chans {
+			plan.Channels = append(plan.Channels, engine.ChannelInfo{ID: c.ID, FreqHz: c.FreqHz})
+		}
+	}
+	if err != nil {
+		r.o.Logf("device %s: %v", d.ID, err)
+		return
+	}
+	for _, s := range plan.Skipped {
+		r.o.Logf("device %s: %s", d.ID, s)
+	}
+	wait := time.Second
+	for ctx.Err() == nil {
+		dev, err := r.o.Opener.Open(ctx, d)
+		if err == nil {
+			feed := &engine.DeviceFeed{Device: dev, Center: plan.Center, Rate: plan.Rate, Channels: plan.Channels, Now: r.o.Now}
+			started := time.Now()
+			err = feed.Run(ctx, r.eng)
+			if time.Since(started) > time.Minute {
+				wait = time.Second
+			}
+			if err == nil && ctx.Err() == nil {
+				return // a recording that ended
+			}
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		r.o.Logf("device %s: %v (retry in %s)", d.ID, err, wait)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		wait = min(wait*2, 30*time.Second)
+	}
+}

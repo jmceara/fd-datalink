@@ -1,0 +1,301 @@
+// Package app assembles the datalink receiver: configuration, the store, the engine, the outputs, the receivers
+// and the HTTP API with its embedded interface, wired once so that the standalone binary (cmd/datalink) and a
+// host application run the same receiver.
+//
+// A Receiver owns every goroutine it starts; Close stops them all and writes what is still in RAM to the
+// database.
+package app
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"git.jonis.com.br/jmaurin/fd-datalink/api"
+	"git.jonis.com.br/jmaurin/fd-datalink/config"
+	"git.jonis.com.br/jmaurin/fd-datalink/engine"
+	"git.jonis.com.br/jmaurin/fd-datalink/output"
+	"git.jonis.com.br/jmaurin/fd-datalink/store"
+	"git.jonis.com.br/jmaurin/fd-datalink/web"
+	"github.com/jmceara/fd-sdr/device"
+)
+
+// StoragePolicy is what a host application imposes on storage. When set it replaces the "storage" section of the
+// configuration: the settings are not shown and a change of the section is refused.
+type StoragePolicy struct {
+	// Backend is a ready database, owned by the Receiver from now on (closed by Close). Required.
+	Backend store.Backend
+	// FlushEvery, MaxBuffered and MinFreeDiskMB follow config.Storage; zero values select its defaults.
+	FlushEvery    time.Duration
+	MaxBuffered   int
+	MinFreeDiskMB int
+	// GuardPath is the file whose volume MinFreeDiskMB watches ("" = no guard).
+	GuardPath string
+}
+
+// Options configures New.
+type Options struct {
+	// ConfigPath is datalink.json ("" keeps the document in memory); Config, when set, is used instead.
+	ConfigPath string
+	Config     *config.Manager
+	// Standalone turns on the built-in login. A host that authenticates before the handler leaves it false.
+	Standalone bool
+	Demo       bool
+	Version    string
+	// Storage, when non-nil, is the host's policy.
+	Storage *StoragePolicy
+	// Opener opens a configured device; nil means the device manager with the native dongle drivers.
+	Opener Opener
+	// Sources are the device manager's sources; nil means the native drivers.
+	Sources []device.Source
+	// Feeds are additional sources of baseband that run for the life of the receiver (a host's shared dongle).
+	Feeds []engine.Feed
+	// Now is the clock; nil means time.Now.
+	Now func() time.Time
+	// Logf reports events; nil discards them.
+	Logf func(string, ...any)
+}
+
+// Receiver is the assembled application.
+type Receiver struct {
+	o     Options
+	cfg   *config.Manager
+	store *store.Buffered
+	eng   *engine.Engine
+	out   *output.Router
+	mgr   *device.Manager
+	h     http.Handler
+
+	cancel context.CancelFunc
+	wg     sync.WaitGroup
+	closed sync.Once
+}
+
+// New builds the receiver; Start runs it. In demonstration mode nothing is opened or stored.
+func New(o Options) (*Receiver, error) {
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	if o.Logf == nil {
+		o.Logf = func(string, ...any) {}
+	}
+	r := &Receiver{o: o, cfg: o.Config}
+	if r.cfg == nil {
+		var err error
+		if r.cfg, err = config.Open(o.ConfigPath); err != nil {
+			return nil, fmt.Errorf("app: configuration: %w", err)
+		}
+	}
+	ao := api.Options{Demo: o.Demo, Version: o.Version, Config: r.cfg, Standalone: o.Standalone, Now: o.Now, Logf: o.Logf}
+	if o.Demo {
+		r.h = r.mount(ao)
+		return r, nil
+	}
+	be, flush, err := r.openStore()
+	if err != nil {
+		return nil, err
+	}
+	st, err := store.NewBuffered(be, flush)
+	if err != nil {
+		be.Close()
+		return nil, fmt.Errorf("app: store: %w", err)
+	}
+	r.store = st
+	cur := func() *config.Config { return r.cfg.Current() }
+	r.eng, err = engine.New(engine.Config{Store: st, Now: o.Now, Logf: o.Logf,
+		Alerts:    func() config.Alerts { return cur().Alerts },
+		Retention: func() config.Retention { return cur().Retention }})
+	if err != nil {
+		st.Close()
+		return nil, err
+	}
+	r.out = output.NewRouter(output.Options{Station: func() string { return cur().Station.ID }, Logf: o.Logf})
+	sources := o.Sources
+	probe := (func() string)(nil)
+	if sources == nil {
+		sources, probe = nativeSources(), device.USBProbe
+	}
+	r.mgr = device.New(device.Options{Sources: sources, Probe: probe})
+	if r.o.Opener == nil {
+		r.o.Opener = managerOpener(r.mgr)
+	}
+	ao.Store, ao.Engine = st, r.eng
+	ao.Outputs = r.out.Status
+	if o.Storage != nil {
+		ao.Managed = []string{"storage"}
+	}
+	r.h = r.mount(ao)
+	return r, nil
+}
+
+func (r *Receiver) mount(ao api.Options) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("/api/", api.New(ao))
+	mux.Handle("/", web.Handler())
+	return mux
+}
+
+// openStore opens the database the policy or the configuration names.
+func (r *Receiver) openStore() (store.Backend, store.BufferedConfig, error) {
+	cfg := r.cfg.Current().Storage
+	bc := store.BufferedConfig{Now: r.o.Now}
+	if p := r.o.Storage; p != nil {
+		if p.Backend == nil {
+			return nil, bc, errors.New("app: the storage policy has no backend")
+		}
+		bc.FlushEvery, bc.MaxBuffered = p.FlushEvery, p.MaxBuffered
+		if p.MinFreeDiskMB > 0 && p.GuardPath != "" {
+			bc.Guard = diskGuard(p.GuardPath, p.MinFreeDiskMB)
+		}
+		return p.Backend, bc, nil
+	}
+	if cfg.FlushIntervalSec != nil {
+		bc.FlushEvery = time.Duration(*cfg.FlushIntervalSec) * time.Second
+		if *cfg.FlushIntervalSec == 0 {
+			bc.FlushEvery, bc.FlushAt = time.Nanosecond, 1
+		}
+	}
+	bc.MaxBuffered = cfg.MaxBuffered
+	be, err := openBackend(cfg, r.cfg.Path())
+	if err != nil {
+		return nil, bc, fmt.Errorf("app: database: %w", err)
+	}
+	if cfg.Backend == "sqlite" && cfg.MinFreeDiskMB != nil && *cfg.MinFreeDiskMB > 0 {
+		bc.Guard = diskGuard(sqlitePath(cfg, r.cfg.Path()), *cfg.MinFreeDiskMB)
+	}
+	return be, bc, nil
+}
+
+// sqlitePath resolves storage.path against the folder of the configuration file.
+func sqlitePath(s config.Storage, cfgPath string) string {
+	if filepath.IsAbs(s.Path) || cfgPath == "" {
+		return s.Path
+	}
+	return filepath.Join(filepath.Dir(cfgPath), s.Path)
+}
+
+func diskGuard(path string, minMB int) func() error {
+	return func() error {
+		free, err := store.FreeDiskMB(path)
+		if err != nil {
+			return nil // a volume that cannot be measured is not a reason to lose messages
+		}
+		if free < int64(minMB) {
+			return fmt.Errorf("only %d MiB free on the disk (minimum %d): not writing", free, minMB)
+		}
+		return nil
+	}
+}
+
+// openBackend opens the SQLite file or the external database.
+func openBackend(s config.Storage, cfgPath string) (store.Backend, error) {
+	switch s.Backend {
+	case "", "sqlite":
+		if cfgPath == "" && s.Path == config.DefaultSQLiteFile {
+			return store.OpenSQLite("") // a memory-only configuration keeps a memory-only database
+		}
+		return store.OpenSQLite(sqlitePath(s, cfgPath))
+	}
+	return openExternal(s)
+}
+
+// Handler is the HTTP interface: the API under /api/ and the web interface elsewhere.
+func (r *Receiver) Handler() http.Handler { return r.h }
+
+// Config returns the configuration manager.
+func (r *Receiver) Config() *config.Manager { return r.cfg }
+
+// Engine returns the receive pipeline (nil in demonstration mode).
+func (r *Receiver) Engine() *engine.Engine { return r.eng }
+
+// Store returns the message store (nil in demonstration mode).
+func (r *Receiver) Store() *store.Buffered { return r.store }
+
+// Start runs the engine, the outputs, the configuration follower and the receivers until ctx ends or Close.
+func (r *Receiver) Start(ctx context.Context) {
+	if r.eng == nil {
+		return
+	}
+	ctx, r.cancel = context.WithCancel(ctx)
+	r.goroutine(func() { r.eng.Run(ctx) })
+	r.goroutine(func() { r.out.Run(ctx, r.eng) })
+	r.goroutine(func() { r.mgr.Run(ctx) })
+	for _, f := range r.o.Feeds {
+		f := f
+		r.goroutine(func() {
+			if err := f.Run(ctx, r.eng); err != nil && ctx.Err() == nil {
+				r.o.Logf("feed: %v", err)
+			}
+		})
+	}
+	r.goroutine(func() { r.follow(ctx) })
+}
+
+// goroutine runs f under a panic boundary and tracks it for Close.
+func (r *Receiver) goroutine(f func()) {
+	r.wg.Add(1)
+	go func() {
+		defer r.wg.Done()
+		defer func() {
+			if p := recover(); p != nil {
+				r.o.Logf("goroutine panic: %v", p)
+			}
+		}()
+		f()
+	}()
+}
+
+// follow applies the configuration to the outputs and to the receivers whenever it changes.
+func (r *Receiver) follow(ctx context.Context) {
+	runs := map[string]*deviceRun{}
+	defer func() {
+		for _, d := range runs {
+			d.stop()
+		}
+	}()
+	var lastOut [32]byte
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	for {
+		c := r.cfg.Current()
+		if h := hashOf(c.Outputs, c.Station.ID); h != lastOut {
+			lastOut = h
+			r.out.Apply(c.Outputs)
+		}
+		r.syncDevices(ctx, c, runs)
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+func hashOf(v ...any) [32]byte {
+	b, _ := json.Marshal(v)
+	return sha256.Sum256(b)
+}
+
+// Close stops everything and writes what is in RAM to the database.
+func (r *Receiver) Close() error {
+	var err error
+	r.closed.Do(func() {
+		if r.cancel != nil {
+			r.cancel()
+		}
+		r.wg.Wait()
+		if r.out != nil {
+			r.out.Close()
+		}
+		if r.store != nil {
+			err = r.store.Close()
+		}
+	})
+	return err
+}

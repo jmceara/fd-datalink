@@ -515,3 +515,30 @@ func alertsOf(ev engine.Event) []alertJSON {
 	}
 	return out
 }
+
+type outputJSON struct {
+	ID        string     `json:"id"`
+	Type      string     `json:"type"`
+	Enabled   bool       `json:"enabled"`
+	Sent      uint64     `json:"sent"`
+	Dropped   uint64     `json:"dropped"`
+	Errors    uint64     `json:"errors"`
+	LastError string     `json:"last_error,omitempty"`
+	LastSent  *time.Time `json:"last_sent,omitempty"`
+}
+
+func (h *handler) outputs(w http.ResponseWriter, r *http.Request) {
+	off, lim := paging(r)
+	var all []outputJSON
+	if h.o.Outputs != nil {
+		for _, s := range h.o.Outputs() {
+			o := outputJSON{ID: s.ID, Type: s.Type, Enabled: s.Enabled, Sent: s.Sent, Dropped: s.Dropped, Errors: s.Errors, LastError: s.LastError}
+			if !s.LastSent.IsZero() {
+				t := s.LastSent.UTC()
+				o.LastSent = &t
+			}
+			all = append(all, o)
+		}
+	}
+	writeJSON(w, http.StatusOK, pageOf(all, off, lim))
+}

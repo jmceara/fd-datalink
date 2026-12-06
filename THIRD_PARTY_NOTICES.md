@@ -12,6 +12,7 @@
 | `modernc.org/sqlite`, `modernc.org/libc`, `modernc.org/mathutil`, `modernc.org/memory` | BSD-3-Clause |
 | `github.com/dustin/go-humanize`, `github.com/mattn/go-isatty`, `github.com/ncruces/go-strftime` | MIT |
 | `github.com/google/uuid`, `github.com/remyoudompheng/bigfft` | BSD-3-Clause |
+| `github.com/ebitengine/purego` | Apache-2.0 |
 
 ## Included in the web interface
 
