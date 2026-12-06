@@ -9,6 +9,9 @@
 | `github.com/fsnotify/fsnotify` | BSD-3-Clause |
 | `golang.org/x/crypto` (bcrypt) | BSD-3-Clause |
 | `golang.org/x/sys` | BSD-3-Clause |
+| `modernc.org/sqlite`, `modernc.org/libc`, `modernc.org/mathutil`, `modernc.org/memory` | BSD-3-Clause |
+| `github.com/dustin/go-humanize`, `github.com/mattn/go-isatty`, `github.com/ncruces/go-strftime` | MIT |
+| `github.com/google/uuid`, `github.com/remyoudompheng/bigfft` | BSD-3-Clause |
 
 ## Included in the web interface
 

@@ -1,0 +1,443 @@
+// Package engine runs the receive pipeline: baseband of a channel, physical
+// layer, message layer (reassembly, duplicate suppression), application layer
+// and the store, and fans the finished messages out to the outputs, the alert
+// rules and the live subscribers.
+//
+// A source of baseband is a Feed (a dongle, a recording, a remote receiver):
+// it asks the engine for an Input per channel and pushes samples into it.
+// Messages that were already decoded elsewhere enter through Ingest.
+package engine
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"git.jonis.com.br/jmaurin/fd-datalink/acars/phy"
+	"git.jonis.com.br/jmaurin/fd-datalink/apps"
+	"git.jonis.com.br/jmaurin/fd-datalink/config"
+	"git.jonis.com.br/jmaurin/fd-datalink/message"
+	"git.jonis.com.br/jmaurin/fd-datalink/store"
+)
+
+// Feed is a source of channel baseband. Run adds its inputs to the engine, pushes
+// samples until ctx ends or the source runs out, and returns.
+type Feed interface {
+	Run(ctx context.Context, e *Engine) error
+}
+
+// ChannelInfo describes one channel of a feed.
+type ChannelInfo struct {
+	ID         string
+	FreqHz     int64
+	SampleRate float64 // of the baseband the feed pushes: a multiple of 2400 samples/s with at least 4 per symbol
+	Number     int     // the receiver's own channel number, 0 when none
+}
+
+// Event is one finished message, after the store assigned its id.
+type Event struct {
+	Record store.Record
+	// Alerts are the rules the message hit.
+	Alerts []store.Alert
+}
+
+// Config configures an Engine.
+type Config struct {
+	// Store receives every message; required.
+	Store *store.Buffered
+	// Alerts and Retention return the current rules (read on every use, so a
+	// configuration reload takes effect at once); nil means none.
+	Alerts    func() config.Alerts
+	Retention func() config.Retention
+	// Hold and Wait tune the duplicate suppression and the reassembly (see package message).
+	Dedup       message.DedupConfig
+	Reassembler message.ReassemblerConfig
+	// TickEvery is the period of Run's housekeeping (default 500 ms).
+	TickEvery time.Duration
+	// Now is the clock (default time.Now); the message layer's clocks come from Dedup.Now and Reassembler.Now.
+	Now func() time.Time
+	// Logf reports events; nil discards them.
+	Logf func(string, ...any)
+}
+
+// Engine is the receive pipeline. It is safe for concurrent use.
+type Engine struct {
+	cfg Config
+
+	mu      sync.Mutex // guards the message layer and the maps below
+	reass   *message.Reassembler
+	dedup   *message.Deduper
+	inputs  map[string]*Input
+	ground  map[string]*GroundStation
+	lastRet time.Time
+
+	subMu sync.Mutex
+	subs  map[int]chan Event
+	next  int
+
+	frames, messages, dropped atomic.Uint64
+}
+
+// New returns an Engine.
+func New(cfg Config) (*Engine, error) {
+	if cfg.Store == nil {
+		return nil, errors.New("engine: a store is required")
+	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	if cfg.Logf == nil {
+		cfg.Logf = func(string, ...any) {}
+	}
+	if cfg.TickEvery <= 0 {
+		cfg.TickEvery = 500 * time.Millisecond
+	}
+	if cfg.Dedup.Now == nil {
+		cfg.Dedup.Now = cfg.Now
+	}
+	if cfg.Reassembler.Now == nil {
+		cfg.Reassembler.Now = cfg.Now
+	}
+	return &Engine{
+		cfg:    cfg,
+		reass:  message.NewReassembler(cfg.Reassembler),
+		dedup:  message.NewDeduper(cfg.Dedup),
+		inputs: map[string]*Input{},
+		ground: map[string]*GroundStation{},
+		subs:   map[int]chan Event{},
+	}, nil
+}
+
+// Input is the entry of one channel's baseband.
+type Input struct {
+	e    *Engine
+	info ChannelInfo
+	dem  *phy.Demod
+
+	mu      sync.Mutex
+	t0      time.Time // time of sample 0 since the last Reset
+	haveT0  bool
+	blocks  uint64
+	last    time.Time
+	samples atomic.Uint64
+}
+
+// Input registers a channel and returns its entry. A second call with the same ID returns an error.
+func (e *Engine) Input(info ChannelInfo) (*Input, error) {
+	in := &Input{e: e, info: info}
+	d, err := phy.New(phy.Config{SampleRate: info.SampleRate, OnFrame: in.onFrame})
+	if err != nil {
+		return nil, err
+	}
+	in.dem = d
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if _, dup := e.inputs[info.ID]; dup {
+		return nil, errors.New("engine: duplicate channel " + info.ID)
+	}
+	e.inputs[info.ID] = in
+	return in, nil
+}
+
+// Remove forgets a channel (a feed that ended).
+func (e *Engine) Remove(in *Input) {
+	e.mu.Lock()
+	delete(e.inputs, in.info.ID)
+	e.mu.Unlock()
+}
+
+// IQ feeds complex baseband whose first sample was captured at `at`. Not safe to call concurrently for one Input.
+func (in *Input) IQ(src []complex64, at time.Time) {
+	in.mark(at)
+	in.samples.Add(uint64(len(src)))
+	in.dem.ProcessIQ(src)
+}
+
+// Audio feeds AM-demodulated audio at the channel's sample rate.
+func (in *Input) Audio(src []float32, at time.Time) {
+	in.mark(at)
+	in.samples.Add(uint64(len(src)))
+	in.dem.ProcessAudio(src)
+}
+
+// mark keeps the time of sample 0: it is set from the first block, so a frame's time is exact even when a
+// recording replays faster than real time.
+func (in *Input) mark(at time.Time) {
+	in.mu.Lock()
+	if !in.haveT0 {
+		in.t0, in.haveT0 = at, true
+	}
+	in.blocks++
+	in.last = at
+	in.mu.Unlock()
+}
+
+// Stats are the counters of the physical layer of this channel.
+func (in *Input) Stats() phy.Stats { return in.dem.Stats() }
+
+func (in *Input) onFrame(f *phy.Frame) {
+	in.mu.Lock()
+	t := in.t0.Add(time.Duration(float64(f.StartSample) / in.info.SampleRate * float64(time.Second)))
+	in.mu.Unlock()
+	m := message.FromFrame(f, message.Meta{Time: t, FreqHz: float64(in.info.FreqHz), Channel: in.info.Number})
+	in.e.frames.Add(1)
+	in.e.Ingest(m)
+}
+
+// Ingest takes one block (a message, for a source that already reassembled) into the message layer.
+func (e *Engine) Ingest(m message.Message) {
+	e.mu.Lock()
+	var ready []message.Message
+	for _, r := range e.reass.Add(m) {
+		ready = append(ready, e.dedup.Add(r)...)
+	}
+	ready = append(ready, e.dedup.Poll()...)
+	e.mu.Unlock()
+	for _, r := range ready {
+		e.finish(r)
+	}
+}
+
+// Tick runs the housekeeping once: partial messages that waited too long, copies whose hold is over, the
+// store's flush and the retention. Run calls it on a timer; a test or a file replay calls it itself.
+func (e *Engine) Tick() {
+	e.mu.Lock()
+	var ready []message.Message
+	for _, r := range e.reass.Expire() {
+		ready = append(ready, e.dedup.Add(r)...)
+	}
+	ready = append(ready, e.dedup.Poll()...)
+	e.mu.Unlock()
+	for _, r := range ready {
+		e.finish(r)
+	}
+	if err := e.cfg.Store.Tick(); err != nil {
+		e.cfg.Logf("store flush: %v", err)
+	}
+	e.retention()
+}
+
+// Flush releases everything the message layer holds back (end of a recording, shutdown).
+func (e *Engine) Flush() {
+	e.mu.Lock()
+	var ready []message.Message
+	for _, r := range e.reass.Flush() {
+		ready = append(ready, e.dedup.Add(r)...)
+	}
+	ready = append(ready, e.dedup.Flush()...)
+	e.mu.Unlock()
+	for _, r := range ready {
+		e.finish(r)
+	}
+}
+
+// Run does the housekeeping every TickEvery until ctx ends, then flushes.
+func (e *Engine) Run(ctx context.Context) {
+	t := time.NewTicker(e.cfg.TickEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			e.Flush()
+			if err := e.cfg.Store.Flush(); err != nil {
+				e.cfg.Logf("store flush: %v", err)
+			}
+			return
+		case <-t.C:
+			e.Tick()
+		}
+	}
+}
+
+func (e *Engine) retention() {
+	if e.cfg.Retention == nil {
+		return
+	}
+	now := e.cfg.Now()
+	e.mu.Lock()
+	due := now.Sub(e.lastRet) >= time.Hour
+	if due {
+		e.lastRet = now
+	}
+	e.mu.Unlock()
+	if !due {
+		return
+	}
+	r := e.cfg.Retention()
+	var msgs, alerts time.Time
+	if r.MessagesDays > 0 {
+		msgs = now.AddDate(0, 0, -r.MessagesDays)
+	}
+	if r.AlertsDays > 0 {
+		alerts = now.AddDate(0, 0, -r.AlertsDays)
+	}
+	if err := e.cfg.Store.Prune(msgs, alerts); err != nil {
+		e.cfg.Logf("retention: %v", err)
+	}
+}
+
+// finish runs the application layer, stores the message, evaluates the alerts and publishes it.
+func (e *Engine) finish(m message.Message) {
+	an := apps.Analyze(m, "en")
+	rec := store.Record{Msg: m, Category: string(an.Category)}
+	if an.Country != nil {
+		rec.Country = an.Country.ISO
+	}
+	rec = e.cfg.Store.Add(rec)
+	e.messages.Add(1)
+	if sq, ok := message.ParseSquitter(m); ok {
+		e.noteGround(m, sq)
+	}
+	ev := Event{Record: rec}
+	if e.cfg.Alerts != nil {
+		for _, a := range matchAlerts(e.cfg.Alerts(), m) {
+			a.Time, a.MessageID = m.Time, rec.ID
+			ev.Alerts = append(ev.Alerts, e.cfg.Store.AddAlert(a))
+		}
+	}
+	e.publish(ev)
+}
+
+// matchAlerts returns the rules a message hits: a watched registration or flight, or a word of the text.
+func matchAlerts(a config.Alerts, m message.Message) []store.Alert {
+	var out []store.Alert
+	for _, w := range a.Watched {
+		w = strings.TrimSpace(w)
+		if w == "" {
+			continue
+		}
+		if strings.EqualFold(w, m.Registration) || strings.EqualFold(w, m.Flight) {
+			out = append(out, store.Alert{Rule: "watch", Match: w})
+		}
+	}
+	if len(a.Words) > 0 {
+		low := strings.ToLower(m.Text)
+		for _, w := range a.Words {
+			w = strings.TrimSpace(w)
+			if w != "" && strings.Contains(low, strings.ToLower(w)) {
+				out = append(out, store.Alert{Rule: "word", Match: w})
+			}
+		}
+	}
+	return out
+}
+
+// Subscribe returns a channel of finished messages and a function that ends the subscription. A subscriber
+// that does not keep up loses events (counted in Stats().Dropped) rather than slowing the pipeline.
+func (e *Engine) Subscribe(buffer int) (<-chan Event, func()) {
+	if buffer <= 0 {
+		buffer = 256
+	}
+	ch := make(chan Event, buffer)
+	e.subMu.Lock()
+	id := e.next
+	e.next++
+	e.subs[id] = ch
+	e.subMu.Unlock()
+	return ch, func() {
+		e.subMu.Lock()
+		if _, ok := e.subs[id]; ok {
+			delete(e.subs, id)
+			close(ch)
+		}
+		e.subMu.Unlock()
+	}
+}
+
+func (e *Engine) publish(ev Event) {
+	e.subMu.Lock()
+	defer e.subMu.Unlock()
+	for _, ch := range e.subs {
+		select {
+		case ch <- ev:
+		default:
+			e.dropped.Add(1)
+		}
+	}
+}
+
+// GroundStation is a ground station heard through its squitters.
+type GroundStation struct {
+	Address  string
+	IATA     string
+	ICAO     string
+	Lat, Lon float64
+	HasPos   bool
+	FreqsMHz []float64
+	LastSeen time.Time
+	Count    int
+}
+
+func (e *Engine) noteGround(m message.Message, sq message.Squitter) {
+	key := m.Registration
+	if key == "" {
+		key = sq.IATA + sq.ICAO
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	g := e.ground[key]
+	if g == nil {
+		if len(e.ground) >= 4096 {
+			return
+		}
+		g = &GroundStation{Address: key}
+		e.ground[key] = g
+	}
+	g.IATA, g.ICAO, g.FreqsMHz, g.LastSeen = sq.IATA, sq.ICAO, sq.FreqsMHz, m.Time
+	if sq.HasPosition {
+		g.Lat, g.Lon, g.HasPos = sq.Lat, sq.Lon, true
+	}
+	g.Count++
+}
+
+// GroundStations lists the ground stations heard, most recent first.
+func (e *Engine) GroundStations() []GroundStation {
+	e.mu.Lock()
+	out := make([]GroundStation, 0, len(e.ground))
+	for _, g := range e.ground {
+		out = append(out, *g)
+	}
+	e.mu.Unlock()
+	sortGround(out)
+	return out
+}
+
+// ChannelStatus is the state of one channel.
+type ChannelStatus struct {
+	ID       string
+	FreqHz   int64
+	Samples  uint64
+	LastData time.Time
+	Phy      phy.Stats
+}
+
+// Status is a snapshot of the engine's counters.
+type Status struct {
+	Channels []ChannelStatus
+	Frames   uint64
+	Messages uint64
+	// Dropped counts events a slow subscriber missed.
+	Dropped uint64
+}
+
+// Status returns the counters.
+func (e *Engine) Status() Status {
+	e.mu.Lock()
+	ins := make([]*Input, 0, len(e.inputs))
+	for _, in := range e.inputs {
+		ins = append(ins, in)
+	}
+	e.mu.Unlock()
+	st := Status{Frames: e.frames.Load(), Messages: e.messages.Load(), Dropped: e.dropped.Load()}
+	for _, in := range ins {
+		in.mu.Lock()
+		last := in.last
+		in.mu.Unlock()
+		st.Channels = append(st.Channels, ChannelStatus{ID: in.info.ID, FreqHz: in.info.FreqHz, Samples: in.samples.Load(), LastData: last, Phy: in.dem.Stats()})
+	}
+	sortChannels(st.Channels)
+	return st
+}
