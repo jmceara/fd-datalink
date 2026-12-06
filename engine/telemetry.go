@@ -1,0 +1,132 @@
+package engine
+
+import (
+	"slices"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/jmceara/fd-datalink/acars/phy"
+)
+
+// Channel telemetry: the eye diagram, the carrier offset and the lost blocks of one channel. The demodulator
+// computes it only while someone asks: every read renews a lease of TelemetryLease.
+
+// TelemetryLease is how long the demodulator keeps the telemetry on after the last read.
+const TelemetryLease = 15 * time.Second
+
+// MaxLost is how many lost blocks a channel keeps, with their samples, in memory.
+const MaxLost = 16
+
+// EyeSnapshot is the eye diagram of the latest block of a channel.
+type EyeSnapshot struct {
+	Time time.Time
+	phy.Eye
+}
+
+// LostBlock is a block whose check did not close. N identifies it on its channel.
+type LostBlock struct {
+	N    uint64
+	Time time.Time
+	phy.Lost
+}
+
+// Telemetry is what one channel showed while watched.
+type Telemetry struct {
+	FreqHz     int64
+	SampleRate float64
+	Eye        *EyeSnapshot // nil until a block arrives
+	Lost       []LostBlock  // newest first; IQ is left out, see LostIQ
+}
+
+type telemetry struct {
+	until atomic.Int64 // lease end, Unix nanoseconds
+	on    bool         // owned by the feeding goroutine
+
+	mu   sync.Mutex
+	eye  *EyeSnapshot
+	lost []LostBlock // oldest first
+	n    uint64
+}
+
+// retap turns the demodulator's tap on or off as the lease says. It runs on the feeding goroutine.
+func (in *Input) retap() {
+	until := in.tel.until.Load()
+	want := until != 0 && in.e.cfg.Now().UnixNano() < until
+	if want == in.tel.on {
+		return
+	}
+	in.tel.on = want
+	if !want {
+		in.dem.SetTap(nil)
+		return
+	}
+	in.dem.SetTap(&phy.Tap{Eye: in.onEye, Lost: in.onLost})
+}
+
+// at is the time of a sample number.
+func (in *Input) at(sample uint64) time.Time {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	return in.t0.Add(time.Duration(float64(sample) / in.info.SampleRate * float64(time.Second)))
+}
+
+func (in *Input) onEye(e phy.Eye) {
+	s := &EyeSnapshot{Time: in.at(e.StartSample), Eye: e}
+	in.tel.mu.Lock()
+	in.tel.eye = s
+	in.tel.mu.Unlock()
+}
+
+func (in *Input) onLost(l phy.Lost) {
+	t := in.at(l.StartSample)
+	in.tel.mu.Lock()
+	defer in.tel.mu.Unlock()
+	in.tel.n++
+	if len(in.tel.lost) == MaxLost {
+		in.tel.lost = slices.Delete(in.tel.lost, 0, 1)
+	}
+	in.tel.lost = append(in.tel.lost, LostBlock{N: in.tel.n, Time: t, Lost: l})
+}
+
+func (e *Engine) input(id string) *Input {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.inputs[id]
+}
+
+// Telemetry returns what the channel showed and keeps its telemetry on for another TelemetryLease. It reports
+// false for a channel that is not being received.
+func (e *Engine) Telemetry(id string) (Telemetry, bool) {
+	in := e.input(id)
+	if in == nil {
+		return Telemetry{}, false
+	}
+	in.tel.until.Store(e.cfg.Now().Add(TelemetryLease).UnixNano())
+	out := Telemetry{FreqHz: in.info.FreqHz, SampleRate: in.info.SampleRate}
+	in.tel.mu.Lock()
+	defer in.tel.mu.Unlock()
+	out.Eye = in.tel.eye // written whole, never changed: safe to share
+	for i := len(in.tel.lost) - 1; i >= 0; i-- {
+		l := in.tel.lost[i]
+		l.IQ = nil
+		out.Lost = append(out.Lost, l)
+	}
+	return out, true
+}
+
+// LostIQ returns the samples of one lost block and their rate. The slice is shared: read-only.
+func (e *Engine) LostIQ(id string, n uint64) ([]complex64, float64, bool) {
+	in := e.input(id)
+	if in == nil {
+		return nil, 0, false
+	}
+	in.tel.mu.Lock()
+	defer in.tel.mu.Unlock()
+	for _, l := range in.tel.lost {
+		if l.N == n && len(l.IQ) > 0 {
+			return l.IQ, in.info.SampleRate, true
+		}
+	}
+	return nil, 0, false
+}

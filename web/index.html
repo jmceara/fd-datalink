@@ -161,12 +161,12 @@
         <div class="card-b small muted"><span data-i18n="ch.q_label">Quality:</span> <span class="good">■</span> <span data-i18n="ch.q_good">CRC correct</span> · <span class="fixed">■</span> <span data-i18n="ch.q_fixed">corrected</span> · <span class="lost">■</span> <span data-i18n="ch.q_lost">lost (CRC does not check)</span></div>
       </div>
       <div class="stack">
-        <div class="card adv" data-demo-only><div class="card-h"><h3 data-i18n="ch.eye">Eye diagram · 131.550</h3><span class="adv-tag" data-i18n="app.adv_tag">advanced</span></div><div class="card-b"><canvas id="eye"></canvas><div class="small muted gap-top" data-i18n="ch.eye_text">MSK 2400 bit/s after the AM detector. An open eye means an easy decision. Frequency error: +0.4 ppm (corrected automatically).</div></div></div>
-        <div class="card adv" data-demo-only><div class="card-h"><h3 data-i18n="ch.lost_title">Lost messages</h3><span class="adv-tag" data-i18n="app.adv_tag">advanced</span></div><div class="card-b small">
-          <label class="toggle" for="c1"><input type="checkbox" id="c1" checked><span class="tr"></span><span data-i18n="ch.keep_iq">Keep the IQ of messages whose CRC does not check</span></label>
-          <p class="muted" data-i18n="ch.kept">42 snippets kept (3.1 MB, 7 days). They are used to improve the decoder and to compare it on the bench.</p>
+        <div class="card adv"><div class="card-h"><h3 data-i18n="ch.eye">Eye diagram</h3><span class="adv-tag" data-i18n="app.adv_tag">advanced</span><span class="sp"></span><select id="eyeCh" data-live-only aria-label="Channel"></select></div><div class="card-b"><canvas id="eye"></canvas><div class="small muted gap-top" data-i18n="ch.eye_text">MSK 2400 bit/s after the AM detector: the last block of the channel. An open eye means an easy decision.</div><div class="small gap-top" id="eyeFreq" role="status"></div></div></div>
+        <div class="card adv"><div class="card-h"><h3 data-i18n="ch.lost_title">Lost messages</h3><span class="adv-tag" data-i18n="app.adv_tag">advanced</span></div><div class="card-b small">
+          <p class="muted" data-i18n="ch.lost_text">Blocks of the channel above whose check did not close while this page was watching. The last 16 are kept in memory with their IQ (cf32).</p>
+          <div class="tbl-wrap" data-live-only><table><tbody id="lostTbl"></tbody></table></div>
         </div></div>
-        <div class="card adv-hide" data-demo-only><div class="card-b small muted" data-i18n="ch.adv_hint">Turn on advanced mode to see the eye diagram, the frequency error and the lost messages.</div></div>
+        <div class="card adv-hide"><div class="card-b small muted" data-i18n="ch.adv_hint">Turn on advanced mode to see the eye diagram, the frequency error and the lost messages.</div></div>
       </div>
     </div>
   </section>

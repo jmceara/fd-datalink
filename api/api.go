@@ -113,6 +113,7 @@ func New(o Options) http.Handler {
 	h.mapRoutes()
 	h.mux.HandleFunc("GET /api/channels", h.channels)
 	h.mux.HandleFunc("PUT /api/channels/{id}", h.putChannel)
+	h.telemetryRoutes()
 	h.mux.HandleFunc("GET /api/config", h.getConfig)
 	h.mux.HandleFunc("PUT /api/config", h.putConfig)
 	h.mux.HandleFunc("GET /api/ws/spectrum", h.wsSpectrum)

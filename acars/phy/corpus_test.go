@@ -287,6 +287,9 @@ func replayStats(t *testing.T, f *os.File, sc sidecar, r refMsg) ([]rg, phy.Stat
 	if err != nil {
 		t.Fatal(err)
 	}
+	if os.Getenv("FD_DATALINK_CORPUS_TAP") != "" { // the telemetry must not change a single result
+		d.SetTap(&phy.Tap{Eye: func(phy.Eye) {}, Lost: func(phy.Lost) {}})
+	}
 	const chunk = 1 << 16
 	cx := make([]complex64, chunk)
 	mx := make([]complex64, chunk)

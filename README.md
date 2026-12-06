@@ -30,6 +30,11 @@ server, a "new messages" notice when you are not on the first page, decoded weat
 draws the tiles of OpenStreetMap, of your own tile server or an offline background, always fetched through this server); the forms of Devices, Outputs and Settings save to the configuration file, and a
 refused value is shown next to its field.
 
+In advanced mode the Channels page shows how well a channel is received: the eye diagram of its last block, the
+carrier frequency error in Hz and ppm, and the blocks whose check did not close, each downloadable as IQ (cf32,
+12 kHz). The demodulator records this only while the page asks for it (`GET /api/channels/{id}/eye`, `/lost` and
+`/lost/{n}`); decoding is the same with it on or off.
+
 ### Measured against acarsdec
 
 Both decoders ran on the same real IQ recordings (two sets, 19 hours, 1,728 messages that acarsdec 4.7 decoded),

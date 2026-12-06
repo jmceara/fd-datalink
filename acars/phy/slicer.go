@@ -125,6 +125,9 @@ func (d *Demod) slice(sl *slicer) {
 			}
 		}
 	}
+	if d.tap != nil && sl.state == slBody {
+		d.trace(sl, c, cr)
+	}
 	sl.k++
 	pol := y > 0
 	conf := float32(math.Abs(y))
@@ -142,6 +145,9 @@ func (d *Demod) slice(sl *slicer) {
 				sl.nlog, sl.endChar, sl.badPar = 0, -1, 0
 				sl.start = c + uint64(d.sps)
 				sl.cum0 = d.cumAbs
+				if d.tap != nil {
+					d.tap.lock(sl.id)
+				}
 			}
 		}
 	case slBody:
@@ -252,6 +258,9 @@ func (d *Demod) deliver(sl *slicer, endChar int) bool {
 			d.stats.ParityFail++
 		} else {
 			d.stats.CRCFail++
+		}
+		if d.tap != nil {
+			d.refused(sl, buf[:nPar], CRC16(0, buf[:n]) == 0)
 		}
 		return false
 	}

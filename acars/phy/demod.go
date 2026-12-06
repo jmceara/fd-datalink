@@ -95,6 +95,7 @@ type Demod struct {
 	pending []int // slicers holding a finished block, waiting for arbitration
 	pendEnd uint64
 	stats   Stats
+	tap     *tapState // telemetry, nil when nobody watches
 }
 
 // New builds a Demod.
@@ -173,6 +174,9 @@ func (d *Demod) Reset() {
 	d.gSum, d.gCnt, d.floor, d.warm, d.open, d.lowRun, d.rpos, d.rfull = 0, 0, 0, 32, d.cfg.AlwaysOn, 0, 0, false
 	d.pending = d.pending[:0]
 	d.stats = Stats{}
+	if d.tap != nil {
+		d.SetTap(&d.tap.t)
+	}
 	for p := range d.sl {
 		d.sl[p].reset(p, uint64(p))
 	}
@@ -186,6 +190,9 @@ func (d *Demod) ProcessIQ(src []complex64) {
 	for len(src) > 0 {
 		blk := src[:min(len(src), len(d.buf))]
 		src = src[len(blk):]
+		if d.tap != nil {
+			d.tap.input(d.n, blk)
+		}
 		if d.pre != nil {
 			d.pre.Process(d.cbuf[:len(blk)], blk)
 			blk = d.cbuf[:len(blk)]
@@ -327,6 +334,9 @@ func (d *Demod) step(x float64) {
 	if len(d.pending) > 0 && d.n >= d.pendEnd+uint64(2*d.sps+2) {
 		d.arbitrate()
 	}
+	if d.tap != nil {
+		d.tapDue()
+	}
 	d.n++
 }
 
@@ -378,6 +388,9 @@ func (d *Demod) arbitrate() {
 		d.stats.Corrected++
 	}
 	d.cfg.OnFrame(fr)
+	if d.tap != nil {
+		d.tapDelivered(best, fr)
+	}
 	for i := range d.sl {
 		d.sl[i].release()
 	}

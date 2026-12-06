@@ -125,6 +125,7 @@ type Input struct {
 	blocks  uint64
 	last    time.Time
 	samples atomic.Uint64
+	tel     telemetry
 }
 
 // Input registers a channel and returns its entry. A second call with the same ID returns an error.
@@ -155,6 +156,7 @@ func (e *Engine) Remove(in *Input) {
 func (in *Input) IQ(src []complex64, at time.Time) {
 	in.mark(at)
 	in.samples.Add(uint64(len(src)))
+	in.retap()
 	in.dem.ProcessIQ(src)
 }
 
@@ -162,6 +164,7 @@ func (in *Input) IQ(src []complex64, at time.Time) {
 func (in *Input) Audio(src []float32, at time.Time) {
 	in.mark(at)
 	in.samples.Add(uint64(len(src)))
+	in.retap()
 	in.dem.ProcessAudio(src)
 }
 

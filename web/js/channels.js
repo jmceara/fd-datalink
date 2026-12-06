@@ -32,32 +32,110 @@
     }).join("");
   }
 
-  // eye draws the example eye diagram: raised-cosine transitions between the two symbol values, with a little noise.
+  // ---- the eye diagram: of the chosen channel when live, a drawn example in the demonstration ------------------------
+
+  var traces = null; // the live traces, each two bit periods; null: draw the example
+
+  function example() {
+    var out = [], state = 7;
+    function random() { state = (state * 48271) % 2147483647; return state / 2147483647; }
+    for (var k = 0; k < 70; k++) {
+      var a = random() < 0.5 ? 1 : -1, b = random() < 0.5 ? 1 : -1, n = (random() - 0.5) * 0.18, t = [];
+      for (var i = 0; i <= 60; i++) t.push((a + b) / 2 + (a - b) / 2 * Math.cos(Math.PI * i / 60) + n * Math.sin(i / 60 * 9));
+      out.push(t);
+    }
+    return out;
+  }
+
   function eye() {
     var c = $("eye");
     if (!c || !c.clientWidth) return;
     var ratio = g.devicePixelRatio || 1;
     c.width = c.clientWidth * ratio;
     c.height = c.clientHeight * ratio;
-    var x = c.getContext("2d"), W = c.width, H = c.height, state = 7;
-    function random() { state = (state * 48271) % 2147483647; return state / 2147483647; }
+    var x = c.getContext("2d"), W = c.width, H = c.height;
     x.fillStyle = "#070b16";
     x.fillRect(0, 0, W, H);
     x.strokeStyle = "rgba(58,209,197,.25)";
-    for (var k = 0; k < 70; k++) {
-      var a = random() < 0.5 ? 1 : -1, b = random() < 0.5 ? 1 : -1, n = (random() - 0.5) * 0.18;
+    (traces || example()).forEach(function (t) {
       x.beginPath();
-      for (var i = 0; i <= 60; i++) {
-        var t = i / 60, v = ((a + b) / 2 + (a - b) / 2 * Math.cos(Math.PI * t)) * 0.8 + n * Math.sin(t * 9);
-        if (i) x.lineTo(t * W, H / 2 - v * H * 0.38); else x.moveTo(0, H / 2 - v * H * 0.38);
+      for (var i = 0; i < t.length; i++) {
+        var px = i / (t.length - 1) * W, py = H / 2 - t[i] * H * 0.3;
+        if (i) x.lineTo(px, py); else x.moveTo(px, py);
       }
       x.stroke();
-    }
+    });
     x.strokeStyle = "#2a3756";
     x.beginPath();
     x.moveTo(W / 2, 0);
     x.lineTo(W / 2, H);
     x.stroke();
+  }
+
+  // The server records the telemetry only while it is asked for: the page asks every two seconds, and only with the
+  // advanced mode on and this tab open.
+  var telTimer = 0, TEL_MS = 2000, drawn = "";
+
+  function channelId() { return encodeURIComponent($("eyeCh").value); }
+
+  function choices(chans) {
+    var sel = $("eyeCh"), was = sel.value;
+    var html = chans.filter(function (c) { return c.enabled; }).map(function (c) {
+      return '<option value="' + esc(c.id) + '">' + esc(DL.num((c.freq_hz / 1e6).toFixed(3))) + "</option>";
+    }).join("");
+    if (sel.innerHTML === html) return;
+    sel.innerHTML = html;
+    if (was) sel.value = was;
+    if (sel.selectedIndex < 0 && sel.options.length) sel.selectedIndex = 0;
+    if (sel.value !== was) telemetry();
+  }
+
+  function eyeLive(e) {
+    var note = "";
+    if (!e.running) note = DL.t("ch.eye_off");
+    else if (!e.traces.length) note = DL.t("ch.eye_wait");
+    else if (e.freq_error_hz !== undefined) note = DL.t("ch.freq_error", { hz: DL.num((e.freq_error_hz > 0 ? "+" : "") + e.freq_error_hz.toFixed(0)), ppm: DL.num((e.freq_error_ppm > 0 ? "+" : "") + e.freq_error_ppm.toFixed(1)) });
+    $("eyeFreq").textContent = note;
+    var key = $("eyeCh").value + "|" + (e.time || "");
+    if (key === drawn) return;
+    drawn = key;
+    traces = e.traces;
+    eye();
+  }
+
+  function lostLive(l) {
+    $("lostTbl").innerHTML = l.lost.map(function (x) {
+      return '<tr><td class="num">' + esc(new Date(x.time).toLocaleTimeString()) + "</td><td>" + esc(DL.t(x.kind === "parity" ? "ch.lost_parity" : "ch.lost_crc")) + "</td>" +
+        '<td class="num">' + (x.freq_error_hz === undefined ? "" : esc(DL.num(x.freq_error_hz.toFixed(0))) + " Hz") + "</td>" +
+        '<td><button class="btn sm" type="button" data-iq="' + esc(String(x.n)) + '">' + esc(DL.t("ch.save_iq")) + "</button></td>" +
+        '<td class="num muted">' + esc(x.text.slice(0, 24)) + "</td></tr>";
+    }).join("") || '<tr><td class="muted">' + esc(DL.t("ch.lost_none")) + "</td></tr>";
+  }
+
+  function telemetry() {
+    g.clearTimeout(telTimer);
+    if (!live || DL.app.tab() !== "channels") return;
+    var next = function () { g.clearTimeout(telTimer); if (live && DL.app.tab() === "channels") telTimer = g.setTimeout(telemetry, TEL_MS); };
+    var id = channelId();
+    if (!id || DL.app.locked() || d.hidden || !d.body.classList.contains("advanced")) return next();
+    Promise.all([DL.api.get("channels/" + id + "/eye"), DL.api.get("channels/" + id + "/lost")]).then(function (r) {
+      if (id !== channelId()) return;
+      eyeLive(r[0]);
+      lostLive(r[1]);
+    }, function () { /* the status poll shows the server is away */ }).then(next);
+  }
+
+  function saveIQ(n) {
+    var id = $("eyeCh").value;
+    DL.api.blob("channels/" + encodeURIComponent(id) + "/lost/" + encodeURIComponent(n)).then(function (b) {
+      var a = d.createElement("a");
+      a.href = g.URL.createObjectURL(b);
+      a.download = id + "-lost-" + n + "-12000sps.cf32";
+      d.body.appendChild(a);
+      a.click();
+      a.remove();
+      g.setTimeout(function () { g.URL.revokeObjectURL(a.href); }, 1000);
+    }, function () { DL.toast(DL.t("ch.iq_gone")); });
   }
 
   // ---- live: the configured channels with what the decoder counted on each ---------------------------------------------
@@ -94,6 +172,7 @@
     Promise.all([DL.api.get("config"), DL.api.get("stats"), DL.api.get("stats/detail")]).then(function (r) {
       var cfg = r[0];
       tableLive(cfg.channels || [], r[1], r[2]);
+      choices(cfg.channels || []);
     }, function () { /* the status poll shows the server is away */ }).then(function () {
       if (live && DL.app.tab() === "channels") timer = g.setTimeout(reload, REFRESH_MS);
     });
@@ -118,7 +197,8 @@
     if (live || !s.live || s.demo) return;
     live = true;
     $("chRateTh").textContent = DL.t("ch.blocks");
-    if (DL.app.tab() === "channels") reload();
+    traces = [];
+    if (DL.app.tab() === "channels") { reload(); telemetry(); }
   }
 
   d.addEventListener("DOMContentLoaded", function () {
@@ -133,6 +213,11 @@
       if (!id || !g.confirm(DL.t("ch.remove_ask"))) return;
       change(function (c) { c.channels = (c.channels || []).filter(function (x) { return x.id !== id; }); });
     });
+    $("eyeCh").addEventListener("change", function () { traces = []; drawn = ""; $("lostTbl").innerHTML = ""; eye(); telemetry(); });
+    $("lostTbl").addEventListener("click", function (e) {
+      var n = e.target.getAttribute && e.target.getAttribute("data-iq");
+      if (n) saveIQ(n);
+    });
     $("chAdd").addEventListener("click", function () {
       if (!live) return;
       var v = g.prompt(DL.t("ch.add_ask"), "131.550");
@@ -140,7 +225,9 @@
     });
   });
   DL.app.onStatus(setupLive);
-  DL.app.onTab(function (t) { if (live && t === "channels") reload(); else g.clearTimeout(timer); });
+  DL.app.onTab(function (t) {
+    if (live && t === "channels") { reload(); telemetry(); } else { g.clearTimeout(timer); g.clearTimeout(telTimer); }
+  });
   DL.channels = { add: addChannel };
 
   DL.app.onData(function (data) {

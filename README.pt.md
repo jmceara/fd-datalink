@@ -31,6 +31,11 @@ desenha os ladrilhos do OpenStreetMap, de um servidor seu ou um fundo offline, s
 telas mostram os estados vazios até serem ligadas. O arquivo de configuração e o login funcionam; a
 maioria dos formulários das telas ainda não grava nele.
 
+No modo avançado a tela Canais mostra como um canal está sendo recebido: o diagrama de olho do último bloco, o
+erro de frequência da portadora em Hz e ppm, e os blocos que não fecharam a verificação, cada um baixável como IQ
+(cf32, 12 kHz). O demodulador só registra isso enquanto a página pede (`GET /api/channels/{id}/eye`, `/lost` e
+`/lost/{n}`); a decodificação é a mesma com ou sem.
+
 ### Medido contra o acarsdec
 
 Os dois decodificadores rodaram nas mesmas gravações reais de IQ (dois conjuntos, 19 horas, 1.728 mensagens que o
