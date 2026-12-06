@@ -72,6 +72,9 @@ type Options struct {
 	// HostMapURL is the tile address (with {z}, {x}, {y}) of the map the host application shows; it is the default
 	// background when the instance is hosted.
 	HostMapURL string
+	// SharedAvailable says the host application can share a dongle with another receiver: only then does the
+	// "shared" driver exist (the interface offers it and shows the notice).
+	SharedAvailable bool
 	// HTTPClient fetches map tiles; nil means http.DefaultClient (tests pass their own).
 	HTTPClient *http.Client
 }
@@ -194,6 +197,11 @@ type statusDevice struct {
 	Mode       string  `json:"mode"`
 	CentreHz   float64 `json:"centre_hz"`
 	SampleRate int     `json:"sample_rate"`
+	// Shared is "simultaneous" or "time-shared" for a device that shares a dongle with the host's other receiver.
+	Shared     string `json:"shared,omitempty"`
+	SharedWith string `json:"shared_with,omitempty"`
+	// Reason says why a share is time-shared or limited.
+	Reason string `json:"shared_reason,omitempty"`
 }
 
 // DeviceState is what the receiver supervisor knows about one device.
@@ -203,6 +211,10 @@ type DeviceState struct {
 	CentreHz   float64
 	SampleRate int
 	Error      string
+	// Shared is "simultaneous" or "time-shared" when the device is a share of a dongle the host's other
+	// receiver holds ("" for a dongle of its own); SharedWith names that dongle.
+	Shared     string
+	SharedWith string
 }
 
 type statusChannel struct {
@@ -218,8 +230,10 @@ type status struct {
 	Version string `json:"version"`
 	CPU     *int   `json:"cpu_percent,omitempty"`
 	// Managed are the configuration sections the host application controls.
-	Managed []string  `json:"managed"`
-	Map     mapStatus `json:"map"`
+	Managed []string `json:"managed"`
+	// SharedAvailable: the host application can share a dongle with another receiver (the "shared" driver exists).
+	SharedAvailable bool      `json:"shared_available"`
+	Map             mapStatus `json:"map"`
 	// Station is the antenna position, when set.
 	Station *stationPos `json:"station,omitempty"`
 	Engine  struct {
@@ -233,7 +247,7 @@ func (h *handler) tick() uint64 {
 }
 
 func (h *handler) status(w http.ResponseWriter, _ *http.Request) {
-	s := status{Demo: h.o.Demo, Live: h.o.Store != nil, Version: h.o.Version, Managed: append([]string{}, h.o.Managed...)}
+	s := status{Demo: h.o.Demo, Live: h.o.Store != nil, Version: h.o.Version, Managed: append([]string{}, h.o.Managed...), SharedAvailable: h.o.SharedAvailable}
 	s.Engine.Devices, s.Engine.Channels = []statusDevice{}, []statusChannel{}
 	s.Map = h.mapStatus()
 	if st := h.o.Config.Current().Station; st.Lat != nil && st.Lon != nil {
@@ -254,7 +268,7 @@ func (h *handler) status(w http.ResponseWriter, _ *http.Request) {
 	if !h.o.Demo && h.o.Devices != nil {
 		running := map[string]bool{}
 		for _, d := range h.o.Devices() {
-			s.Engine.Devices = append(s.Engine.Devices, statusDevice{ID: d.ID, State: d.State, CentreHz: d.CentreHz, SampleRate: d.SampleRate})
+			s.Engine.Devices = append(s.Engine.Devices, statusDevice{ID: d.ID, State: d.State, CentreHz: d.CentreHz, SampleRate: d.SampleRate, Shared: d.Shared, SharedWith: d.SharedWith})
 			running[d.ID] = d.State == "running"
 		}
 		for _, c := range h.o.Config.Current().Channels {

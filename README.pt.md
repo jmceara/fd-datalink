@@ -81,6 +81,13 @@ servidor web. Chave escrita errada é recusada, edições feitas com o programa 
 endereço de escuta), e o arquivo é gravado de forma atômica, legível só pelo dono onde o sistema tem permissões de
 arquivo.
 
+## Dividir um dongle em uma aplicação hospedeira
+
+Dentro de uma aplicação hospedeira que também roda o receptor airband, um dispositivo do driver `shared` decodifica ACARS
+a partir do dongle que o receptor de voz já usa, quando os canais cabem na janela em que ele está sintonizado (centro e
+ganho seguem o receptor de voz). **Não é recomendado**: um dongle próprio é sempre melhor, e a interface mostra um aviso
+amarelo enquanto houver divisão. O programa standalone não divide dongle (a opção não existe).
+
 ## Documentação
 
 | Assunto | |

@@ -79,6 +79,13 @@ network is not yours. A forgotten password is reset by deleting `web.auth.passwo
 server. A misspelt key is refused, edits made while the program runs are followed (except the listening address),
 and the file is written atomically, readable only by its owner where the system has file modes.
 
+## Sharing a dongle in a host application
+
+Inside a host application that also runs the airband receiver, a device of driver `shared` decodes ACARS from the
+dongle the voice receiver already holds, when the channels fit in the window it is tuned to (centre and gain follow
+the voice receiver). It is **not recommended**: a dongle of its own is always better, and the interface shows a
+yellow notice while a share is in use. The standalone program cannot share a dongle (the option does not exist).
+
 ## Documentation
 
 | Topic | |

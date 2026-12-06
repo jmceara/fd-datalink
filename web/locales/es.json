@@ -104,6 +104,8 @@
   "dev.address": "Dirección o serie",
   "dev.centre": "Centro",
   "dev.driver": "Controlador",
+  "dev.driver_shared": "Compartido con el receptor de voz",
+  "share.banner": "Dongle compartido: este receptor usa un dongle que el receptor de voz también usa. Funciona, pero no se recomienda: un dongle propio es mejor.",
   "dev.error": "Error",
   "dev.gain": "Ganancia",
   "dev.gain_auto": "Automática",

@@ -7,6 +7,8 @@ import (
 	"git.jonis.com.br/jmaurin/fd-datalink/api"
 	"git.jonis.com.br/jmaurin/fd-datalink/config"
 	"git.jonis.com.br/jmaurin/fd-datalink/engine"
+	"github.com/jmceara/fd-sdr/driver"
+	"github.com/jmceara/fd-sdr/share"
 )
 
 // deviceRun is one receiver running under the supervisor: it is restarted, with back-off, when it fails, and
@@ -66,7 +68,8 @@ func (r *Receiver) syncDevices(ctx context.Context, c *config.Config, runs map[s
 // runDevice opens the device and feeds the engine from it, again and again until ctx ends.
 func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []config.Channel) {
 	plan, err := PlanDevice(d, chans)
-	if d.Driver == "iqfile" { // a recording is fixed: the feed validates the channels against its own center and rate
+	if d.Driver == "iqfile" || d.Driver == SharedDriver { // the feed validates the channels against the center and rate it really gets
+		// a recording is fixed: the feed validates the channels against its own center and rate
 		plan, err = Plan{}, nil
 		for _, c := range chans {
 			plan.Channels = append(plan.Channels, engine.ChannelInfo{ID: c.ID, FreqHz: c.FreqHz})
@@ -83,11 +86,26 @@ func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []confi
 	defer r.setState(d.ID, api.DeviceState{State: "stopped"})
 	for ctx.Err() == nil {
 		r.setState(d.ID, api.DeviceState{State: "starting"})
-		dev, err := r.o.Opener.Open(ctx, d)
+		var lease share.Lease
+		var dev driver.Device
+		var err error
+		if d.Driver == SharedDriver {
+			if lease, err = r.requestFor(d, chans); err == nil {
+				dev = newSharedDevice(lease)
+				o := lease.Offer()
+				r.setState(d.ID, api.DeviceState{State: "starting", Shared: o.Mode.String(), SharedWith: o.Device})
+			}
+		} else {
+			dev, err = r.o.Opener.Open(ctx, d)
+		}
 		if err == nil {
-			feed := &engine.DeviceFeed{ID: d.ID, Device: dev, Center: plan.Center, Rate: plan.Rate, Channels: plan.Channels, Now: r.o.Now,
+			feed := &engine.DeviceFeed{ID: d.ID, Device: dev, Logf: r.o.Logf, Center: plan.Center, Rate: plan.Rate, Channels: plan.Channels, Now: r.o.Now,
 				OnTuned: func(centre int64, rate int) {
-					r.setState(d.ID, api.DeviceState{State: "running", CentreHz: float64(centre), SampleRate: rate})
+					st := api.DeviceState{State: "running", CentreHz: float64(centre), SampleRate: rate}
+					if lease != nil {
+						st.Shared, st.SharedWith = lease.Offer().Mode.String(), lease.Offer().Device
+					}
+					r.setState(d.ID, st)
 				}}
 			started := time.Now()
 			err = feed.Run(ctx, r.eng)

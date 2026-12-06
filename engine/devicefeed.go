@@ -27,6 +27,8 @@ type DeviceFeed struct {
 	Channels []ChannelInfo
 	// OnTuned, when set, is told the center and rate the device really runs at, once, with its first samples.
 	OnTuned func(center int64, rate int)
+	// Logf reports events; nil discards them.
+	Logf func(string, ...any)
 	// Now stamps blocks whose capture time is unset (default time.Now).
 	Now func() time.Time
 }
@@ -56,11 +58,7 @@ func (f *DeviceFeed) Run(ctx context.Context, e *Engine) error {
 		}
 	}
 	s := &blockSink{f: f, e: e}
-	defer func() {
-		for _, c := range s.chains {
-			e.Remove(c.in)
-		}
-	}()
+	defer s.drop()
 	if err := f.Device.Start(ctx, s); err != nil {
 		return err
 	}
@@ -89,6 +87,10 @@ type blockSink struct {
 	e      *Engine
 	chains []*chain
 	setup  bool
+	// center and rate are what the chains were built for; a block from another window (the owner of a shared
+	// dongle retuned) rebuilds them.
+	center int64
+	rate   int
 	err    error
 	tmp    []complex64
 	tap    *specTap
@@ -104,8 +106,15 @@ func (s *blockSink) Push(b *driver.Block) {
 	if n == 0 {
 		return
 	}
+	if s.setup && (b.Center != s.center || b.Rate != s.rate) {
+		s.err = nil
+		s.f.logf("device feed: the window changed to %d Hz at %d samples/s: channels rebuilt", b.Center, b.Rate)
+		s.drop()
+		s.setup = false
+	}
 	if !s.setup {
 		s.setup = true
+		s.center, s.rate = b.Center, b.Rate
 		if err := s.build(b); err != nil {
 			s.err = err
 			s.e.cfg.Logf("device feed: %v", err)
@@ -167,7 +176,9 @@ func (s *blockSink) build(b *driver.Block) error {
 	for i, ch := range s.f.Channels {
 		off := float64(ch.FreqHz - b.Center)
 		if math.Abs(off) > rate/2-4000 {
-			return fmt.Errorf("channel %d Hz is outside the receiver band (center %d, rate %d)", ch.FreqHz, b.Center, b.Rate)
+			// A window the owner of a shared dongle chose may leave some channels out: the others still run.
+			s.f.logf("device feed: channel %d Hz is outside the receiver band (center %d, rate %d): not decoded", ch.FreqHz, b.Center, b.Rate)
+			continue
 		}
 		nco, err := dsp.NewNCO(rate, -off)
 		if err != nil {
@@ -188,5 +199,22 @@ func (s *blockSink) build(b *driver.Block) error {
 		}
 		s.chains = append(s.chains, &chain{in: in, nco: nco, fir: fir, rate: rate})
 	}
+	if len(s.chains) == 0 {
+		return fmt.Errorf("no channel lies inside the receiver band (center %d, rate %d)", b.Center, b.Rate)
+	}
 	return nil
+}
+
+// drop removes the chains from the engine.
+func (s *blockSink) drop() {
+	for _, c := range s.chains {
+		s.e.Remove(c.in)
+	}
+	s.chains = nil
+}
+
+func (f *DeviceFeed) logf(format string, args ...any) {
+	if f.Logf != nil {
+		f.Logf(format, args...)
+	}
 }

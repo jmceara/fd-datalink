@@ -104,6 +104,8 @@
   "dev.address": "Address or serial",
   "dev.centre": "Centre",
   "dev.driver": "Driver",
+  "dev.driver_shared": "Shared with the voice receiver",
+  "share.banner": "Shared dongle: this receiver uses a dongle that the voice receiver also holds. It works, but it is not recommended: a dongle of its own is better.",
   "dev.error": "Error",
   "dev.gain": "Gain",
   "dev.gain_auto": "Automatic",

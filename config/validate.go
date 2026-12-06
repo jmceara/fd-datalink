@@ -42,7 +42,7 @@ const (
 var (
 	idPattern      = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
 	stationPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,23}$`)
-	drivers        = set("rtlsdr", "airspy", "soapy", "rtltcp", "spyserver", "sdrpp", "iqfile")
+	drivers        = set("rtlsdr", "airspy", "soapy", "rtltcp", "spyserver", "sdrpp", "iqfile", "shared")
 	remoteDrivers  = set("rtltcp", "spyserver", "sdrpp", "iqfile")
 	regions        = set("", "sa", "na", "eu", "ap")
 	outputTypes    = set("airframes", "udp", "mqtt", "file", "program")

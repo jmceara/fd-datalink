@@ -60,7 +60,7 @@ type Station struct {
 // Device is one receiver (local dongle or remote IQ source).
 type Device struct {
 	ID     string `json:"id"`
-	Driver string `json:"driver"` // rtlsdr, airspy, soapy, rtltcp, spyserver, sdrpp, iqfile
+	Driver string `json:"driver"` // rtlsdr, airspy, soapy, rtltcp, spyserver, sdrpp, iqfile, shared
 	Serial string `json:"serial,omitempty"`
 	// URL is the address of a remote receiver or the path of an IQ file.
 	URL        string `json:"url,omitempty"`
@@ -69,6 +69,9 @@ type Device struct {
 	Gain       string `json:"gain"`        // "auto" or dB as text ("38.6")
 	PPM        int    `json:"ppm"`
 	BiasTee    bool   `json:"bias_tee"`
+	// AllowTimeShare, for a "shared" device, accepts taking turns with the other receiver when the channels do
+	// not fit in the window it already uses. Off by default: the messages are heard only part of the time.
+	AllowTimeShare bool `json:"allow_time_share,omitempty"`
 }
 
 // Channel is one ACARS frequency.

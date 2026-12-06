@@ -92,6 +92,9 @@
     $("cpuPill").hidden = status.cpu_percent == null;
     $("cpuPill").textContent = "CPU " + status.cpu_percent + " %";
     $("demoBanner").hidden = !status.demo;
+    var devs = (status.engine && status.engine.devices) || [];
+    $("sharedBanner").hidden = !devs.some(function (x) { return x.shared; }); // a dongle shared with the host's voice receiver
+    $("dvShared").disabled = $("dvShared").hidden = !status.shared_available; // only a host that can share offers it
     all("[data-demo-only]").forEach(function (el) { el.hidden = !status.demo; }); // what has no live source
     all("[data-live-only]").forEach(function (el) { el.hidden = !!status.demo || !status.live; }); // what the demonstration has no use for
     var managed = status.managed || [];

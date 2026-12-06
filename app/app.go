@@ -24,6 +24,7 @@ import (
 	"git.jonis.com.br/jmaurin/fd-datalink/store"
 	"git.jonis.com.br/jmaurin/fd-datalink/web"
 	"github.com/jmceara/fd-sdr/device"
+	"github.com/jmceara/fd-sdr/share"
 )
 
 // StoragePolicy is what a host application imposes on storage. When set it replaces the "storage" section of the
@@ -56,6 +57,9 @@ type Options struct {
 	Opener Opener
 	// Sources are the device manager's sources; nil means the native drivers.
 	Sources []device.Source
+	// Shared lets a device of driver "shared" use a dongle the host application's other receiver holds. nil (the
+	// standalone program) means the option does not exist: separate programs cannot share a dongle.
+	Shared share.Provider
 	// Feeds are additional sources of baseband that run for the life of the receiver (a host's shared dongle).
 	Feeds []engine.Feed
 	// Now is the clock; nil means time.Now.
@@ -134,6 +138,7 @@ func New(o Options) (*Receiver, error) {
 	ao.Outputs = r.out.Status
 	ao.Devices = r.deviceStates
 	ao.HostMapURL = o.HostMapURL
+	ao.SharedAvailable = o.Shared != nil
 	ao.TestStorage = func(ctx context.Context, st config.Storage) error {
 		return store.TestConn(ctx, st.Backend, connOf(st.Database))
 	}
