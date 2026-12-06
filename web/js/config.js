@@ -183,26 +183,96 @@
   }
   DL.parseLink = parseLink;
 
-  function remotes() {
-    $("remBody").innerHTML = (cfg.remotes || []).map(function (r) {
-      return "<tr><td class=\"mono\">" + esc(r.url) + "</td><td>" + esc(r.mode.toUpperCase()) + " · " + esc(r.decode) + '</td><td class="num">' + esc(DL.num((r.freq_hz / 1e6).toFixed(3))) + "</td>" +
-        '<td><span class="chip' + (r.enabled ? " scan" : "") + '">' + esc(DL.t(r.enabled ? "rem.s_wait" : "rem.s_off")) + "</span></td><td class=\"num\">—</td>" +
+  // The states of a remote receiver, and those that wait for the operator to try again.
+  var REM_STATE = {
+    connecting: "rem.s_connecting", receiving: "rem.s_rx", retrying: "rem.s_retrying", full: "rem.s_full", session_end: "rem.s_session_end",
+    need_confirm: "rem.s_confirm", retuned_away: "rem.s_retuned", no_decoder: "rem.s_no_decoder", no_profile: "rem.s_no_profile",
+    gave_up: "rem.s_gave_up", error: "rem.s_error", other_session: "rem.s_other"
+  };
+  var ENDED = { full: 1, session_end: 1, retuned_away: 1, no_decoder: 1, no_profile: 1, gave_up: 1 };
+  var remList = [];
+
+  function seconds(iso) { return iso ? Math.max(0, Math.round((new Date(iso) - Date.now()) / 1000)) : 0; }
+
+  function remState(r) {
+    if (!r.enabled) return '<span class="chip">' + esc(DL.t("rem.s_off")) + "</span>";
+    var text = DL.t(REM_STATE[r.state] || "rem.s_connecting");
+    if (r.retry_at) text += " · " + DL.t("rem.retry_in", { s: seconds(r.retry_at) });
+    if (r.state === "receiving" && r.session_ends) text += " · " + DL.t("rem.session_left", { min: Math.ceil(seconds(r.session_ends) / 60) });
+    var cls = r.state === "receiving" ? " live" : " scan";
+    var html = '<span class="chip' + cls + '" title="' + esc(r.detail || "") + '">' + esc(text) + "</span>";
+    if (r.state === "need_confirm" && r.wanted_profile) html += ' <button class="btn sm" type="button" data-rmok="' + esc(r.id) + '">' + esc(DL.t("rem.switch", { name: r.wanted_profile.name })) + "</button>";
+    else if (r.state === "other_session") html += ' <button class="btn sm" type="button" data-rmextra="' + esc(r.id) + '">' + esc(DL.t("rem.second")) + "</button>";
+    else if (ENDED[r.state] && !r.retry_at) html += ' <button class="btn sm" type="button" data-rmagain="' + esc(r.id) + '">' + esc(DL.t("rem.again")) + "</button>";
+    if ((r.state === "no_profile" || r.state === "need_confirm") && r.profiles && r.profiles.length) {
+      html += ' <select class="mono" data-rmprofile="' + esc(r.id) + '" aria-label="' + esc(DL.t("rem.profile")) + '"><option value="">' + esc(DL.t("rem.profile")) + "</option>" +
+        r.profiles.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.name) + "</option>"; }).join("") + "</select>";
+    }
+    return html;
+  }
+
+  function remotes(doc) {
+    remList = doc.items || [];
+    $("rPublic").checked = !!doc.public_list;
+    $("rSuggest").hidden = !doc.public_list;
+    if (!doc.public_list) $("rFound").hidden = true;
+    if (d.activeElement && d.activeElement.hasAttribute && d.activeElement.hasAttribute("data-rmprofile")) return; // a list open under the cursor is left alone
+    $("remBody").innerHTML = remList.map(function (r) {
+      var how = r.decode === "site" ? DL.t("rem.by_site") : r.type === "openwebrx" ? DL.t("rem.audio") : "IQ (" + (r.type === "spyserver" ? "SpyServer" : "rtl_tcp") + ")";
+      return '<tr><td class="mono" title="' + esc(r.url) + '">' + esc(r.host) + "</td><td>" + esc(r.mode.toUpperCase()) + " · " + esc(how) + '</td><td class="num">' + esc(DL.num((r.freq_hz / 1e6).toFixed(3))) + "</td>" +
+        "<td>" + remState(r) + '</td><td class="num">' + DL.count(r.messages_today) + "</td>" +
         '<td><label class="toggle"><input type="checkbox" data-rm="' + esc(r.id) + '"' + (r.enabled ? " checked" : "") + ' aria-label="' + esc(DL.t("ch.enable")) + '"><span class="tr"></span></label> ' +
         '<button class="btn sm" type="button" data-rmdel="' + esc(r.id) + '" aria-label="' + esc(DL.t("app.remove")) + '">×</button></td></tr>';
     }).join("") || '<tr><td colspan="6" class="muted">' + esc(DL.t("rem.none")) + "</td></tr>";
   }
 
+  // The addresses used before are offered again; they stay in this browser.
+  var HISTORY = "dl.remotes";
+  function history(add) {
+    var list = [];
+    try { list = JSON.parse(g.localStorage.getItem(HISTORY) || "[]"); } catch (e) { list = []; }
+    if (add) {
+      list = [add].concat(list.filter(function (x) { return x !== add; })).slice(0, 12);
+      try { g.localStorage.setItem(HISTORY, JSON.stringify(list)); } catch (e) { /* private window */ }
+    }
+    $("rList").innerHTML = list.map(function (x) { return '<option value="' + esc(x) + '">'; }).join("");
+  }
+
+  // An IQ server decodes nothing, and only ACARS has a decoder of ours: the lists follow.
+  function remChoices() {
+    var iq = $("rType").value !== "openwebrx";
+    if (iq) { $("rDec").value = "ours"; $("rMode").value = "acars"; }
+    else if ($("rMode").value !== "acars") $("rDec").value = "site";
+    $("rDec").disabled = iq;
+    $("rMode").disabled = iq;
+  }
+
   function addRemote() {
-    var link = parseLink($("rUrl").value.trim()), type = $("rType").value;
+    var typed = $("rUrl").value.trim(), link = parseLink(typed), type = $("rType").value;
     var mode = link.mode || $("rMode").value;
     var hz = link.freq || Math.round(+$("rFreq").value.replace(",", ".") * 1e6);
+    var url = link.url;
+    if (type === "openwebrx") { if (!/^[a-z]+:\/\//i.test(url)) url = "https://" + url; }
+    else url = url.replace(/^[a-z_]+:\/\//i, "").replace(/\/$/, "");
     save(function (c) {
-      c.remotes = (c.remotes || []).concat([{ id: newId("remote", c.remotes || []), type: type, url: link.url, mode: mode, freq_hz: hz, decode: $("rDec").value, enabled: true }]);
-    }).then(function () { $("rUrl").value = ""; $("rFreq").value = ""; devicesPage(); }, null);
+      c.remotes = (c.remotes || []).concat([{ id: newId("remote", c.remotes || []), type: type, url: url, mode: mode, freq_hz: hz, decode: $("rDec").value, enabled: true }]);
+    }).then(function () { history(typed); $("rUrl").value = ""; $("rFreq").value = ""; devicesPage(); }, null);
+  }
+
+  function suggest() {
+    var hz = Math.round(+($("rFreq").value || "131.550").replace(",", ".") * 1e6);
+    $("rFound").hidden = false;
+    $("rFoundBody").innerHTML = '<tr><td colspan="5" class="muted">…</td></tr>';
+    DL.api.get("remotes/directory?freq_hz=" + hz).then(function (r) {
+      $("rFoundBody").innerHTML = (r.items || []).map(function (x) {
+        return '<tr><td class="mono" title="' + esc(x.about) + '">' + esc(x.address) + "</td><td>" + esc(x.device) + '</td><td class="num">' + (x.distance_km < 0 ? "—" : DL.count(x.distance_km) + " km") +
+          '</td><td class="num">' + x.clients + "/" + x.slots + '</td><td><button class="btn sm" type="button" data-use="' + esc(x.address) + '">' + esc(DL.t("rem.use")) + "</button></td></tr>";
+      }).join("") || '<tr><td colspan="5" class="muted">' + esc(DL.t("rem.none_found")) + "</td></tr>";
+    }, function () { $("rFoundBody").innerHTML = '<tr><td colspan="5" class="lost">' + esc(DL.t("rem.list_failed")) + "</td></tr>"; });
   }
 
   function devicesPage() {
-    DL.api.get("config").then(function (c) { cfg = c; devices(); remotes(); }, function () { /* the status poll shows it */ });
+    Promise.all([DL.api.get("config"), DL.api.get("remotes")]).then(function (r) { cfg = r[0]; devices(); remotes(r[1]); }, function () { /* the status poll shows it */ });
   }
 
   // ---- Outputs ----------------------------------------------------------------------------------------------------------
@@ -275,6 +345,7 @@
     (s.engine && s.engine.devices || []).forEach(function (x) { devState[x.id] = x; });
     if (live || !s.live || s.demo) return;
     live = true;
+    $("rUrl").value = ""; // the example of the demonstration
     load();
     refresh();
   }
@@ -307,16 +378,54 @@
     $("rUrl").addEventListener("input", function () {
       if (!live) return;
       var l = parseLink($("rUrl").value);
-      if (l.freq) $("rFreq").value = DL.num((l.freq / 1e6).toFixed(3)).replace(",", ".");
+      if (l.freq) $("rFreq").value = (l.freq / 1e6).toFixed(3);
       if (l.mode) $("rMode").value = l.mode;
+      remChoices();
     });
+    $("rType").addEventListener("change", function () { if (live) remChoices(); });
+    $("rMode").addEventListener("change", remChoices);
+    $("rPublic").addEventListener("change", function () {
+      var on = $("rPublic").checked;
+      save(function (c) { c.public_list = on; }).then(devicesPage, devicesPage);
+    });
+    $("rSuggest").addEventListener("click", suggest);
+    $("rFoundBody").addEventListener("click", function (e) {
+      var a = e.target.getAttribute("data-use");
+      if (!a) return;
+      $("rType").value = "spyserver";
+      $("rUrl").value = a;
+      if (!$("rFreq").value) $("rFreq").value = "131.550";
+      remChoices();
+    });
+    history();
     $("remBody").addEventListener("change", function (e) {
       var id = e.target.getAttribute("data-rm"), on = e.target.checked;
-      if (id) save(function (c) { edit(c.remotes, id, function (x) { x.enabled = on; }); }, true).then(devicesPage, devicesPage);
+      if (id) { save(function (c) { edit(c.remotes, id, function (x) { x.enabled = on; }); }, true).then(devicesPage, devicesPage); return; }
+      id = e.target.getAttribute("data-rmprofile");
+      var profile = e.target.value;
+      if (!id || !profile) return;
+      e.target.blur();
+      // choosing a profile is asking to move the receiver: the confirmation says so
+      if (!g.confirm(DL.t("rem.switch_ask"))) return;
+      save(function (c) { edit(c.remotes, id, function (x) { x.profile = profile; x.allow_profile = profile; }); }).then(devicesPage, devicesPage);
     });
     $("remBody").addEventListener("click", function (e) {
-      var id = e.target.getAttribute("data-rmdel");
-      if (id && g.confirm(DL.t("app.remove_ask", { name: id }))) save(function (c) { c.remotes = remove(c.remotes, id); }).then(devicesPage, devicesPage);
+      var t = e.target, id = t.getAttribute("data-rmdel");
+      if (id) {
+        if (g.confirm(DL.t("app.remove_ask", { name: id }))) save(function (c) { c.remotes = remove(c.remotes, id); }).then(devicesPage, devicesPage);
+        return;
+      }
+      id = t.getAttribute("data-rmagain");
+      if (id) { DL.api.post("remotes/" + encodeURIComponent(id) + "/restart", {}).then(devicesPage, devicesPage); return; }
+      id = t.getAttribute("data-rmextra");
+      if (id) {
+        if (g.confirm(DL.t("rem.second_ask"))) save(function (c) { edit(c.remotes, id, function (x) { x.extra_session = true; }); }).then(devicesPage, devicesPage);
+        return;
+      }
+      id = t.getAttribute("data-rmok");
+      if (!id || !g.confirm(DL.t("rem.switch_ask"))) return;
+      var r = remList.filter(function (x) { return x.id === id; })[0];
+      if (r && r.wanted_profile) save(function (c) { edit(c.remotes, id, function (x) { x.allow_profile = r.wanted_profile.id; }); }).then(devicesPage, devicesPage);
     });
     $("outAdd").addEventListener("click", function () { if (live) addOutput(); });
     $("outList").addEventListener("change", function (e) {

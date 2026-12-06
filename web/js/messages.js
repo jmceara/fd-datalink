@@ -70,7 +70,7 @@
       id: a.id, time: clockOf(a.time), dir: a.direction === "uplink" ? "up" : "dn", reg: a.registration, flight: a.flight,
       operator: a.country ? a.country.name : "", type: "", label: a.label, sublabel: a.sublabel, freq: a.freq_mhz.toFixed(3),
       level: bars(a.level_db), fixed: a.corrected, icao: "", cat: cat, cls: CLS[cat] || "", text: a.text,
-      remote: !!a.station, decoded: decodedOf(a), position: !!a.position, adsc: !!(a.arinc622 && a.position),
+      remote: !!a.station, site: a.station || "", decoded: decodedOf(a), position: !!a.position, adsc: !!(a.arinc622 && a.position),
       weather: a.weather || [], desc: a.description || "", api: a
     };
   }
@@ -90,7 +90,7 @@
       '<span class="body"><span class="lbl">' + tag(m) + " " + esc(m.desc || name(m.label)) + ' <span class="mono">· ' + esc(DL.num(m.freq)) + "</span></span>" +
       '<span class="txt">' + (m.text ? esc(m.text) : '<span class="muted">' + esc(DL.t("msg.no_text")) + "</span>") + "</span></span>" +
       '<span class="q">' + DL.bars(m.level) + (m.fixed ? '<span class="chip fix">' + esc(DL.t("msg.fixed", { n: m.fixed })) + "</span>" : "") +
-      (m.icao ? '<span class="chip adsb">ADS-B</span>' : "") + (m.remote ? '<span class="chip">' + esc(DL.t("msg.remote")) + "</span>" : "") + "</span></div>";
+      (m.icao ? '<span class="chip adsb">ADS-B</span>' : "") + (m.remote ? '<span class="chip" title="' + esc(m.site || "") + '">' + esc(DL.t("msg.remote")) + (m.site ? " · " + esc(m.site) : "") + "</span>" : "") + "</span></div>";
   }
 
   function renderList() {

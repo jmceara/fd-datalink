@@ -210,18 +210,24 @@
     <div class="card gap-top">
       <div class="card-h"><h3 data-i18n="rem.title">Remote receivers</h3><span class="muted small" data-i18n="rem.sub">messages from other places, with no dongle here</span><span class="sp"></span><button class="btn sm primary" type="button" id="remAdd" data-demo-action data-i18n="app.add">+ Add</button></div>
       <div class="card-b stack">
-        <div class="row"><div class="field grow wide"><label for="rUrl" data-i18n="rem.url">Address</label><input type="text" id="rUrl" class="mono" value="https://receiver.example:8073/#freq=131725000,secondary_mod=acars"></div>
+        <div class="row"><div class="field grow wide"><label for="rUrl" data-i18n="rem.url">Address</label><input type="text" id="rUrl" class="mono" list="rList" value="https://receiver.example:8073/#freq=131725000,secondary_mod=acars"><datalist id="rList"></datalist></div>
         <div class="field"><label for="rType" data-i18n="rem.type">Type</label><select id="rType"><option value="openwebrx">OpenWebRX / OpenWebRX+</option><option value="spyserver">SpyServer</option><option value="rtltcp">rtl_tcp</option><option disabled>KiwiSDR (HFDL)</option></select></div>
         <div class="field"><label for="rDec" data-i18n="rem.decode">Decode</label><select id="rDec"><option value="ours" data-i18n="rem.dec_ours">With our decoder (audio/IQ)</option><option value="site" data-i18n="rem.dec_site">Use what the site decodes</option></select></div></div>
         <div class="row" data-live-only><div class="field"><label for="rMode" data-i18n="rem.mode">Mode</label><select id="rMode"><option value="acars">ACARS</option><option value="vdl2">VDL2</option><option value="hfdl">HFDL</option></select></div>
         <div class="field"><label for="rFreq" data-i18n="ch.freq">Frequency</label><input type="text" id="rFreq" class="mono" placeholder="131.725"></div></div>
+        <div class="row" data-live-only><label class="toggle"><input type="checkbox" id="rPublic"><span class="tr"></span><span data-i18n="rem.public">Suggest public receivers</span></label>
+          <button class="btn sm" type="button" id="rSuggest" hidden data-i18n="rem.suggest">Show suggestions for this frequency</button>
+          <span class="muted small" data-i18n="rem.public_help">When on, the list of SpyServer receivers is read from airspy.com.</span></div>
         <div class="tbl-wrap"><table>
           <thead><tr><th data-i18n="rem.receiver">Receiver</th><th data-i18n="rem.mode">Mode</th><th data-i18n="ch.freq">Frequency</th><th data-i18n="rem.state">State</th><th data-i18n="rem.today">Msg today</th><th></th></tr></thead>
           <tbody id="remBody">
             <tr><td class="mono">receiver.example</td><td>ACARS · audio</td><td class="num">131.725</td><td><span class="chip live" data-i18n="rem.s_rx">receiving</span></td><td class="num">131</td><td><button class="btn sm" type="button" data-demo-action data-i18n="app.stop">Stop</button></td></tr>
-            <tr><td class="mono">other.example</td><td>VDL2 · site</td><td class="num">136.975</td><td><span class="chip scan" data-i18n="rem.s_session">site session ends in 41 min</span></td><td class="num">83</td><td><button class="btn sm" type="button" data-demo-action data-i18n="app.stop">Stop</button></td></tr>
-            <tr><td class="mono">spy.example:5555</td><td>ACARS · IQ</td><td class="num">131.550</td><td><span class="chip" data-i18n="rem.s_full">server full, retrying in 30 s</span></td><td class="num">0</td><td><button class="btn sm" type="button" data-demo-action data-i18n="app.stop">Stop</button></td></tr>
+            <tr><td class="mono">other.example</td><td>VDL2 · site</td><td class="num">136.975</td><td><span class="chip scan" data-i18n="rem.d_session">site session ends in 41 min</span></td><td class="num">83</td><td><button class="btn sm" type="button" data-demo-action data-i18n="app.stop">Stop</button></td></tr>
+            <tr><td class="mono">spy.example:5555</td><td>ACARS · IQ</td><td class="num">131.550</td><td><span class="chip" data-i18n="rem.d_full">server full, retrying in 30 s</span></td><td class="num">0</td><td><button class="btn sm" type="button" data-demo-action data-i18n="app.stop">Stop</button></td></tr>
           </tbody></table></div>
+        <div class="tbl-wrap" id="rFound" hidden><table>
+          <thead><tr><th data-i18n="rem.receiver">Receiver</th><th data-i18n="rem.device">Radio</th><th data-i18n="rem.distance">Distance</th><th data-i18n="rem.users">Listeners</th><th></th></tr></thead>
+          <tbody id="rFoundBody"></tbody></table></div>
         <p class="muted small" data-i18n="rem.help">Paste an OpenWebRX link with #freq=…,secondary_mod=acars to fill the frequency and the mode. A shared receiver is never retuned without confirmation; session limits are respected.</p>
       </div>
     </div>

@@ -97,10 +97,18 @@ func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []confi
 				r.holdLease(d.ID, lease, o.Mode == share.TimeShared)
 			}
 		} else {
-			dev, err = r.o.Opener.Open(ctx, d)
+			o := d
+			if d.Driver == "spyserver" && o.SampleRate == 0 {
+				o.SampleRate = plan.Rate
+			}
+			dev, err = r.o.Opener.Open(ctx, o)
 		}
 		if err == nil {
-			feed := &engine.DeviceFeed{ID: d.ID, Device: dev, Logf: r.o.Logf, Center: plan.Center, Rate: plan.Rate, Channels: plan.Channels, Now: r.o.Now,
+			rate := plan.Rate
+			if d.Driver == "spyserver" {
+				rate = 0 // the server's own rates: the one chosen when it was opened stands
+			}
+			feed := &engine.DeviceFeed{ID: d.ID, Device: dev, Logf: r.o.Logf, Center: plan.Center, Rate: rate, Channels: plan.Channels, Now: r.o.Now,
 				OnTuned: func(centre int64, rate int) {
 					st := api.DeviceState{State: "running", CentreHz: float64(centre), SampleRate: rate}
 					if lease != nil {

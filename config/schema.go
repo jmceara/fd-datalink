@@ -24,18 +24,21 @@ func (s Secret) GoString() string { return `"` + s.String() + `"` }
 
 // Config is the whole datalink.json document.
 type Config struct {
-	Version   int       `json:"version"`
-	Station   Station   `json:"station"`
-	Devices   []Device  `json:"devices"`
-	Channels  []Channel `json:"channels"`
-	Outputs   []Output  `json:"outputs"`
-	Remotes   []Remote  `json:"remotes"`
-	Storage   Storage   `json:"storage"`
-	Retention Retention `json:"retention"`
-	Alerts    Alerts    `json:"alerts"`
-	Display   Display   `json:"display,omitzero"`
-	Map       Map       `json:"map,omitzero"`
-	Web       Web       `json:"web"`
+	Version  int       `json:"version"`
+	Station  Station   `json:"station"`
+	Devices  []Device  `json:"devices"`
+	Channels []Channel `json:"channels"`
+	Outputs  []Output  `json:"outputs"`
+	Remotes  []Remote  `json:"remotes"`
+	// PublicList lets the interface ask a public directory for receivers to suggest. Off by default: nothing is
+	// asked of a third party unless the operator turns it on.
+	PublicList bool      `json:"public_list,omitempty"`
+	Storage    Storage   `json:"storage"`
+	Retention  Retention `json:"retention"`
+	Alerts     Alerts    `json:"alerts"`
+	Display    Display   `json:"display,omitzero"`
+	Map        Map       `json:"map,omitzero"`
+	Web        Web       `json:"web"`
 }
 
 // Map chooses the background of the map page. Source is "" (automatic: OpenStreetMap standalone, the host map when
@@ -120,6 +123,12 @@ type Remote struct {
 	// Decode is "ours" (their audio or IQ through this decoder) or "site" (the messages they already decoded).
 	Decode  string `json:"decode"`
 	Enabled bool   `json:"enabled"`
+	// Profile is the band of an OpenWebRX site the operator chose ("" = chosen by the receiver).
+	Profile string `json:"profile,omitempty"`
+	// AllowProfile is the profile the operator confirmed switching the site to; no other switch is made.
+	AllowProfile string `json:"allow_profile,omitempty"`
+	// ExtraSession lets this entry open a second session on a site another entry already listens to.
+	ExtraSession bool `json:"extra_session,omitempty"`
 }
 
 // Storage says where the messages are kept and how often RAM is written out (see the design: protecting the SD card).

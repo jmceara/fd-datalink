@@ -16,6 +16,7 @@ import (
 	"github.com/jmceara/fd-sdr/driver/rtlsdr"
 	"github.com/jmceara/fd-sdr/driver/rtltcp"
 	"github.com/jmceara/fd-sdr/driver/soapy"
+	"github.com/jmceara/fd-sdr/driver/spyserver"
 )
 
 // Opener opens the receiver a configured device names.
@@ -81,8 +82,11 @@ func managerOpener(m *device.Manager) Opener {
 			return rtltcp.Open(ctx, rtltcp.Options{Addr: d.URL, Rate: d.SampleRate})
 		case "iqfile":
 			return iqfile.Open(recordingOptions(d.URL))
-		case "spyserver", "sdrpp":
-			return nil, fmt.Errorf("%w: the %s driver arrives with the remote receivers", driver.ErrUnavailable, d.Driver)
+		case "spyserver":
+			// the server decimates: d.SampleRate asks for the lowest offered rate that holds the channels
+			return spyserver.Open(ctx, spyserver.Options{Addr: d.URL, Rate: d.SampleRate, ClientName: owner})
+		case "sdrpp":
+			return nil, fmt.Errorf("%w: no driver for an SDR++ server", driver.ErrUnavailable)
 		}
 		for _, en := range m.Snapshot() {
 			if d.Driver != "" && en.Info.Driver != "" && en.Info.Driver != d.Driver {

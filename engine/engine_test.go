@@ -2,7 +2,9 @@ package engine
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +15,7 @@ import (
 	"github.com/jmceara/fd-datalink/internal/siggen"
 	"github.com/jmceara/fd-datalink/message"
 	"github.com/jmceara/fd-datalink/store"
+	"github.com/jmceara/fd-sdr/driver"
 	"github.com/jmceara/fd-sdr/driver/iqfile"
 	"github.com/jmceara/fd-sdr/dsp"
 )
@@ -259,5 +262,29 @@ func TestDeviceFeedRefusesAChannelOutsideTheBand(t *testing.T) {
 	}
 	if len(e.Status().Channels) != 0 {
 		t.Fatal("no channel should have been registered")
+	}
+}
+
+// A remote server's rate need not be a multiple of the channel rate: the feed resamples.
+func TestDeviceFeedResamplesAnUnevenRate(t *testing.T) {
+	e, _, _ := newEngine(t, nil)
+	const rate = 64000
+	bb := siggen.Baseband(siggen.Block{Mode: '2', Addr: ".PR-RSM", Ack: 0x15, Label: "H1", BlockID: '3', Text: "3M01AG31234ODD RATE"},
+		siggen.Params{Rate: rate, SNRdB: 30, Lead: 8000, Tail: 16000})
+	nco, _ := dsp.NewNCO(rate, -12000) // the channel sits 12 kHz below the centre
+	mix := make([]complex64, len(bb))
+	nco.Process(mix, bb)
+	s := &blockSink{f: &DeviceFeed{Channels: []ChannelInfo{{ID: "u", FreqHz: 131_000_000 - 12000}}, Now: time.Now}, e: e}
+	pool := driver.NewPool(8 * len(mix))
+	b := pool.Get()
+	b.Format, b.Center, b.Rate = driver.FormatCF32, 131_000_000, rate
+	for i, v := range mix {
+		binary.LittleEndian.PutUint32(b.Samples[8*i:], math.Float32bits(real(v)))
+		binary.LittleEndian.PutUint32(b.Samples[8*i+4:], math.Float32bits(imag(v)))
+	}
+	s.Push(b)
+	defer s.drop()
+	if st := e.Channel("u").Stats(); st.Blocks != 1 {
+		t.Fatalf("not decoded through the resampler: %+v", st)
 	}
 }

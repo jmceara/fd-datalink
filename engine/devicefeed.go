@@ -34,12 +34,14 @@ type DeviceFeed struct {
 }
 
 type chain struct {
-	in   *Input
-	nco  *dsp.NCO
-	fir  *dsp.FIRDecimator
-	mix  []complex64
-	out  []complex64
-	rate float64
+	in        *Input
+	nco       *dsp.NCO
+	fir       *dsp.FIRDecimator
+	res       *dsp.Arbitrary // set when the device's rate is no multiple of ChannelRate
+	mix       []complex64
+	out       []complex64
+	resampled []complex64
+	rate      float64
 }
 
 // Run implements Feed.
@@ -153,6 +155,13 @@ func (s *blockSink) Push(b *driver.Block) {
 		out := c.out[:0:cap(c.out)]
 		out = out[:cap(out)]
 		no, _ := c.fir.Process(out, mix)
+		if c.res != nil && no > 0 {
+			if need := c.res.OutputsFor(no); cap(c.resampled) < need {
+				c.resampled = make([]complex64, need+2)
+			}
+			no, _ = c.res.Process(c.resampled[:cap(c.resampled)], out[:no])
+			out = c.resampled[:cap(c.resampled)]
+		}
 		if no > 0 {
 			c.in.IQ(out[:no], at)
 		}
@@ -162,14 +171,21 @@ func (s *blockSink) Push(b *driver.Block) {
 // build designs one chain per channel from the first block's real center and rate.
 func (s *blockSink) build(b *driver.Block) error {
 	rate := float64(b.Rate)
-	if rate <= 0 || int(rate)%ChannelRate != 0 {
-		return fmt.Errorf("sample rate %d is not a multiple of %d", b.Rate, ChannelRate)
+	if rate < ChannelRate {
+		return fmt.Errorf("sample rate %d is below %d", b.Rate, ChannelRate)
 	}
 	if s.f.OnTuned != nil {
 		s.f.OnTuned(b.Center, b.Rate)
 	}
-	dec := int(rate) / ChannelRate
-	taps, err := dsp.Lowpass(dsp.LowpassSpec{SampleRate: rate, PassbandHz: 4500, TransitionHz: 3500, AttenuationDB: 60})
+	// A rate that is a multiple of ChannelRate is decimated exactly. Any other (a remote server's) is decimated to
+	// about twice the channel rate and resampled from there.
+	dec, exact := b.Rate/ChannelRate, b.Rate%ChannelRate == 0
+	transition := 3500.0
+	if !exact {
+		dec = max(b.Rate/(2*ChannelRate), 1)
+		transition = min(3500, max(float64(b.Rate)/float64(dec)/2-4500, 1000))
+	}
+	taps, err := dsp.Lowpass(dsp.LowpassSpec{SampleRate: rate, PassbandHz: 4500, TransitionHz: transition, AttenuationDB: 60})
 	if err != nil {
 		return err
 	}
@@ -197,7 +213,13 @@ func (s *blockSink) build(b *driver.Block) error {
 		if err != nil {
 			return err
 		}
-		s.chains = append(s.chains, &chain{in: in, nco: nco, fir: fir, rate: rate})
+		c := &chain{in: in, nco: nco, fir: fir, rate: rate}
+		if !exact {
+			if c.res, err = dsp.NewArbitrary(ChannelRate*float64(dec)/rate, dsp.DefaultResamplerSpec); err != nil {
+				return err
+			}
+		}
+		s.chains = append(s.chains, c)
 	}
 	if len(s.chains) == 0 {
 		return fmt.Errorf("no channel lies inside the receiver band (center %d, rate %d)", b.Center, b.Rate)

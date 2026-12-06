@@ -21,9 +21,11 @@ import (
 	"github.com/jmceara/fd-datalink/config"
 	"github.com/jmceara/fd-datalink/engine"
 	"github.com/jmceara/fd-datalink/output"
+	"github.com/jmceara/fd-datalink/remote"
 	"github.com/jmceara/fd-datalink/store"
 	"github.com/jmceara/fd-datalink/web"
 	"github.com/jmceara/fd-sdr/device"
+	"github.com/jmceara/fd-sdr/driver"
 	"github.com/jmceara/fd-sdr/share"
 )
 
@@ -53,6 +55,12 @@ type Options struct {
 	Version    string
 	// Storage, when non-nil, is the host's policy.
 	Storage *StoragePolicy
+	// OpenRemote opens the IQ server of a remote receiver and returns its sample rate; nil connects over the
+	// network. RemoteDelays are the waits between attempts on a remote receiver (nil: remote.DefaultDelays).
+	OpenRemote   func(ctx context.Context, e config.Remote) (driver.Device, int, error)
+	RemoteDelays []time.Duration
+	// DirectoryURL replaces the public list of receivers (tests).
+	DirectoryURL string
 	// Opener opens a configured device; nil means the device manager with the native dongle drivers.
 	Opener Opener
 	// Sources are the device manager's sources; nil means the native drivers.
@@ -83,6 +91,9 @@ type Receiver struct {
 	// leases and periods belong to the devices of driver "shared" (under devMu).
 	leases  map[string]share.Lease
 	periods map[string][]api.SharePeriod
+	// remoteSt and again belong to the remote receivers (under devMu).
+	remoteSt map[string]*remoteStatus
+	again    map[string]int
 
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
@@ -140,6 +151,9 @@ func New(o Options) (*Receiver, error) {
 	ao.Store, ao.Engine = st, r.eng
 	ao.Outputs = r.out.Status
 	ao.Devices = r.deviceStates
+	ao.Remotes, ao.RestartRemote = r.remoteStates, r.restartRemote
+	dir := &remote.Directory{URL: o.DirectoryURL, UserAgent: r.userAgent(), Now: o.Now}
+	ao.Suggest = dir.Suggest
 	ao.HostMapURL = o.HostMapURL
 	ao.SharedAvailable = o.Shared != nil
 	ao.TestStorage = func(ctx context.Context, st config.Storage) error {
@@ -244,6 +258,7 @@ func (r *Receiver) Start(ctx context.Context) {
 	r.goroutine(func() { r.eng.Run(ctx) })
 	r.goroutine(func() { r.out.Run(ctx, r.eng) })
 	r.goroutine(func() { r.mgr.Run(ctx) })
+	r.goroutine(func() { r.countRemotes(ctx) })
 	for _, f := range r.o.Feeds {
 		f := f
 		r.goroutine(func() {
@@ -271,9 +286,12 @@ func (r *Receiver) goroutine(f func()) {
 
 // follow applies the configuration to the outputs and to the receivers whenever it changes.
 func (r *Receiver) follow(ctx context.Context) {
-	runs := map[string]*deviceRun{}
+	runs, remotes := map[string]*deviceRun{}, map[string]*deviceRun{}
 	defer func() {
 		for _, d := range runs {
+			d.stop()
+		}
+		for _, d := range remotes {
 			d.stop()
 		}
 	}()
@@ -287,6 +305,7 @@ func (r *Receiver) follow(ctx context.Context) {
 			r.out.Apply(c.Outputs)
 		}
 		r.syncDevices(ctx, c, runs)
+		r.syncRemotes(ctx, c, remotes)
 		select {
 		case <-ctx.Done():
 			return

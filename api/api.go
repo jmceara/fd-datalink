@@ -9,6 +9,8 @@
 //	PUT  api/channels/{id}             filter width of a channel
 //	GET  api/config, PUT api/config    datalink.json without its secrets; PUT replaces the sections it carries
 //	GET  api/ws/spectrum?device&width&fps   binary spectrum frames
+//	GET  api/remotes, POST api/remotes/{id}/restart   the remote receivers
+//	GET  api/remotes/directory?freq_hz=   public receivers to suggest (only when public_list is on)
 package api
 
 import (
@@ -27,6 +29,7 @@ import (
 	"github.com/jmceara/fd-datalink/engine"
 	"github.com/jmceara/fd-datalink/internal/pmtiles"
 	"github.com/jmceara/fd-datalink/output"
+	"github.com/jmceara/fd-datalink/remote"
 	"github.com/jmceara/fd-datalink/store"
 	"github.com/jmceara/fd-datalink/web/demo"
 	"github.com/jmceara/fd-sdr/plotkit"
@@ -70,6 +73,11 @@ type Options struct {
 	TestStorage func(ctx context.Context, s config.Storage) error
 	// Devices reports the state of the running receivers; nil lists none.
 	Devices func() []DeviceState
+	// Remotes reports the sessions with remote receivers and RestartRemote opens a new one for an entry that
+	// ended; Suggest asks the public list (only while the configuration turns it on). nil leaves them unanswered.
+	Remotes       func() []RemoteState
+	RestartRemote func(id string) bool
+	Suggest       func(ctx context.Context, freqHz int64, station *[2]float64) ([]remote.Suggestion, error)
 	// HostMapURL is the tile address (with {z}, {x}, {y}) of the map the host application shows; it is the default
 	// background when the instance is hosted.
 	HostMapURL string
@@ -131,6 +139,9 @@ func New(o Options) http.Handler {
 	h.mux.HandleFunc("GET /api/frequencies", h.frequencies)
 	h.mux.HandleFunc("POST /api/storage/test", h.storageTest)
 	h.mux.HandleFunc("GET /api/ws/messages", h.wsMessages)
+	h.mux.HandleFunc("GET /api/remotes", h.remotes)
+	h.mux.HandleFunc("POST /api/remotes/{id}/restart", h.restartRemote)
+	h.mux.HandleFunc("GET /api/remotes/directory", h.directory)
 	return h
 }
 

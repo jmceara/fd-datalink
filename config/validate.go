@@ -240,8 +240,13 @@ func (c *Config) validateRemotes(add adder) {
 		if r.FreqHz < low || r.FreqHz > high {
 			add(p+".freq_hz", "outside the band of this mode")
 		}
-		if !decoders[r.Decode] {
+		switch {
+		case !decoders[r.Decode]:
 			add(p+".decode", "must be ours or site")
+		case r.Decode == "ours" && r.Mode != "acars":
+			add(p+".decode", "only ACARS has a decoder of our own so far: use what the site decodes")
+		case r.Decode == "site" && r.Type != "openwebrx":
+			add(p+".decode", "an IQ server decodes nothing")
 		}
 	}
 }

@@ -19,7 +19,7 @@ delivers blocks whose check sequence and character parities are verified, correc
 unambiguous. The application layer reads what a message says: label descriptions and categories in three
 languages, the country of a registration, position reports, METAR/TAF/ATIS found in the text and decoded (the raw
 text is always kept), FANS-1/A CPDLC and ADS-C (ARINC 622, with its CRC checked), AFN logons, MIAM and media
-advisories; on the real recordings every ARINC 622 message passed its CRC and every CPDLC message decoded. The receiver runs end to end: dongles (or a recording, or an rtl_tcp server) feed the decoder, messages are
+advisories; on the real recordings every ARINC 622 message passed its CRC and every CPDLC message decoded. The receiver runs end to end: dongles (or a recording, or a [remote receiver](#remote-receivers)) feed the decoder, messages are
 stored (SQLite by default; MariaDB or PostgreSQL by configuration), kept in RAM and written out in batches so a
 small SD card is spared, searched and paged through the API, pushed live over a WebSocket, and sent out as
 acarsdec-format UDP, to airframes.io, over MQTT, to a daily JSON file or to a program. The web interface can be
@@ -89,6 +89,22 @@ network is not yours. A forgotten password is reset by deleting `web.auth.passwo
 `datalink.json` holds the station, receivers, channels, outputs, remote receivers, retention, alerts and the web
 server. A misspelt key is refused, edits made while the program runs are followed (except the listening address),
 and the file is written atomically, readable only by its owner where the system has file modes.
+
+## Remote receivers
+
+Messages can also come from receivers on the network, with no dongle here (Devices, "Remote receivers"):
+
+- **OpenWebRX / OpenWebRX+**: paste the link, `https://site:8073/#freq=131725000,secondary_mod=acars` fills the
+  frequency and the mode. Either the site's AM audio goes through this decoder (ACARS), or you take what the site
+  already decodes (also VDL2 and HFDL). Measured by replaying ten hours of real recordings as site audio: 955 of
+  960 reference messages with plain audio (the same as from IQ), 954 with compressed audio.
+- **SpyServer** and **rtl_tcp**: IQ over the network, decoded here. Only one narrow channel is asked for.
+
+A public receiver belongs to someone else and is shared. The program says who it is, never changes a receiver's
+band without your confirmation, stops when the site says it is full or the session is over, retries a dropped
+link with growing waits and then gives up, and opens one session per site unless you ask for another. Messages
+heard this way carry a REMOTE mark and the site's name. A list of public SpyServer receivers can be suggested; it
+is off by default and, when on, is read from airspy.com's directory.
 
 ## Sharing a dongle in a host application
 

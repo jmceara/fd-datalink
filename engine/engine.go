@@ -35,6 +35,7 @@ type ChannelInfo struct {
 	FreqHz     int64
 	SampleRate float64 // of the baseband the feed pushes: a multiple of 2400 samples/s with at least 4 per symbol
 	Number     int     // the receiver's own channel number, 0 when none
+	Station    string  // the remote site the channel is heard on, "" for a receiver of this station
 }
 
 // Event is one finished message, after the store assigned its id.
@@ -145,6 +146,13 @@ func (e *Engine) Input(info ChannelInfo) (*Input, error) {
 	return in, nil
 }
 
+// Channel returns the entry of a registered channel, or nil.
+func (e *Engine) Channel(id string) *Input {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.inputs[id]
+}
+
 // Remove forgets a channel (a feed that ended).
 func (e *Engine) Remove(in *Input) {
 	e.mu.Lock()
@@ -187,7 +195,11 @@ func (in *Input) onFrame(f *phy.Frame) {
 	in.mu.Lock()
 	t := in.t0.Add(time.Duration(float64(f.StartSample) / in.info.SampleRate * float64(time.Second)))
 	in.mu.Unlock()
-	m := message.FromFrame(f, message.Meta{Time: t, FreqHz: float64(in.info.FreqHz), Channel: in.info.Number})
+	meta := message.Meta{Time: t, FreqHz: float64(in.info.FreqHz), Channel: in.info.Number}
+	if in.info.Station != "" {
+		meta.Origin, meta.Station = message.OriginRemote, in.info.Station
+	}
+	m := message.FromFrame(f, meta)
 	in.e.frames.Add(1)
 	in.e.Ingest(m)
 }

@@ -19,7 +19,7 @@ satélite (Inmarsat Aero) estão planejados.
 fracos quando o resultado é inequívoco. A camada de aplicação lê o que a mensagem diz: descrição e categoria dos labels em três idiomas, o país da
 matrícula, relatórios de posição, METAR/TAF/ATIS encontrados no texto e decodificados (o texto cru é sempre
 mantido), CPDLC e ADS-C FANS-1/A (ARINC 622, com o CRC conferido), logon AFN, MIAM e avisos de mídia; nas gravações
-reais todas as mensagens ARINC 622 passaram no CRC e todas as de CPDLC foram decodificadas. O receptor funciona de ponta a ponta: dongles (ou uma gravação, ou um servidor rtl_tcp) alimentam o
+reais todas as mensagens ARINC 622 passaram no CRC e todas as de CPDLC foram decodificadas. O receptor funciona de ponta a ponta: dongles (ou uma gravação, ou um [receptor remoto](#receptores-remotos)) alimentam o
 decodificador, as mensagens são guardadas (SQLite por padrão; MariaDB ou PostgreSQL por configuração), ficam na RAM
 e vão ao disco em lotes para poupar o cartão SD, são pesquisadas e paginadas pela API, empurradas ao vivo por
 WebSocket e enviadas como UDP no formato do acarsdec, para o airframes.io, por MQTT, para um arquivo JSON diário ou
@@ -27,9 +27,9 @@ para um programa. A interface web pode ser percorrida com dados fictícios (`--d
 mensagens, aeronaves, mapa, canais com espectro e cascata, estatísticas, dispositivos, saídas e configurações, em
 inglês, português e espanhol, claro e escuro, no computador ou no celular. Sem `--demo` as telas Mensagens, Aeronaves, Mapa, Canais (espectro e cascata ao vivo), Estatísticas, Dispositivos (com receptores remotos), Saídas e Configurações (estação, alertas, banco de dados, proteção do cartão SD, mapa) já leem a API ao vivo (páginas de 20, 50 ou 100 vindas do servidor, aviso de
 "mensagens novas" quando você não está na primeira página, meteorologia decodificada junto do texto cru; o mapa
-desenha os ladrilhos do OpenStreetMap, de um servidor seu ou um fundo offline, sempre buscados por este servidor); as outras
-telas mostram os estados vazios até serem ligadas. O arquivo de configuração e o login funcionam; a
-maioria dos formulários das telas ainda não grava nele.
+desenha os ladrilhos do OpenStreetMap, de um servidor seu ou um fundo offline, sempre buscados por este servidor); os
+formulários de Dispositivos, Saídas e Configurações gravam no arquivo de configuração, e um valor recusado aparece
+junto do seu campo.
 
 O mapa também funciona sem internet: escolha "Arquivo offline (PMTiles)" nas Configurações (`map.source` =
 `pmtiles`, `map.file` = o arquivo, relativo ao arquivo de configuração). O arquivo precisa ter ladrilhos de imagem
@@ -92,6 +92,22 @@ O `datalink.json` guarda a estação, os receptores, canais, saídas, receptores
 servidor web. Chave escrita errada é recusada, edições feitas com o programa rodando são acompanhadas (menos o
 endereço de escuta), e o arquivo é gravado de forma atômica, legível só pelo dono onde o sistema tem permissões de
 arquivo.
+
+## Receptores remotos
+
+As mensagens também podem vir de receptores na rede, sem dongle aqui (Dispositivos, "Receptores remotos"):
+
+- **OpenWebRX / OpenWebRX+**: cole o link; `https://site:8073/#freq=131725000,secondary_mod=acars` preenche a
+  frequência e o modo. Ou o áudio AM do site passa por este decodificador (ACARS), ou você aproveita o que o site
+  já decodifica (também VDL2 e HFDL). Medido reproduzindo dez horas de gravações reais como áudio de site: 955 de
+  960 mensagens de referência com áudio sem compressão (o mesmo que a partir do IQ), 954 com áudio comprimido.
+- **SpyServer** e **rtl_tcp**: IQ pela rede, decodificado aqui. Só um canal estreito é pedido.
+
+Um receptor público é de outra pessoa e é compartilhado. O programa se identifica, nunca muda a faixa de um
+receptor sem a sua confirmação, para quando o site diz que está cheio ou que a sessão acabou, tenta de novo uma
+ligação caída com esperas crescentes e depois desiste, e abre uma sessão por site a menos que você peça outra. As
+mensagens ouvidas assim levam o selo REMOTO e o nome do site. Uma lista de receptores SpyServer públicos pode ser
+sugerida; vem desligada e, quando ligada, é lida do diretório do airspy.com.
 
 ## Dividir um dongle em uma aplicação hospedeira
 
