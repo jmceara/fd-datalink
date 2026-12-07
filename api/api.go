@@ -244,6 +244,8 @@ type DeviceCaps struct {
 	BiasTee       bool      `json:"bias_tee"`
 	BiasTeeLocked bool      `json:"bias_tee_locked,omitempty"`
 	PPM           bool      `json:"ppm"`
+	// DirectSample: the tuner can be bypassed (HF on the converter inputs).
+	DirectSample bool `json:"direct_sample,omitempty"`
 }
 
 // DeviceState is what the receiver supervisor knows about one device.

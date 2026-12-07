@@ -320,3 +320,23 @@ func TestValidate_DirectSampling(t *testing.T) {
 		}
 	}
 }
+
+func TestValidate_HFPlus(t *testing.T) {
+	for _, c := range []struct {
+		d  Device
+		ok bool
+	}{
+		{Device{Driver: "airspyhf", Gain: "auto"}, true},
+		{Device{Driver: "airspyhf", Gain: "auto", HFPlus: &HFPlus{AGCOff: true, AttenuationDB: 48, LNA: true}}, true},
+		{Device{Driver: "airspyhf", Gain: "auto", HFPlus: &HFPlus{AttenuationDB: 7}}, false},
+		{Device{Driver: "airspyhf", Gain: "20"}, false},
+		{Device{Driver: "rtlsdr", Gain: "auto", HFPlus: &HFPlus{}}, false},
+	} {
+		cfg := Default()
+		c.d.ID = "a"
+		cfg.Devices = []Device{c.d}
+		if err := cfg.Validate(); (err == nil) != c.ok {
+			t.Errorf("%+v %+v: %v", c.d, c.d.HFPlus, err)
+		}
+	}
+}

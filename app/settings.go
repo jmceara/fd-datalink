@@ -5,6 +5,7 @@ import (
 
 	"github.com/jmceara/fd-datalink/config"
 	"github.com/jmceara/fd-sdr/driver"
+	"github.com/jmceara/fd-sdr/driver/airspyhf"
 )
 
 // applySettings sends the configured gain, frequency correction and antenna feed to a receiver just opened. A
@@ -19,6 +20,9 @@ func (r *Receiver) applySettings(dev driver.Device, d config.Device) {
 	if v, err := strconv.ParseFloat(d.Gain, 64); err == nil {
 		g = driver.GainSpec{Mode: driver.GainDB, DB: v}
 	}
+	if d.Driver == "airspyhf" {
+		g = hfPlusGain(d.HFPlus)
+	}
 	report("gain", dev.SetGain(g))
 	if d.PPM != 0 {
 		report("ppm", dev.SetPPM(d.PPM))
@@ -27,6 +31,29 @@ func (r *Receiver) applySettings(dev driver.Device, d config.Device) {
 	if d.BiasTee || d.Driver == "rtltcp" {
 		report("bias-tee", dev.SetBiasTee(d.BiasTee))
 	}
+}
+
+// hfPlusGain is the whole front end of an Airspy HF+ in one GainSpec, so a reconnection restores all of it.
+func hfPlusGain(h *config.HFPlus) driver.GainSpec {
+	var c config.HFPlus
+	if h != nil {
+		c = *h
+	}
+	flag := func(on bool, v float64) float64 {
+		if on {
+			return v
+		}
+		return 0
+	}
+	s := map[string]float64{
+		airspyhf.StageAGC:       flag(!c.AGCOff, 1),
+		airspyhf.StageThreshold: flag(c.AGCThresholdHigh, 1),
+		airspyhf.StageLNA:       flag(c.LNA, 6),
+	}
+	if c.AGCOff {
+		s[airspyhf.StageATT] = float64(c.AttenuationDB)
+	}
+	return driver.GainSpec{Mode: driver.GainStages, Stages: s}
 }
 
 // applyDirectSampling selects the input of an RTL-SDR before anything else is set: the configured one, or the

@@ -126,3 +126,17 @@ func TestDirectSampling_AutomaticAndForced(t *testing.T) {
 		}
 	}
 }
+
+func TestHFPlusGain(t *testing.T) {
+	def := hfPlusGain(nil)
+	if def.Mode != driver.GainStages || def.Stages["AGC"] != 1 || def.Stages["LNA"] != 0 || def.Stages["AGC_THRESHOLD"] != 0 {
+		t.Fatalf("default %+v", def)
+	}
+	if _, ok := def.Stages["ATT"]; ok {
+		t.Fatal("an attenuation would switch the AGC off")
+	}
+	man := hfPlusGain(&config.HFPlus{AGCOff: true, AttenuationDB: 18, LNA: true, AGCThresholdHigh: true})
+	if man.Stages["AGC"] != 0 || man.Stages["ATT"] != 18 || man.Stages["LNA"] != 6 || man.Stages["AGC_THRESHOLD"] != 1 {
+		t.Fatalf("manual %+v", man)
+	}
+}

@@ -202,7 +202,7 @@
   <!-- devices -->
   <section data-panel="devices" data-needs-data data-live hidden>
     <div class="row filters" data-live-only>
-      <div class="field"><label for="dvDriver" data-i18n="dev.driver">Driver</label><select id="dvDriver"><option value="rtlsdr">RTL-SDR</option><option value="airspy">Airspy</option><option value="soapy">SoapySDR</option><option value="rtltcp">rtl_tcp</option><option value="spyserver">SpyServer</option><option value="iqfile">IQ file</option><option value="shared" id="dvShared" disabled hidden data-i18n="dev.driver_shared">Shared with the voice receiver</option></select></div>
+      <div class="field"><label for="dvDriver" data-i18n="dev.driver">Driver</label><select id="dvDriver"><option value="rtlsdr">RTL-SDR</option><option value="airspy">Airspy</option><option value="airspyhf">Airspy HF+</option><option value="soapy">SoapySDR</option><option value="rtltcp">rtl_tcp</option><option value="spyserver">SpyServer</option><option value="iqfile">IQ file</option><option value="shared" id="dvShared" disabled hidden data-i18n="dev.driver_shared">Shared with the voice receiver</option></select></div>
       <div class="field grow"><label for="dvUrl" data-i18n="dev.address">Address or serial</label><input type="text" id="dvUrl" class="mono"></div>
       <div class="field" id="dvTimeShareField" hidden><label><input type="checkbox" id="dvTimeShare"> <span data-i18n="dev.timeshare">Allow taking turns (far fewer messages)</span></label></div>
       <button class="btn sm primary end" type="button" id="dvAdd" data-i18n="app.add">+ Add</button>

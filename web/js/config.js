@@ -162,10 +162,13 @@
 
   var calib = {}; // the calibration box of a device: { freq, text, ppm, busy }
   var PLAN_RATES = [240000, 1200000, 1920000, 2400000], RATE_STEP = 12000, NO_SETTINGS = { shared: 1 };
+  // the Airspy HF+ rates offered while the receiver has not told its own; its attenuator goes in 6 dB steps
+  var HF_RATES = [192000, 384000, 456000, 768000, 912000], HF_ATT_MAX = 48, HF_ATT_STEP = 6;
 
   // ratesOf lists the sample rates a receiver may be fixed at: multiples of the channel rate.
   function ratesOf(dv, caps) {
-    var list = dv.driver === "airspy" && caps && caps.sample_rates ? caps.sample_rates : PLAN_RATES;
+    var hf = dv.driver === "airspyhf", own = (hf || dv.driver === "airspy") && caps && caps.sample_rates;
+    var list = own ? caps.sample_rates : hf ? HF_RATES : PLAN_RATES;
     list = list.filter(function (r) { return r % RATE_STEP === 0; });
     if (dv.sample_rate && list.indexOf(dv.sample_rate) < 0) list = list.concat([dv.sample_rate]);
     return list.slice().sort(function (a, b) { return a - b; });
@@ -183,6 +186,27 @@
       '><span class="tr"></span><span>' + esc(DL.t(label)) + "</span></label>" + hint(help) + "</div>";
   }
 
+  function gainFields(dv) {
+    var manual = dv.gain && dv.gain !== "auto", mode = manual ? "manual" : "auto";
+    return field(dv, "gain_mode", "dev.gain", "<select" + attrs(dv, "gain_mode") + ">" + option("auto", mode, DL.t("dev.gain_auto")) + option("manual", mode, DL.t("dev.gain_manual")) + "</select>", "dev.gain_help") +
+      field(dv, "gain", "dev.gain_db", '<input type="number" step="0.1" min="0" max="100"' + attrs(dv, "gain") + ' value="' + esc(manual ? dv.gain : "") + '">', "dev.gain_db_help");
+  }
+
+  // The HF+ has no overall gain: its AGC, the AGC threshold and the attenuator (only with the AGC off).
+  function hfPlusFields(dv) {
+    var h = dv.hfplus || {}, thr = h.agc_threshold_high ? "high" : "low", att = "";
+    for (var db = 0; db <= HF_ATT_MAX; db += HF_ATT_STEP) att += option(db, h.attenuation_db || 0, db + " dB");
+    return field(dv, "hf_threshold", "dev.hf_threshold", "<select" + attrs(dv, "hf_threshold") + (h.agc_off ? " disabled" : "") + ">" + option("low", thr, DL.t("dev.hf_thr_low")) + option("high", thr, DL.t("dev.hf_thr_high")) + "</select>", "dev.hf_threshold_help") +
+      field(dv, "hf_att", "dev.hf_att", "<select" + attrs(dv, "hf_att") + (h.agc_off ? "" : " disabled") + ">" + att + "</select>", "dev.hf_att_help");
+  }
+
+  // directField chooses between the tuner and the converter inputs of an RTL-SDR; empty = automatic.
+  function directField(dv) {
+    var v = dv.direct_sampling || "";
+    return field(dv, "direct_sampling", "dev.direct", "<select" + attrs(dv, "direct_sampling") + ">" + option("", v, DL.t("dev.direct_auto")) + option("off", v, DL.t("dev.direct_off")) +
+      option("i", v, DL.t("dev.direct_i")) + option("q", v, DL.t("dev.direct_q")) + "</select>", "dev.direct_help");
+  }
+
   // settingsOf is the form of one receiver: only what its driver can do.
   function settingsOf(dv, caps) {
     if (NO_SETTINGS[dv.driver]) {
@@ -191,21 +215,24 @@
     var file = dv.driver === "iqfile", remote = /^(rtltcp|spyserver|sdrpp)$/.test(dv.driver), where = file || remote ? "url" : "serial";
     var out = field(dv, where, file || remote ? "dev.url" : "dev.serial", '<input type="text" class="mono"' + attrs(dv, where) + ' value="' + esc(dv[where] || "") + '">', file || remote ? "" : "dev.serial_help");
     if (file) return out;
-    var manual = dv.gain && dv.gain !== "auto", gains = caps && caps.gains_db || [];
-    var grid = field(dv, "gain_mode", "dev.gain", "<select" + attrs(dv, "gain_mode") + ">" + option("auto", manual ? "manual" : "auto", DL.t("dev.gain_auto")) + option("manual", manual ? "manual" : "auto", DL.t("dev.gain_manual")) + "</select>", "dev.gain_help");
-    grid += field(dv, "gain", "dev.gain_db", '<input type="number" step="0.1" min="0" max="100"' + attrs(dv, "gain") + ' value="' + esc(manual ? dv.gain : "") + '">',
-      "dev.gain_db_help");
+    var hfplus = dv.driver === "airspyhf", rtl = /^(rtlsdr|rtltcp)$/.test(dv.driver), gains = caps && caps.gains_db || [];
+    var grid = hfplus ? hfPlusFields(dv) : gainFields(dv);
+    if (rtl && (!caps || caps.direct_sample)) grid += directField(dv);
     grid += field(dv, "ppm", "dev.ppm", '<input type="number" step="1" min="-1000" max="1000"' + attrs(dv, "ppm") + ' value="' + esc(dv.ppm || 0) + '">', "dev.ppm_help");
     grid += field(dv, "sample_rate", "dev.rate", "<select" + attrs(dv, "sample_rate") + ">" + option(0, dv.sample_rate || 0, DL.t("dev.rate_auto")) +
       ratesOf(dv, caps).map(function (r) { return option(r, dv.sample_rate, DL.num(String(r / 1e6)) + " MS/s"); }).join("") + "</select>", "dev.rate_help");
     out += '<div class="form-grid-2">' + grid + "</div>";
     if (gains.length) out += '<span class="hint">' + esc(DL.t("dev.gain_range", { lo: gains[0], hi: gains[gains.length - 1], n: gains.length })) + "</span>";
+    if (hfplus) {
+      var h = dv.hfplus || {};
+      out += toggle(dv, "hf_agc", "dev.hf_agc", "dev.hf_agc_help", !h.agc_off, false) + toggle(dv, "hf_lna", "dev.hf_lna", "dev.hf_lna_help", h.lna, false);
+    }
     var locked = !!(caps && caps.bias_tee_locked);
     if (dv.driver !== "spyserver" && (!caps || caps.bias_tee || locked)) out += toggle(dv, "bias_tee", "dev.bias", locked ? "dev.bias_locked" : "dev.bias_help", locked || dv.bias_tee, locked);
-    if (/^(rtlsdr|rtltcp)$/.test(dv.driver)) out += toggle(dv, "smart_gain", "dev.smart_gain", "dev.smart_gain_help", dv.smart_gain !== false, false);
+    if (rtl) out += toggle(dv, "smart_gain", "dev.smart_gain", "dev.smart_gain_help", dv.smart_gain !== false, false);
     if (!caps || caps.ppm) out += toggle(dv, "ppm_tracking", "dev.ppm_track", "dev.ppm_track_help", dv.ppm_tracking !== false, false);
-    if (dv.driver !== "airspy") out += toggle(dv, "iq_correction", "dev.iq", "dev.iq_help", dv.iq_correction !== false, false);
-    if (/^(rtlsdr|airspy|soapy|rtltcp)$/.test(dv.driver)) out += toggle(dv, "allow_time_share", "dev.turns", "dev.turns_help", dv.allow_time_share, false);
+    if (!/^airspy(hf)?$/.test(dv.driver)) out += toggle(dv, "iq_correction", "dev.iq", "dev.iq_help", dv.iq_correction !== false, false);
+    if (/^(rtlsdr|airspy|airspyhf|soapy|rtltcp)$/.test(dv.driver)) out += toggle(dv, "allow_time_share", "dev.turns", "dev.turns_help", dv.allow_time_share, false);
     return out + calibrationOf(dv);
   }
 
@@ -287,9 +314,22 @@
     else if (key === "ppm") x.ppm = Math.round(+v) || 0;
     else if (key === "sample_rate") x.sample_rate = +v || 0;
     else if (key === "smart_gain" || key === "ppm_tracking" || key === "iq_correction") { if (v) delete x[key]; else x[key] = false; }
-    else if (key === "serial" || key === "url") { if (v) x[key] = v; else delete x[key]; }
+    else if (key.indexOf("hf_") === 0) setHFPlus(x, key, v);
+    else if (key === "serial" || key === "url" || key === "direct_sampling") { if (v) x[key] = v; else delete x[key]; }
     else x[key] = v; // bias_tee, allow_time_share
   }
+
+  // setHFPlus keeps only what differs from the HF+ default (AGC on, low threshold, no attenuator, no LNA).
+  function setHFPlus(x, key, v) {
+    var h = x.hfplus || {};
+    if (key === "hf_agc") h.agc_off = !v;
+    else if (key === "hf_threshold") h.agc_threshold_high = v === "high";
+    else if (key === "hf_att") h.attenuation_db = +v || 0;
+    else h.lna = v;
+    Object.keys(h).forEach(function (k) { if (!h[k]) delete h[k]; });
+    if (Object.keys(h).length) x.hfplus = h; else delete x.hfplus;
+  }
+  DL.deviceForm = { html: settingsOf, set: setDevice };
 
   function changeDevice(el) {
     var id = el.getAttribute("data-id"), key = el.getAttribute("data-dvk");

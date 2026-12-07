@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -158,9 +159,47 @@ type Plan struct {
 	Skipped []string
 }
 
+// ratesFor are the sample rates the planner chooses from, ascending: for a receiver that lists discrete rates only
+// (Airspy, Airspy HF+) its own that hold a whole number of channel samples, else planRates.
+func ratesFor(caps driver.Capabilities) []int {
+	if caps.RateMin != 0 || caps.RateMax != 0 {
+		return planRates
+	}
+	var out []int
+	for _, r := range caps.SampleRates {
+		if r > 0 && r%engine.ChannelRate == 0 {
+			out = append(out, r)
+		}
+	}
+	if len(out) == 0 {
+		return planRates
+	}
+	slices.Sort(out)
+	return out
+}
+
+// widestRate is the rate taken when the channels do not fit anyway: the largest up to maxPlanRate, which a small
+// computer keeps up with, or the lowest offered.
+func widestRate(rates []int) int {
+	best := rates[0]
+	for _, r := range rates {
+		if r <= maxPlanRate {
+			best = r
+		}
+	}
+	return best
+}
+
+const maxPlanRate = 2400000
+
 // PlanDevice chooses the center and the sample rate that cover every channel the device carries. A device
 // with a fixed sample rate keeps it; channels outside that span are skipped, never silently moved.
 func PlanDevice(d config.Device, chans []config.Channel) (Plan, error) {
+	return planWith(d, chans, planRates)
+}
+
+// planWith is PlanDevice with the rates the receiver offers.
+func planWith(d config.Device, chans []config.Channel, rates []int) (Plan, error) {
 	var p Plan
 	if len(chans) == 0 {
 		return p, errors.New("no channels")
@@ -174,7 +213,7 @@ func PlanDevice(d config.Device, chans []config.Channel) (Plan, error) {
 	need := int(hi-lo) + 2*guardHz + 4*int(width)
 	rate := d.SampleRate
 	if rate == 0 {
-		for _, r := range planRates {
+		for _, r := range rates {
 			if r >= need {
 				rate = r
 				break
@@ -182,7 +221,7 @@ func PlanDevice(d config.Device, chans []config.Channel) (Plan, error) {
 		}
 	}
 	if rate == 0 {
-		rate = planRates[len(planRates)-1]
+		rate = widestRate(rates)
 	}
 	if rate%engine.ChannelRate != 0 {
 		return p, fmt.Errorf("sample rate %d is not a multiple of %d", rate, engine.ChannelRate)
@@ -200,7 +239,7 @@ func PlanDevice(d config.Device, chans []config.Channel) (Plan, error) {
 	groups := share.Group(freqs, half, keepOffHz)
 	turns := len(groups) > 1 && d.AllowTimeShare && canTakeTurns(d.Driver)
 	if turns && d.SampleRate == 0 {
-		rate = planRates[len(planRates)-1]
+		rate = widestRate(rates)
 		half = int64(rate/2) - guardHz - width
 		groups = share.Group(freqs, half, keepOffHz)
 	}

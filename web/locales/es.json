@@ -580,5 +580,21 @@
   "dev.found_free": "Libre",
   "dev.found_lost": "Desconectado",
   "dev.found_busy": "En uso por {owner}",
-  "dev.found_dup": "Otro dongle tiene el mismo serial"
+  "dev.found_dup": "Otro dongle tiene el mismo serial",
+  "dev.direct": "Muestreo directo (HF)",
+  "dev.direct_help": "Automático usa la entrada del convertidor solo por debajo del rango del sintonizador; ahí no hay ganancia del sintonizador. Un RTL-SDR Blog V3 usa el ramal Q.",
+  "dev.direct_auto": "Automático (recomendado)",
+  "dev.direct_off": "Desactivado",
+  "dev.direct_i": "Ramal I",
+  "dev.direct_q": "Ramal Q",
+  "dev.hf_agc": "Ganancia automática (AGC)",
+  "dev.hf_agc_help": "El receptor ajusta su propio nivel. Desactívela para elegir el atenuador.",
+  "dev.hf_threshold": "Umbral del AGC",
+  "dev.hf_threshold_help": "Alto deja entrar señales más fuertes antes de que el AGC baje el nivel.",
+  "dev.hf_thr_low": "Bajo",
+  "dev.hf_thr_high": "Alto",
+  "dev.hf_att": "Atenuador",
+  "dev.hf_att_help": "Con el AGC desactivado. Súbalo cuando las estaciones fuertes saturen el receptor.",
+  "dev.hf_lna": "Preamplificador (LNA)",
+  "dev.hf_lna_help": "Suma 6 dB. Útil con una antena pequeña; déjelo apagado con una grande."
 }

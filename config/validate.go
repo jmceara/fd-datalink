@@ -155,6 +155,17 @@ func (c *Config) validateDevices(add adder) map[string]bool {
 				add(p+".gain", `must be "auto" or 0..100 dB`)
 			}
 		}
+		if h := d.HFPlus; h != nil {
+			if d.Driver != "airspyhf" {
+				add(p+".hfplus", "only an Airspy HF+ has these settings")
+			}
+			if h.AttenuationDB < 0 || h.AttenuationDB > 48 || h.AttenuationDB%6 != 0 {
+				add(p+".hfplus.attenuation_db", "0 to 48 in steps of 6")
+			}
+		}
+		if d.Driver == "airspyhf" && d.Gain != "auto" {
+			add(p+".gain", `must be "auto": the Airspy HF+ is set with hfplus`)
+		}
 		if !directModes[d.DirectSampling] {
 			add(p+".direct_sampling", `must be empty (automatic), "off", "i" or "q"`)
 		} else if d.DirectSampling != "" && d.Driver != "rtlsdr" && d.Driver != "rtltcp" {

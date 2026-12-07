@@ -75,6 +75,9 @@ type Device struct {
 	Gain       string `json:"gain"`        // "auto" or dB as text ("38.6")
 	PPM        int    `json:"ppm"`
 	BiasTee    bool   `json:"bias_tee"`
+	// HFPlus are the front-end settings of an Airspy HF+ (driver airspyhf, whose gain stays "auto"); absent = the
+	// AGC with its low threshold, no preamplifier.
+	HFPlus *HFPlus `json:"hfplus,omitempty"`
 	// DirectSampling chooses the input of an RTL-SDR (local or rtl_tcp): empty = automatic (the ADC's Q input below
 	// the tuner's range, on units with no converter), "off" (always the tuner), "i" or "q" (that ADC input).
 	DirectSampling string `json:"direct_sampling,omitempty"`
@@ -90,6 +93,18 @@ type Device struct {
 	// PPMTracking follows the slow drift of the receiver's reference from the transmissions it decodes and adjusts
 	// the correction (at most 2 ppm a day) on top of PPM. Absent = on.
 	PPMTracking *bool `json:"ppm_tracking,omitempty"`
+}
+
+// HFPlus is the front end of an Airspy HF+.
+type HFPlus struct {
+	// AGCOff switches the HF AGC off; the attenuator then holds AttenuationDB.
+	AGCOff bool `json:"agc_off,omitempty"`
+	// AGCThresholdHigh makes the AGC start attenuating at a higher level.
+	AGCThresholdHigh bool `json:"agc_threshold_high,omitempty"`
+	// AttenuationDB is 0..48 in steps of 6, used while the AGC is off.
+	AttenuationDB int `json:"attenuation_db,omitempty"`
+	// LNA switches the 6 dB preamplifier on.
+	LNA bool `json:"lna,omitempty"`
 }
 
 // IQCorrectionOn reports whether the receiver corrects this device's IQ.

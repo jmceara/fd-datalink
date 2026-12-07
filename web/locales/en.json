@@ -580,5 +580,21 @@
   "dev.found_free": "Free",
   "dev.found_lost": "Unplugged",
   "dev.found_busy": "Used by {owner}",
-  "dev.found_dup": "Another dongle has the same serial"
+  "dev.found_dup": "Another dongle has the same serial",
+  "dev.direct": "Direct sampling (HF)",
+  "dev.direct_help": "Automatic uses the converter input only below the range of the tuner; there it has no tuner gain. An RTL-SDR Blog V3 uses the Q branch.",
+  "dev.direct_auto": "Automatic (recommended)",
+  "dev.direct_off": "Off",
+  "dev.direct_i": "I branch",
+  "dev.direct_q": "Q branch",
+  "dev.hf_agc": "Automatic gain (AGC)",
+  "dev.hf_agc_help": "The receiver sets its own level. Turn it off to choose the attenuator.",
+  "dev.hf_threshold": "AGC threshold",
+  "dev.hf_threshold_help": "High lets stronger signals in before the AGC lowers the level.",
+  "dev.hf_thr_low": "Low",
+  "dev.hf_thr_high": "High",
+  "dev.hf_att": "Attenuator",
+  "dev.hf_att_help": "With the AGC off. Raise it when strong stations overload the receiver.",
+  "dev.hf_lna": "Preamplifier (LNA)",
+  "dev.hf_lna_help": "Adds 6 dB. Useful with a small antenna; leave it off with a large one."
 }

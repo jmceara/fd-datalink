@@ -87,6 +87,29 @@ eq(DL.cfgPath.get(doc, "a.c.d"), 2, "getp");
 eq(DL.cfgPath.get(doc, "x.y"), undefined, "getp on a missing path");
 eq(DL.parseLink("https://rx.example:8073/#freq=131725000,secondary_mod=acars"), { url: "https://rx.example:8073/", freq: 131725000, mode: "acars" }, "link");
 eq(DL.parseLink("spy.example:5555"), { url: "spy.example:5555" }, "plain address");
+
+// the receiver form: only what the driver can do, and the ranges the receiver tells
+const has = (h, k) => h.indexOf('data-dvk="' + k + '"') >= 0;
+const hf = { id: "airspyhf1", driver: "airspyhf", enabled: true, gain: "auto" };
+const keys = ["hf_agc", "hf_threshold", "hf_att", "hf_lna", "ppm", "bias_tee", "gain", "gain_mode", "iq_correction", "direct_sampling", "smart_gain"];
+eq(keys.filter((k) => has(DL.deviceForm.html(hf, null), k)), ["hf_agc", "hf_threshold", "hf_att", "hf_lna", "ppm", "bias_tee"], "HF+ form");
+const form = DL.deviceForm.html(hf, { sample_rates: [912000, 768000, 256000], bias_tee: false, ppm: true });
+eq([has(form, "bias_tee"), form.includes('value="768000"'), form.includes('value="256000"'), form.includes('value="2400000"')], [false, true, false, false], "HF+ capabilities");
+const box = (on) => ({ type: "checkbox", checked: on }), pick = (v) => ({ type: "select-one", value: v });
+DL.deviceForm.set(hf, "hf_agc", box(false));
+DL.deviceForm.set(hf, "hf_att", pick("12"));
+DL.deviceForm.set(hf, "hf_lna", box(true));
+eq(hf.hfplus, { agc_off: true, attenuation_db: 12, lna: true }, "HF+ settings stored");
+DL.deviceForm.set(hf, "hf_agc", box(true));
+DL.deviceForm.set(hf, "hf_att", pick("0"));
+DL.deviceForm.set(hf, "hf_lna", box(false));
+eq("hfplus" in hf, false, "HF+ defaults are not stored");
+const rtl = { id: "dongle1", driver: "rtlsdr", enabled: true };
+eq([has(DL.deviceForm.html(rtl, null), "direct_sampling"), has(DL.deviceForm.html(rtl, { direct_sample: false }), "direct_sampling"), has(DL.deviceForm.html(rtl, null), "hf_agc")], [true, false, false], "direct sampling offered");
+DL.deviceForm.set(rtl, "direct_sampling", pick("q"));
+eq(rtl.direct_sampling, "q", "direct sampling stored");
+DL.deviceForm.set(rtl, "direct_sampling", pick(""));
+eq("direct_sampling" in rtl, false, "automatic is not stored");
 console.log("ok");
 `
 

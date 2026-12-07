@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/jmceara/fd-datalink/api"
@@ -104,6 +105,9 @@ func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []confi
 			dev, err = r.o.Opener.Open(ctx, o)
 		}
 		if err == nil {
+			if lease == nil && d.Driver != "iqfile" && d.Driver != "spyserver" {
+				plan = r.replan(d, chans, plan, dev.Capabilities())
+			}
 			if lease == nil {
 				r.applyDirectSampling(dev, d, plan.Center)
 			}
@@ -171,9 +175,27 @@ func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []confi
 	}
 }
 
+// replan makes the plan again with the rates the open receiver offers, when it does not offer the planned one; if no
+// plan can be made the first one stands and the receiver's refusal is what the operator reads.
+func (r *Receiver) replan(d config.Device, chans []config.Channel, plan Plan, caps driver.Capabilities) Plan {
+	rates := ratesFor(caps)
+	if d.SampleRate != 0 || slices.Contains(rates, plan.Rate) {
+		return plan
+	}
+	p, err := planWith(d, chans, rates)
+	if err != nil {
+		r.o.Logf("device %s: %v", d.ID, err)
+		return plan
+	}
+	for _, s := range p.Skipped {
+		r.o.Logf("device %s: %s", d.ID, s)
+	}
+	return p
+}
+
 // capsOf is what the interface needs to know of a receiver.
 func capsOf(c driver.Capabilities) *api.DeviceCaps {
-	return &api.DeviceCaps{GainsDB: c.GainsDB, SampleRates: c.SampleRates, BiasTee: c.BiasTee, BiasTeeLocked: c.BiasTeeLocked, PPM: c.PPM}
+	return &api.DeviceCaps{GainsDB: c.GainsDB, SampleRates: c.SampleRates, BiasTee: c.BiasTee, BiasTeeLocked: c.BiasTeeLocked, PPM: c.PPM, DirectSample: c.DirectSample}
 }
 
 func (r *Receiver) holdTuning(id string, t *tuning) {

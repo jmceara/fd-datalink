@@ -92,7 +92,11 @@ go run ./cmd/datalink                 # the empty interface, with ./datalink.jso
 An **RTL-SDR Blog V3** receives HF through direct sampling. `direct_sampling` of a device (local dongle or rtl_tcp) is
 automatic when empty (the Q input below 24 MHz; a V4 uses its own converter and is left alone), or `off`, `i`, `q`.
 There is no tuner gain on that input, and above 14.4 MHz the ADC overlaps two images. An **Airspy HF+** uses its own
-driver (`airspyhf`).
+driver (`airspyhf`); it has no overall gain (`gain` stays `auto`) and its front end is `hfplus`: `agc_off`,
+`agc_threshold_high`, `attenuation_db` (0 to 48 in steps of 6, with the AGC off) and `lna`.
+
+All of it is edited in the **Devices** tab, which offers only what the receiver can do. Once the receiver is open, the
+sample rate is planned among the rates it reports.
 
 ## Preparing the computer
 
