@@ -131,6 +131,10 @@ leva cada canal; com mais de um receptor ligado, um canal sem receptor escolhido
 Nenhum dongle é usado antes de você adicioná-lo e ligá-lo (Dispositivos): detectar um nunca o tira de outro
 programa.
 
+Dispositivos lista os receptores encontrados no computador, cada um com o número de série e um botão "Usar";
+"Procurar de novo" acha o que acabou de ser conectado. Um dongle que abre mas não entrega amostras por 10 segundos
+aparece com erro e é aberto de novo; se continuar mudo, desconecte e conecte outra vez.
+
 ## Receptores remotos
 
 As mensagens também podem vir de receptores na rede, sem dongle aqui (Dispositivos, "Receptores remotos"):

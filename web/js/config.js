@@ -243,6 +243,42 @@
     }).join("") || '<p class="muted">' + esc(DL.t("dev.none")) + "</p>";
   }
 
+  // ---- Receivers found on this computer --------------------------------------------------------------------------------
+
+  var found = [];
+
+  // sameUnit: the entry names this unit (the receiver's own rule: serial, then id, key or url).
+  function sameUnit(x, u) {
+    if (x.driver && u.driver && x.driver !== u.driver) return false;
+    return !!(x.serial && u.serial === x.serial) || u.id === x.id || u.key === x.id || !!(x.url && u.id === x.url);
+  }
+
+  // entryFor is the configuration of a found unit (antenna power off). One without a serial, and any SoapySDR
+  // one, keeps its driver id in url: that id is not a valid entry name.
+  function entryFor(u, list) {
+    var o = { id: newId(u.driver === "rtlsdr" ? "dongle" : u.driver, list), driver: u.driver, enabled: true, sample_rate: 0, gain: "auto", ppm: 0, bias_tee: false };
+    if (u.serial) o.serial = u.serial;
+    if (u.driver === "soapy" || !u.serial) o.url = u.id;
+    return o;
+  }
+  DL.foundEntry = entryFor;
+
+  function foundList() {
+    $("dvFound").innerHTML = found.map(function (u) {
+      var used = (cfg.devices || []).filter(function (x) { return sameUnit(x, u); })[0];
+      var state = u.state === "lost" ? DL.t("dev.found_lost") : u.external || u.state === "busy" ? DL.t("dev.found_busy", { owner: u.owner || "?" }) :
+        used ? DL.t("dev.found_in", { id: used.id }) : DL.t("dev.found_free");
+      var act = used || u.state === "lost" || u.external ? "" : u.duplicate ? '<span class="lost small">' + esc(DL.t("dev.found_dup")) + "</span>" :
+        '<button class="btn sm primary" type="button" data-use="' + esc(u.key) + '">' + esc(DL.t("dev.found_use")) + "</button>";
+      return "<tr><td>" + esc(u.name || u.tuner || u.id) + '</td><td class="mono">' + esc(u.serial || "—") + "</td><td>" + esc(u.driver) + "</td><td>" + esc(state) + "</td><td>" + act + "</td></tr>";
+    }).join("") || '<tr><td colspan="5" class="muted">' + esc(DL.t("dev.found_none")) + "</td></tr>";
+  }
+
+  function useFound(key) {
+    var u = found.filter(function (x) { return x.key === key; })[0];
+    if (u) save(function (c) { c.devices = (c.devices || []).concat([entryFor(u, c.devices || [])]); }).then(devicesPage, devicesPage);
+  }
+
   // setDevice writes one field of the form into the device; a switch that is on by default is stored only when off.
   function setDevice(x, key, el) {
     var v = el.type === "checkbox" ? el.checked : el.value.trim();
@@ -432,7 +468,8 @@
   }
 
   function devicesPage() {
-    Promise.all([DL.api.get("config"), DL.api.get("remotes")]).then(function (r) { cfg = r[0]; devices(); remotes(r[1]); }, function () { /* the status poll shows it */ });
+    var units = DL.api.get("devices").then(function (r) { return r.detected || []; }, function () { return []; });
+    Promise.all([DL.api.get("config"), DL.api.get("remotes"), units]).then(function (r) { cfg = r[0]; found = r[2]; foundList(); devices(); remotes(r[1]); }, function () { /* the status poll shows it */ });
   }
 
   // ---- Outputs ----------------------------------------------------------------------------------------------------------
@@ -538,6 +575,13 @@
       if (id && calib[id]) calib[id].freq = e.target.value;
     });
     $("devList").addEventListener("click", deviceClicks);
+    $("dvFound").addEventListener("click", function (e) {
+      var key = e.target.getAttribute("data-use");
+      if (key) useFound(key);
+    });
+    $("dvScan").addEventListener("click", function () {
+      DL.api.post("devices/rescan", {}).then(function () { g.setTimeout(devicesPage, 1500); }, function () { /* the status poll shows it */ });
+    });
     $("remAdd").addEventListener("click", function () { if (live) addRemote(); });
     $("rExample").addEventListener("change", function () { if (live) useExample(); });
     $("rUrl").addEventListener("input", function () {

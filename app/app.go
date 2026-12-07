@@ -153,6 +153,7 @@ func New(o Options) (*Receiver, error) {
 	ao.Store, ao.Engine = st, r.eng
 	ao.Outputs = r.out.Status
 	ao.Devices = r.deviceStates
+	ao.Detected, ao.Rescan = r.detected, r.mgr.Rescan
 	ao.MeasureCarrier = func(ctx context.Context, id string, hz int64) (float64, float64, error) {
 		m, err := r.eng.MeasureCarrier(ctx, id, hz)
 		return m.MeasuredHz, m.SNRDB, err

@@ -119,6 +119,10 @@ confirmation; the configuration stays.
 No dongle is used until you add it and switch it on (Devices): detecting one never takes it from another
 program.
 
+Devices lists the receivers found on the computer, each with its serial number and a "Use" button; "Scan again"
+looks for one just plugged in. A dongle that opens but delivers no samples for 10 seconds is reported as an error
+and opened again; if it stays mute, unplug it and plug it back.
+
 Each receiver's card edits its gain (automatic or a fixed dB), frequency correction, sample rate and antenna power
 (bias-tee), and three switches that are on by default: **smart gain** (the program steps the tuner gain from what the
 samples show), **follow frequency drift** (the correction moves with the transmissions decoded, at most 2 ppm a day)

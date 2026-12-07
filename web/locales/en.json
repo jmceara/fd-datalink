@@ -571,5 +571,14 @@
   "dev.turns_help": "For channels that do not fit in one band (ACARS and VDL2): the dongle listens to one band at a time. Every extra band leaves less time for each.",
   "dev.turns_confirm": "Taking turns means each frequency band is heard only part of the time: with two bands, about half of the messages of each; with more bands, even fewer. Turn it on?",
   "dev.turns_now": "Taking turns",
-  "dev.turns_value": "{n} bands, each about {each}% of the time"
+  "dev.turns_value": "{n} bands, each about {each}% of the time",
+  "dev.found": "Found on this computer",
+  "dev.rescan": "Scan again",
+  "dev.found_none": "No receiver found. Plug one in, then scan again.",
+  "dev.found_use": "Use",
+  "dev.found_in": "In use as {id}",
+  "dev.found_free": "Free",
+  "dev.found_lost": "Unplugged",
+  "dev.found_busy": "Used by {owner}",
+  "dev.found_dup": "Another dongle has the same serial"
 }

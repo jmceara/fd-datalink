@@ -571,5 +571,14 @@
   "dev.turns_help": "Para canales que no caben en una sola banda (ACARS y VDL2): el dongle escucha una banda a la vez. Cada banda adicional deja menos tiempo para todas.",
   "dev.turns_confirm": "Turnarse significa escuchar cada banda solo parte del tiempo: con dos bandas, cerca de la mitad de los mensajes de cada una; con más bandas, aún menos. ¿Activarlo?",
   "dev.turns_now": "Turnos",
-  "dev.turns_value": "{n} bandas, cada una cerca del {each}% del tiempo"
+  "dev.turns_value": "{n} bandas, cada una cerca del {each}% del tiempo",
+  "dev.found": "Encontrados en este equipo",
+  "dev.rescan": "Buscar de nuevo",
+  "dev.found_none": "No se encontró ningún receptor. Conecte uno y busque de nuevo.",
+  "dev.found_use": "Usar",
+  "dev.found_in": "En uso como {id}",
+  "dev.found_free": "Libre",
+  "dev.found_lost": "Desconectado",
+  "dev.found_busy": "En uso por {owner}",
+  "dev.found_dup": "Otro dongle tiene el mismo serial"
 }

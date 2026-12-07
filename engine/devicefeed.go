@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"sync/atomic"
@@ -10,6 +11,7 @@ import (
 	"github.com/jmceara/fd-datalink/channels"
 	"github.com/jmceara/fd-datalink/message"
 	vdl2phy "github.com/jmceara/fd-datalink/vdl2/phy"
+	"github.com/jmceara/fd-sdr/device"
 	"github.com/jmceara/fd-sdr/driver"
 	"github.com/jmceara/fd-sdr/dsp"
 )
@@ -63,9 +65,18 @@ type DeviceFeed struct {
 	// OnCarrier, when set, is told the frequency error in ppm of every transmission decoded, and for how long it
 	// was measured (drift tracking). It runs on the feeding goroutine.
 	OnCarrier func(errPPM float64, d time.Duration)
+	// Stall ends the feed with ErrNoSamples after this long without a block; 0 means StallAfter for a dongle of
+	// this computer and no limit for the others (a recording, a remote or a shared receiver may pause).
+	Stall time.Duration
 	// Now stamps blocks whose capture time is unset (default time.Now).
 	Now func() time.Time
 }
+
+// StallAfter is how long a dongle of this computer may deliver nothing before its feed ends with ErrNoSamples.
+const StallAfter = 10 * time.Second
+
+// ErrNoSamples ends the feed of a receiver that opened but delivers nothing (a stuck USB device).
+var ErrNoSamples = errors.New("the receiver delivers no samples: unplug it and plug it again")
 
 // TurnDwell is how long a device that takes turns stays on each window.
 const TurnDwell = 5 * time.Second
@@ -115,16 +126,38 @@ func (f *DeviceFeed) Run(ctx context.Context, e *Engine) error {
 		return err
 	}
 	done := make(chan struct{})
+	stalled := false // written before done closes, read after
+	stall := f.Stall
+	if _, local := f.Device.(*device.Lease); local && stall == 0 {
+		stall = StallAfter
+	}
 	go func() {
 		defer close(done)
+		var ended <-chan struct{}
 		if d, ok := f.Device.(interface{ Done() <-chan struct{} }); ok {
-			select {
-			case <-d.Done():
-			case <-ctx.Done():
-			}
-			return
+			ended = d.Done()
 		}
-		<-ctx.Done()
+		var check <-chan time.Time
+		if stall > 0 {
+			t := time.NewTicker(stall)
+			defer t.Stop()
+			check = t.C
+		}
+		for seen := uint64(0); ; {
+			select {
+			case <-ended:
+				return
+			case <-ctx.Done():
+				return
+			case <-check:
+				n := s.blocks.Load()
+				if n == seen {
+					stalled = true
+					return
+				}
+				seen = n
+			}
+		}
 	}()
 	if len(f.Turns) > 1 {
 		turning, stop := context.WithCancel(ctx)
@@ -136,6 +169,9 @@ func (f *DeviceFeed) Run(ctx context.Context, e *Engine) error {
 	}
 	<-done
 	err := f.Device.Close()
+	if stalled {
+		return ErrNoSamples
+	}
 	if s.split != nil {
 		s.split.Flush() // the last samples of a recording
 	}
@@ -164,6 +200,7 @@ type blockSink struct {
 	iqRate      int
 	cal         *calRun // a calibration capture in progress
 	calibrating atomic.Bool
+	blocks      atomic.Uint64 // delivered by the device, for the stall check
 }
 
 // tuned is one window of the receiver.
@@ -178,6 +215,7 @@ const maxWindows = 16
 // Push implements driver.Sink; the samples are processed before it returns.
 func (s *blockSink) Push(b *driver.Block) {
 	defer b.Release()
+	s.blocks.Add(1)
 	if b.Retuned {
 		return
 	}

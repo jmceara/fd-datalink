@@ -73,6 +73,10 @@ type Options struct {
 	TestStorage func(ctx context.Context, s config.Storage) error
 	// Devices reports the state of the running receivers; nil lists none.
 	Devices func() []DeviceState
+	// Detected lists the local receivers found on this computer and Rescan looks for them again; nil leaves the
+	// routes without an answer.
+	Detected func() []DetectedDevice
+	Rescan   func()
 	// MeasureCarrier measures a known carrier as a running device sees it (frequency in Hz, SNR in dB); nil
 	// leaves the calibration without an answer.
 	MeasureCarrier func(ctx context.Context, device string, nearHz int64) (measuredHz, snrDB float64, err error)
@@ -130,6 +134,7 @@ func New(o Options) http.Handler {
 	h.mux.HandleFunc("GET /api/config", h.getConfig)
 	h.mux.HandleFunc("PUT /api/config", h.putConfig)
 	h.mux.HandleFunc("POST /api/devices/{id}/calibrate", h.calibrate)
+	h.deviceRoutes()
 	h.mux.HandleFunc("GET /api/ws/spectrum", h.wsSpectrum)
 	h.mux.HandleFunc("GET /api/messages", h.messages)
 	h.mux.HandleFunc("GET /api/aircraft", h.aircraft)

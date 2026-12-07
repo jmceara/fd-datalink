@@ -207,7 +207,13 @@
       <div class="field" id="dvTimeShareField" hidden><label><input type="checkbox" id="dvTimeShare"> <span data-i18n="dev.timeshare">Allow taking turns (far fewer messages)</span></label></div>
       <button class="btn sm primary end" type="button" id="dvAdd" data-i18n="app.add">+ Add</button>
     </div>
-    <div class="dev" id="devList">
+    <div class="card" data-live-only>
+      <div class="card-h"><h3 data-i18n="dev.found">Found on this computer</h3><span class="sp"></span><button class="btn sm" type="button" id="dvScan" data-i18n="dev.rescan">Scan again</button></div>
+      <div class="card-b"><div class="tbl-wrap"><table>
+        <thead><tr><th data-i18n="dev.model">Model</th><th data-i18n="dev.serial">Serial number</th><th data-i18n="dev.driver">Driver</th><th data-i18n="rem.state">State</th><th></th></tr></thead>
+        <tbody id="dvFound"></tbody></table></div></div>
+    </div>
+    <div class="dev gap-top" id="devList">
       <div class="card"><div class="card-h"><h3>Dongle 1</h3><span class="pill ok"><span class="dot"></span><span data-i18n="dev.shared">Shared</span></span></div><div class="card-b"><dl class="kv"><dt data-i18n="dev.model">Model</dt><dd>RTL-SDR Blog V4 · serial 00000101</dd><dt data-i18n="dev.owner">Owner</dt><dd data-i18n="dev.owner_voice">A voice receiver (the datalink uses channels of the same dongle)</dd><dt data-i18n="dev.centre">Centre</dt><dd class="mono">131.050 MHz · 2.4 MS/s</dd><dt data-i18n="dev.gain">Gain</dt><dd data-i18n="dev.gain_auto">Automatic</dd><dt class="adv">PPM</dt><dd class="adv mono">+0.4</dd></dl></div></div>
       <div class="card"><div class="card-h"><h3>Dongle 2</h3><span class="pill ok"><span class="dot"></span><span>Datalink</span></span></div><div class="card-b"><dl class="kv"><dt data-i18n="dev.model">Model</dt><dd>Airspy Mini · serial 00000102</dd><dt data-i18n="dev.use">Use</dt><dd data-i18n="dev.use_div">Diversity on 131.550</dd><dt data-i18n="dev.centre">Centre</dt><dd class="mono">131.300 MHz · 3 MS/s</dd><dt data-i18n="dev.gain">Gain</dt><dd data-i18n="dev.gain_lin">Linearity 17</dd></dl></div></div>
       <div class="card"><div class="card-h"><h3>Dongle 3</h3><span class="pill"><span class="dot"></span><span>ADS-B</span></span></div><div class="card-b"><dl class="kv"><dt data-i18n="dev.model">Model</dt><dd>RTL-SDR · serial 00000103</dd><dt data-i18n="dev.use">Use</dt><dd data-i18n="dev.use_other">ADS-B (another program). The datalink does not touch it.</dd></dl></div></div>

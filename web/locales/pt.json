@@ -571,5 +571,14 @@
   "dev.turns_help": "Para canais que não cabem em uma só faixa (ACARS e VDL2): o dongle ouve uma faixa de cada vez. Cada faixa a mais deixa menos tempo para todas.",
   "dev.turns_confirm": "Revezar significa ouvir cada faixa só parte do tempo: com duas faixas, cerca de metade das mensagens de cada; com mais faixas, menos ainda. Ligar?",
   "dev.turns_now": "Revezamento",
-  "dev.turns_value": "{n} faixas, cada uma cerca de {each}% do tempo"
+  "dev.turns_value": "{n} faixas, cada uma cerca de {each}% do tempo",
+  "dev.found": "Encontrados neste computador",
+  "dev.rescan": "Procurar de novo",
+  "dev.found_none": "Nenhum receptor encontrado. Conecte um e procure de novo.",
+  "dev.found_use": "Usar",
+  "dev.found_in": "Em uso como {id}",
+  "dev.found_free": "Livre",
+  "dev.found_lost": "Desconectado",
+  "dev.found_busy": "Em uso por {owner}",
+  "dev.found_dup": "Outro dongle tem o mesmo serial"
 }
