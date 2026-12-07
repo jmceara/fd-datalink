@@ -126,6 +126,7 @@ type messageJSON struct {
 	Registration string          `json:"registration"`
 	Flight       string          `json:"flight"`
 	ICAO         string          `json:"icao,omitempty"`
+	App          string          `json:"app,omitempty"`
 	Label        string          `json:"label"`
 	Sublabel     string          `json:"sublabel,omitempty"`
 	Description  string          `json:"description,omitempty"`
@@ -146,6 +147,7 @@ type messageJSON struct {
 	ARINC622     json.RawMessage `json:"arinc622,omitempty"`
 	MIAM         json.RawMessage `json:"miam,omitempty"`
 	Media        json.RawMessage `json:"media,omitempty"`
+	OHMA         json.RawMessage `json:"ohma,omitempty"`
 }
 
 // rawJSON marshals v, or returns nil when it cannot be represented (a NaN in a decoded float): one odd
@@ -163,7 +165,7 @@ func toMessage(rec store.Record, lg string) messageJSON {
 	an := apps.Analyze(m, lg)
 	out := messageJSON{
 		ID: rec.ID, Time: m.Time.UTC(), Mode: m.Mode.String(), Direction: m.Direction.String(),
-		Registration: m.Registration, Flight: m.Flight, ICAO: m.ICAO, Label: m.Label, Sublabel: m.Sublabel, Description: an.Description,
+		Registration: m.Registration, Flight: m.Flight, ICAO: m.ICAO, App: m.App, Label: m.Label, Sublabel: m.Sublabel, Description: an.Description,
 		MsgNo: m.MsgNo, Text: m.Text, FreqMHz: m.FreqHz / 1e6, Channel: m.Channel, LevelDB: m.LevelDB, Corrected: m.Corrected,
 		Blocks: m.Blocks, Incomplete: m.Incomplete, Copies: m.Copies, Station: m.Station, Category: string(an.Category),
 	}
@@ -189,6 +191,9 @@ func toMessage(rec store.Record, lg string) messageJSON {
 	}
 	if an.Media != nil {
 		out.Media = rawJSON(an.Media)
+	}
+	if an.OHMA != nil {
+		out.OHMA = rawJSON(an.OHMA)
 	}
 	return out
 }

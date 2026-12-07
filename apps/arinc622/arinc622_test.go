@@ -156,3 +156,34 @@ func FuzzDecode(f *testing.F) {
 	f.Add("/SBBS.AFN/FMHAAL906,.N787AL,AAAA92,053745/FPOS20440W048173,1/FCOADS,01/FCOATC,01ED89", true)
 	f.Fuzz(func(t *testing.T, s string, up bool) { Decode(s, up) })
 }
+
+// An uplink with an event contract and a periodic one, then a cancellation (layouts from libacars, adsc.c).
+func TestADSCUplinkContracts(t *testing.T) {
+	p := []byte{
+		8, 3, 10, 40, 18, 0xFE, 19, 0x27, 0x10, 0x1F, 0x40, 20, // event contract 3
+		7, 4, 11, 0x84, 12, 1, 21, 2, 30, // periodic contract 4: every 8*(4+1) = 40 s, flight ID, intent
+		2, 3, // cancel contract 3
+	}
+	a := ParseADSCUplink(p)
+	if a.Err != "" || len(a.Tags) != 3 {
+		t.Fatalf("%+v", a)
+	}
+	ev := a.Tags[0].Data.(ADSCContract)
+	if ev.Contract != 3 || len(ev.Groups) != 4 || ev.Groups[0].Data != (ADSCLateralDeviation{5}) ||
+		ev.Groups[1].Data != (ADSCVerticalSpeed{-128}) || ev.Groups[2].Data != (ADSCAltitudeRange{40000, 32000}) || ev.Groups[3].Data != nil {
+		t.Errorf("%+v", ev)
+	}
+	per := a.Tags[1].Data.(ADSCContract)
+	if per.Contract != 4 || len(per.Groups) != 3 || per.Groups[0].Data != (ADSCInterval{40}) || per.Groups[2].Data != (ADSCIntent{2, 30}) {
+		t.Errorf("%+v", per)
+	}
+	if a.Tags[2].Data != (ADSCContractNum{3}) {
+		t.Errorf("%+v", a.Tags[2])
+	}
+	for n := range p {
+		_ = ParseADSCUplink(p[:n])
+	}
+	if a := ParseADSCUplink([]byte{99}); a.Err == "" {
+		t.Error("unknown tag accepted")
+	}
+}

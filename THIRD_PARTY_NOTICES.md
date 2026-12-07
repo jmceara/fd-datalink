@@ -36,8 +36,10 @@
 
 | Source | Licence | What was taken |
 |---|---|---|
-| libacars (https://github.com/szpajder/libacars), Copyright (c) 2018-2026 Tomasz Lemiech | MIT | Read, with provenance comments in the files: the CPDLC message-element texts and the FANS-1/A argument types (`apps/arinc622/cpdlc_elements.go`, `cpdlc.go`), the ADS-C group layouts (`apps/arinc622/adsc.go`), the ARINC 622 envelope and its CRC (`envelope.go`), the media advisory format (`apps/media.go`) and the MIAM CORE header layouts (`apps/miam`). The Go code is a new implementation; the element texts are a data table derived from the libacars one. |
+| libacars (https://github.com/szpajder/libacars), Copyright (c) 2018-2026 Tomasz Lemiech | MIT | Read, with provenance comments in the files: the CPDLC message-element texts and the FANS-1/A argument types (`apps/arinc622/cpdlc_elements.go`, `cpdlc.go`), the ADS-C group layouts of reports and contract requests (`apps/arinc622/adsc.go`, `adsc_uplink.go`), the ARINC 622 envelope and its CRC (`envelope.go`), the media advisory format (`apps/media.go`), the MIAM CORE header and file transfer frame layouts (`apps/miam`) and the OHMA recognition rule and fields (`apps/ohma.go`). The Go code is a new implementation; the element texts are a data table derived from the libacars one. |
 | RTCA DO-258A / EUROCAE ED-100A, ARINC 618, 620, 622, 841, WMO-No. 306, ICAO Annex 3 and Annex 7 | public descriptions | Formats of labels, position groups, weather code forms and nationality marks (`apps`, `apps/wx`). |
+| ICAO Doc 9705 (Manual of Technical Provisions for the ATN), Sub-Volumes II and IV: the ASN.1 modules of CM, CPDLC, PM-CPDLC and the ULCS | specification | The type definitions, field names and message-element texts in `vdl2/atn/*_types.go`, generated from the module texts by `internal/asn1gen`. |
+| ITU-T X.691 (PER), X.225/X.226/X.227 with their efficiency amendments, X.224, X.233, ISO 8208, ETSI EN 301 841-2, ETSI EN 303 214 | specifications | The unaligned PER reader and writer (`vdl2/atn/per`), the short-form session and presentation units, ACSE, and the lower layers. |
 
 The MIT licence of libacars requires its copyright and permission notice in copies of substantial portions; the
 element-text table is such a portion, and this notice is that statement:

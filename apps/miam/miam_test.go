@@ -98,8 +98,32 @@ func TestNotMIAM(t *testing.T) {
 			t.Errorf("%q: %+v", s, m)
 		}
 	}
-	if m, ok := Parse("F123"); !ok || m.Frame != FrameFileRequest {
-		t.Errorf("file frame: %+v", m)
+	// A file frame with fields of the wrong length is not MIAM.
+	for _, s := range []string{"F123", "K12", "A01234", "Y12", "X12345678", "S12", "F12300100026123107000Z"} {
+		if m, ok := Parse(s); ok {
+			t.Errorf("%q: %+v", s, m.File)
+		}
+	}
+}
+
+// The file transfer frames are read field by field (layouts from libacars, miam.c).
+func TestFileTransferFrames(t *testing.T) {
+	cases := []struct {
+		text string
+		want File
+	}{
+		{"F123001000261231070000\r\n", File{ID: 123, Size: 1000, Until: "2026-12-31 07:00:00"}},
+		{"K0423030120", File{ID: 42, SegmentSize: 3, GroundTempo: 30, AirTempo: 120}},
+		{"S042007abc", File{ID: 42, Segment: 7}},
+		{"A0423", File{ID: 42, Reason: 3, ReasonText: "File transfer stopped by receiver"}},
+		{"YFFF", File{ID: 0xFFF, All: true}},
+		{"X042010020", File{ID: 42, GroundTempo: 10, AirTempo: 20}},
+	}
+	for _, c := range cases {
+		m, ok := Parse(c.text)
+		if !ok || m.File == nil || *m.File != c.want {
+			t.Errorf("%q: %v %+v", c.text, ok, m.File)
+		}
 	}
 }
 

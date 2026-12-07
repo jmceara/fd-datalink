@@ -82,7 +82,7 @@ var schema = []string{
 		msgno VARCHAR(8) NOT NULL, freq DOUBLE PRECISION NOT NULL, channel INTEGER NOT NULL, level DOUBLE PRECISION NOT NULL,
 		corrected INTEGER NOT NULL, blocks INTEGER NOT NULL, incomplete SMALLINT NOT NULL, copies INTEGER NOT NULL,
 		station VARCHAR(64) NOT NULL, category VARCHAR(16) NOT NULL, country VARCHAR(8) NOT NULL, body TEXT NOT NULL,
-		icao VARCHAR(8) NOT NULL DEFAULT '')`,
+		icao VARCHAR(8) NOT NULL DEFAULT '', app VARCHAR(8) NOT NULL DEFAULT '', pos VARCHAR(48) NOT NULL DEFAULT '')`,
 	`CREATE INDEX IF NOT EXISTS messages_ts ON messages (ts)`,
 	`CREATE INDEX IF NOT EXISTS messages_reg ON messages (reg)`,
 	`CREATE INDEX IF NOT EXISTS messages_flight ON messages (flight)`,
@@ -93,9 +93,13 @@ var schema = []string{
 }
 
 // addedColumns are the columns added after the first schema, with their definition.
-var addedColumns = []struct{ name, def string }{{"icao", "VARCHAR(8) NOT NULL DEFAULT ''"}}
+var addedColumns = []struct{ name, def string }{
+	{"icao", "VARCHAR(8) NOT NULL DEFAULT ''"},
+	{"app", "VARCHAR(8) NOT NULL DEFAULT ''"},
+	{"pos", "VARCHAR(48) NOT NULL DEFAULT ''"},
+}
 
-const msgCols = "id, ts, mode, dir, reg, flight, label, sublabel, msgno, freq, channel, level, corrected, blocks, incomplete, copies, station, category, country, body, icao"
+const msgCols = "id, ts, mode, dir, reg, flight, label, sublabel, msgno, freq, channel, level, corrected, blocks, incomplete, copies, station, category, country, body, icao, app, pos"
 
 // ph builds a numbered argument list.
 type ph struct {
@@ -190,13 +194,15 @@ func (s *SQL) Query(q Query) (Page[Record], error) {
 		var r Record
 		var ts int64
 		var mode, dr, inc int
+		var pos string
 		m := &r.Msg
 		if err := rows.Scan(&r.ID, &ts, &mode, &dr, &m.Registration, &m.Flight, &m.Label, &m.Sublabel, &m.MsgNo, &m.FreqHz,
-			&m.Channel, &m.LevelDB, &m.Corrected, &m.Blocks, &inc, &m.Copies, &m.Station, &r.Category, &r.Country, &m.Text, &m.ICAO); err != nil {
+			&m.Channel, &m.LevelDB, &m.Corrected, &m.Blocks, &inc, &m.Copies, &m.Station, &r.Category, &r.Country, &m.Text, &m.ICAO, &m.App, &pos); err != nil {
 			return pg, err
 		}
 		m.Time = time.UnixMilli(ts).UTC()
 		m.Mode, m.Direction, m.Incomplete = message.Mode(mode), message.Direction(dr), inc != 0
+		m.SetPosText(pos)
 		pg.Items = append(pg.Items, r)
 	}
 	return pg, rows.Err()
@@ -233,7 +239,7 @@ func (s *SQL) InsertBatch(recs []Record) error {
 			inc = 1
 		}
 		if _, err := stmt.Exec(r.ID, m.Time.UnixMilli(), int(m.Mode), int(m.Direction), m.Registration, m.Flight, m.Label, m.Sublabel,
-			m.MsgNo, m.FreqHz, m.Channel, m.LevelDB, m.Corrected, m.Blocks, inc, m.Copies, m.Station, r.Category, r.Country, m.Text, m.ICAO); err != nil {
+			m.MsgNo, m.FreqHz, m.Channel, m.LevelDB, m.Corrected, m.Blocks, inc, m.Copies, m.Station, r.Category, r.Country, m.Text, m.ICAO, m.App, m.PosText()); err != nil {
 			tx.Rollback()
 			return err
 		}

@@ -53,7 +53,7 @@
       if (p.next) out.push(["next", p.next]);
       if (p.time) out.push(["time", p.time]);
     }
-    [a.arinc622, a.miam, a.media].forEach(function (o) {
+    [a.arinc622, a.miam, a.media, a.ohma].forEach(function (o) {
       if (!o || typeof o !== "object") return;
       Object.keys(o).forEach(function (k) {
         var v = o[k];
@@ -66,12 +66,15 @@
 
   function fromAPI(a) {
     var cat = a.category || "other";
+    // an ATN application or XID message of VDL2 has no ACARS label and no registration: it shows the application, the
+    // aircraft address and the first line of its reading (the layers it went through)
+    var desc = a.description || (a.app ? (a.text || "").split("\n")[0] : "");
     return {
-      id: a.id, time: clockOf(a.time), dir: a.direction === "uplink" ? "up" : "dn", reg: a.registration, flight: a.flight,
-      operator: a.country ? a.country.name : "", type: "", label: a.label, sublabel: a.sublabel, freq: a.freq_mhz.toFixed(3),
+      id: a.id, time: clockOf(a.time), dir: a.direction === "uplink" ? "up" : "dn", reg: a.registration || a.icao || "", flight: a.flight,
+      operator: a.country ? a.country.name : "", type: "", label: a.label || a.app || "", sublabel: a.sublabel, freq: a.freq_mhz.toFixed(3),
       level: bars(a.level_db), fixed: a.corrected, icao: "", cat: cat, cls: CLS[cat] || "", text: a.text,
       remote: !!a.station, site: a.station || "", decoded: decodedOf(a), position: !!a.position, adsc: !!(a.arinc622 && a.position),
-      weather: a.weather || [], desc: a.description || "", api: a
+      weather: a.weather || [], desc: desc, api: a
     };
   }
 

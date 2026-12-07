@@ -18,7 +18,8 @@ satélite (Inmarsat Aero) estão planejados.
 áudio AM) entrega blocos com a sequência de verificação e a paridade dos caracteres conferidas, corrigindo bits
 fracos quando o resultado é inequívoco. A camada de aplicação lê o que a mensagem diz: descrição e categoria dos labels em três idiomas, o país da
 matrícula, relatórios de posição, METAR/TAF/ATIS encontrados no texto e decodificados (o texto cru é sempre
-mantido), CPDLC e ADS-C FANS-1/A (ARINC 622, com o CRC conferido), logon AFN, MIAM e avisos de mídia; nas gravações
+mantido), CPDLC e ADS-C FANS-1/A (ARINC 622, com o CRC conferido; relatórios e pedidos de contrato do ADS-C),
+logon AFN, MIAM (transferência única e quadros de transferência de arquivo), avisos de mídia e OHMA; nas gravações
 reais todas as mensagens ARINC 622 passaram no CRC e todas as de CPDLC foram decodificadas. O receptor funciona de ponta a ponta: dongles (ou uma gravação, ou um [receptor remoto](#receptores-remotos)) alimentam o
 decodificador, as mensagens são guardadas (SQLite por padrão; MariaDB ou PostgreSQL por configuração), ficam na RAM
 e vão ao disco em lotes para poupar o cartão SD, são pesquisadas e paginadas pela API, empurradas ao vivo por
@@ -145,13 +146,23 @@ O que é lido, camada por camada:
 |---|---|
 | D8PSK 10 500 símbolos/s, cabeçalho, Reed-Solomon, intercalador, scrambler | tudo |
 | AVLC (HDLC, CRC-16), endereços de enlace, quadros I/S/U | tudo |
-| XID: estabelecimento de enlace, handoff, informação da estação de solo, parâmetros | todos os parâmetros, com nome; a posição da estação de solo vai para o mapa |
+| XID: estabelecimento de enlace, handoff, informação da estação de solo, parâmetros | todos os parâmetros, com nome; a posição da estação de solo e a da aeronave vão para o mapa |
 | ACARS sobre AVLC | o mesmo que o ACARS nos seus canais (labels, posições, ARINC 622, MIAM) |
 | Pacotes ISO 8208 (X.25) | cabeçalho, estabelecimento de chamada (endereços, facilidades, SNDCF), dados com remontagem pelo bit M |
-| CLNP, ES-IS, IDRP | cabeçalhos, endereços, remontagem dos segmentos CLNP |
+| CLNP, ES-IS, IDRP | cabeçalhos, endereços, remontagem dos segmentos CLNP; o cabeçalho comprimido do SNDCF móvel (referência local, LREF), que o tráfego ATN real usa, com seus segmentos |
 | Transporte (classe 4) | todas as TPDUs, concatenação, remontagem das DT |
-| Sessão e apresentação | as unidades curtas de conexão, aceite e recusa |
-| Aplicações ATN (CM, CPDLC, ADS-C) | **não decodificadas**: ficam como bytes no texto do quadro |
+| Sessão (X.225) e apresentação (X.226) | as unidades curtas de conexão, aceite e recusa, e os dados totalmente codificados |
+| Controle de associação (X.227 ACSE) | AARQ, AARE, RLRQ, RLRE, ABRT, com a aplicação nomeada pelo qualificador |
+| Context Management (CM) | logon, atualização, contato, encaminhamento e encerramento, todos os campos |
+| CPDLC (ICAO Doc 9705, modo protegido e simples) | todos os elementos de subida e descida do conjunto de mensagens versão 1, com nome e valores; o relatório de posição vai para o mapa |
+
+As aplicações ATN são lidas com as Packed Encoding Rules não alinhadas (ITU-T X.691) a partir de descrições de tipo
+geradas dos módulos ASN.1 publicados no ICAO Doc 9705 (`internal/asn1gen`). A aplicação que uma conexão de transporte
+leva é aprendida no pedido de associação; a unidade de uma conexão vista só depois é tentada contra cada aplicação e
+mantida apenas quando é lida até o último bit. Cada unidade CM, CPDLC ou ADS-C vira uma mensagem (aplicação em `app`,
+endereço da aeronave em `icao`, voo quando a unidade o nomeia, posição em `position`); o mesmo vale para um XID que
+dá a posição da aeronave. Essas mensagens não são ACARS: ficam no receptor (páginas, banco, mapa) e não vão para as
+saídas no dialeto do acarsdec.
 
 A mensagem de uma aeronave em VDL modo 2 leva o endereço ICAO dela (`icao` na API, nas saídas e no banco). O modo
 avançado mostra os últimos quadros de um canal VDL2 com cada camada lida; as estatísticas contam os quadros por

@@ -7,9 +7,10 @@ import (
 	"strings"
 )
 
-// ADSC is a decoded ADS-C downlink message: a sequence of tagged groups
-// (RTCA DO-258A, ARINC 745). Uplink messages (contract requests) are not
-// decoded.
+// ADSC is a decoded ADS-C message: a sequence of tagged groups (RTCA
+// DO-258A, ARINC 745). Downlinks are reports and acknowledgements
+// (ParseADSC), uplinks contract requests and cancellations
+// (ParseADSCUplink).
 type ADSC struct {
 	Tags []ADSCTag
 	// Err is set when the message ended inside a group or held an unknown tag;

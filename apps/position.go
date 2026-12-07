@@ -22,7 +22,8 @@ type Position struct {
 	Next     string
 	Time     string
 	// Format names the notation the coordinates came in ("dm-tenths",
-	// "dms", "dm-decimal", "decimal").
+	// "dms", "dm-decimal", "decimal"), or the binary source they were
+	// decoded from ("adsc", "afn"; on VDL mode 2: "cpdlc", "cm", "xid").
 	Format string
 }
 

@@ -115,7 +115,7 @@ func TestPacket_CLNPTransportSession(t *testing.T) {
 	if cr.Type != "CR" || cr.SrcRef != 0x1234 || cr.Class != 4 || cr.Credit != 15 || !bytes.Equal(cr.CalledTSAP, []byte{0, 2}) {
 		t.Errorf("%+v", cr)
 	}
-	if cr.Session != "Short Connect (SCN)" || cr.Presentation != "Short Connect (SHORT-CP)" {
+	if cr.Session != "Short Connect (SCN)" || !strings.HasPrefix(cr.Presentation, "Short Connect (SHORT-CP)") {
 		t.Errorf("session %q presentation %q", cr.Session, cr.Presentation)
 	}
 	if got := p.Summary(); got != "X.25 Data / CLNP DT / COTP CR / Session Short Connect (SCN)" {
@@ -245,5 +245,25 @@ func TestPacket_RandomNeverPanics(t *testing.T) {
 		dd := d.Decode(iframe(b), message.Meta{Time: t0})
 		_ = dd.Text()
 		_ = dd.Summary()
+	}
+}
+
+// IDRP between the aircraft and ground routers travels inside CLNP data units, compressed or not.
+func TestPacket_IDRPInsideCLNP_RegressionLREF(t *testing.T) {
+	ka := make([]byte, 30)
+	ka[0], ka[2], ka[3], ka[7], ka[11], ka[12] = 0x85, 30, 4, 9, 8, 5
+	u := newUpper()
+	// compressed header: type 1, priority 14, lifetime 20 s, flags F6, LRef 0x40, PDU id 196
+	lref := append([]byte{0x1E, 40, 0xF6, 0x40, 0x00, 0xC4}, ka...)
+	p := u.packet(iframe(x25data(false, 0, lref)), t0)
+	if p.LREF == nil || p.LREF.LRef != 0x40 || p.LREF.Priority != 14 || p.IDRP == nil || p.IDRP.Type != "KEEPALIVE" {
+		t.Fatalf("%+v %+v %s", p.LREF, p.IDRP, p.Note)
+	}
+	if s := p.Summary(); s != "X.25 Data / CLNP compressed / IDRP KEEPALIVE" {
+		t.Errorf("%q", s)
+	}
+	p = u.packet(iframe(x25data(false, 1, clnpDT(ka, nil, false))), t0)
+	if p.CLNP == nil || p.IDRP == nil || len(p.TPDUs) != 0 {
+		t.Fatalf("%+v %s", p.IDRP, p.Note)
 	}
 }

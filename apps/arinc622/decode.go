@@ -36,10 +36,11 @@ func Decode(text string, uplink bool) (Result, bool) {
 		c := ParseCPDLC(env.Payload, uplink)
 		res.CPDLC = &c
 	case IMIADS:
-		if !uplink {
-			a := ParseADSC(env.Payload)
-			res.ADSC = &a
+		a := ParseADSC(env.Payload)
+		if uplink {
+			a = ParseADSCUplink(env.Payload)
 		}
+		res.ADSC = &a
 	case IMIDIS:
 		if _, t, err := ParseADSCDisconnect(env.Payload); err == nil {
 			res.DisconnectReason = t

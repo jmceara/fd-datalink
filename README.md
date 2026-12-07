@@ -18,8 +18,8 @@ satellite (Inmarsat Aero) are planned.
 delivers blocks whose check sequence and character parities are verified, correcting weak bits when the result is
 unambiguous. The application layer reads what a message says: label descriptions and categories in three
 languages, the country of a registration, position reports, METAR/TAF/ATIS found in the text and decoded (the raw
-text is always kept), FANS-1/A CPDLC and ADS-C (ARINC 622, with its CRC checked), AFN logons, MIAM and media
-advisories; on the real recordings every ARINC 622 message passed its CRC and every CPDLC message decoded. The receiver runs end to end: dongles (or a recording, or a [remote receiver](#remote-receivers)) feed the decoder, messages are
+text is always kept), FANS-1/A CPDLC and ADS-C (ARINC 622, with its CRC checked; ADS-C reports and contract
+requests), AFN logons, MIAM (single transfer and file transfer frames), media advisories and OHMA; on the real recordings every ARINC 622 message passed its CRC and every CPDLC message decoded. The receiver runs end to end: dongles (or a recording, or a [remote receiver](#remote-receivers)) feed the decoder, messages are
 stored (SQLite by default; MariaDB or PostgreSQL by configuration), kept in RAM and written out in batches so a
 small SD card is spared, searched and paged through the API, pushed live over a WebSocket, and sent out as
 acarsdec-format UDP, to airframes.io, over MQTT, to a daily JSON file or to a program. The web interface can be
@@ -142,13 +142,23 @@ What is read, layer by layer:
 |---|---|
 | D8PSK 10 500 symbols/s, header, Reed-Solomon, interleaver, scrambler | everything |
 | AVLC (HDLC, CRC-16), link addresses, I/S/U frames | everything |
-| XID: link establishment, handoff, ground station information, parameters | every parameter, named; the ground station location goes on the map |
+| XID: link establishment, handoff, ground station information, parameters | every parameter, named; the ground station location and the aircraft location go on the map |
 | ACARS over AVLC | same as ACARS on its own channels (labels, positions, ARINC 622, MIAM) |
 | ISO 8208 packets (X.25) | header, call setup (addresses, facilities, SNDCF), data with M-bit reassembly |
-| CLNP, ES-IS, IDRP | headers, addresses, CLNP segment reassembly |
+| CLNP, ES-IS, IDRP | headers, addresses, CLNP segment reassembly; the compressed header of the mobile SNDCF (local reference, LREF), which real ATN traffic uses, with its segments |
 | Transport (class 4) | every TPDU, concatenation, DT reassembly |
-| Session and presentation | the short connect, accept and refuse units |
-| ATN applications (CM, CPDLC, ADS-C) | **not decoded**: kept as bytes in the frame text |
+| Session (X.225) and presentation (X.226) | the short-form connect, accept and refuse units, and fully encoded data |
+| Association control (X.227 ACSE) | AARQ, AARE, RLRQ, RLRE, ABRT, with the application named by its qualifier |
+| Context Management (CM) | logon, update, contact, forward and end units, every field |
+| CPDLC (ICAO Doc 9705, protected mode and plain) | every uplink and downlink element of message set version 1, named, with its values; the position report goes on the map |
+
+The ATN applications are read with the unaligned Packed Encoding Rules (ITU-T X.691) from type descriptions generated
+from the published ASN.1 modules of ICAO Doc 9705 (`internal/asn1gen`). The application a transport connection
+carries is learnt from its association request; a unit of a connection seen only later is tried against each
+application and kept only when it reads to its last bit. Each CM, CPDLC or ADS-C unit becomes a message (application
+in `app`, aircraft address in `icao`, flight when the unit names it, position in `position`); so does an XID that
+gives the aircraft's location. These messages are not ACARS: they stay in the receiver (pages, database, map) and are
+not sent to the acarsdec-dialect outputs.
 
 A message from a VDL mode 2 aircraft carries its ICAO address (`icao` in the API, the outputs and the database). The
 advanced mode shows the latest frames of a VDL2 channel with every layer read; the statistics count its frames by

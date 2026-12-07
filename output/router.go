@@ -176,8 +176,13 @@ func (r *Router) Run(ctx context.Context, e *engine.Engine) {
 	}
 }
 
-// Send queues a message for every output whose filter accepts it.
+// Send queues a message for every output whose filter accepts it. The messages of the ATN applications and the XID
+// positions of VDL mode 2 (Message.App set) are not ACARS and have no form in the acarsdec dialect every output
+// speaks: they stay in the receiver (its pages, its store and its map).
 func (r *Router) Send(m message.Message) {
+	if m.App != "" {
+		return
+	}
 	r.mu.Lock()
 	outs := make([]*running, 0, len(r.outs))
 	for _, o := range r.outs {

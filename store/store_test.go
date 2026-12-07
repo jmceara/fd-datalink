@@ -345,14 +345,15 @@ func TestStatsCountAircraftOnceAcrossRAMAndDisk(t *testing.T) {
 	}
 }
 
-// A database made before the icao column existed gets it on open, keeps its rows and stores the address from then on.
+// A database made before the icao, app and pos columns existed gets them on open, keeps its rows and stores the
+// address, the application and the position from then on.
 func TestOldDatabaseGetsTheICAOColumn_RegressionMissingColumn(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "old.db")
 	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(path))
 	if err != nil {
 		t.Fatal(err)
 	}
-	old := strings.Replace(schema[0], ",\n\t\ticao VARCHAR(8) NOT NULL DEFAULT '')", ")", 1)
+	old := strings.Replace(schema[0], ",\n\t\ticao VARCHAR(8) NOT NULL DEFAULT '', app VARCHAR(8) NOT NULL DEFAULT '', pos VARCHAR(48) NOT NULL DEFAULT '')", ")", 1)
 	if old == schema[0] {
 		t.Fatal("the test no longer builds the old table")
 	}
@@ -370,6 +371,7 @@ func TestOldDatabaseGetsTheICAOColumn_RegressionMissingColumn(t *testing.T) {
 	defer s.Close()
 	r := rec(2)
 	r.ID, r.Msg.Mode, r.Msg.ICAO = 2, message.ModeVDL2, "E48C21"
+	r.Msg.App, r.Msg.Lat, r.Msg.Lon, r.Msg.AltFt, r.Msg.HasPos, r.Msg.HasAlt = "CPDLC", 52.5, -0.25, 35000, true, true
 	if err := s.InsertBatch([]Record{r}); err != nil {
 		t.Fatal(err)
 	}
@@ -379,9 +381,9 @@ func TestOldDatabaseGetsTheICAOColumn_RegressionMissingColumn(t *testing.T) {
 	}
 	got := map[int64]string{}
 	for _, it := range pg.Items {
-		got[it.ID] = it.Msg.ICAO
+		got[it.ID] = it.Msg.ICAO + "|" + it.Msg.App + "|" + it.Msg.PosText()
 	}
-	if got[1] != "" || got[2] != "E48C21" {
+	if got[1] != "||" || got[2] != "E48C21|CPDLC|52.500000,-0.250000,35000" {
 		t.Errorf("%v", got)
 	}
 }

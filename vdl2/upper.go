@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jmceara/fd-datalink/vdl2/atn"
 	"github.com/jmceara/fd-datalink/vdl2/avlc"
 )
 
@@ -28,6 +29,8 @@ const (
 type Packet struct {
 	X25  X25
 	CLNP *CLNP
+	// LREF is a CLNP data unit with a compressed header (mobile SNDCF local reference).
+	LREF *CompressedCLNP
 	ESIS *ESIS
 	IDRP *IDRP
 	// TPDUs are the transport units the network data carried (several may be concatenated).
@@ -151,9 +154,37 @@ func parseX25(p []byte) (X25, error) {
 	return x, nil
 }
 
+// Compression names the compressions of the ATN mobile SNDCF that a call request offers (fourth octet of its SNDCF
+// parameters, after the identifier C1 and their length) or that a call accept chooses (first octet of its user
+// data): "LREF, DEFLATE"; "" when the packet does not say.
+func (x *X25) Compression() string {
+	var c byte
+	switch {
+	case x.Type == "Call Request" && len(x.CallData) >= 6 && x.CallData[0] == 0xC1:
+		c = x.CallData[5]
+	case x.Type == "Call Accepted" && len(x.CallData) >= 1:
+		c = x.CallData[0]
+	default:
+		return ""
+	}
+	var out []string
+	for _, n := range []struct {
+		bit  byte
+		name string
+	}{{0x40, "ACA"}, {0x20, "DEFLATE"}, {0x10, "M/I"}, {0x02, "LREF"}, {0x01, "LREF-CAN"}} {
+		if c&n.bit != 0 {
+			out = append(out, n.name)
+		}
+	}
+	if len(out) == 0 {
+		return "none"
+	}
+	return strings.Join(out, ", ")
+}
+
 // SNDCF names the subnetwork dependent convergence function a call asks for by the first octet of its user data.
 func (x *X25) SNDCF() string {
-	if len(x.CallData) == 0 {
+	if len(x.CallData) == 0 || x.Type == "Call Accepted" {
 		return ""
 	}
 	switch x.CallData[0] {
@@ -410,6 +441,9 @@ type TPDU struct {
 	Reassembled []byte
 	// Session and Presentation name the ATN short-form units at the start of the TSDU, when there are any.
 	Session, Presentation string
+	// APDU is what the upper layers of the TSDU (the user data of a CR, CC or DR, or the TSDU a DT completed)
+	// carried: session, presentation, ACSE and the application unit.
+	APDU *atn.APDU
 }
 
 var tpduTypes = map[byte]string{0xE0: "CR", 0xD0: "CC", 0x80: "DR", 0xC0: "DC", 0xF0: "DT", 0x10: "ED", 0x60: "AK", 0x20: "EA", 0x50: "RJ", 0x70: "ER"}
@@ -505,40 +539,6 @@ func parseTPDUs(p []byte) ([]TPDU, error) {
 	return out, nil
 }
 
-// sessionPresentation names the short-form session and presentation units at the start of a TSDU (ETSI EN 303 214
-// tables 5 and 6). In the data transfer phase both layers are absent and the TSDU is the application's data.
-func sessionPresentation(p []byte) (session, presentation string) {
-	if len(p) == 0 {
-		return "", ""
-	}
-	switch s := p[0]; {
-	case s == 0xE8:
-		session = "Short Connect (SCN)"
-	case s == 0xF0:
-		session = "Short Accept (SAC)"
-	case s == 0xD8:
-		session = "Short Accept Continue (SACC)"
-	case s >= 0xE0 && s <= 0xE3:
-		session = "Short Refuse (SRF)"
-	case s == 0xA0:
-		session = "Short Refuse Continue (SRFC)"
-	default:
-		return "", ""
-	}
-	if len(p) < 2 {
-		return session, ""
-	}
-	switch c := p[1]; {
-	case c == 0x02 && p[0] == 0xE8:
-		presentation = "Short Connect (SHORT-CP)"
-	case c == 0x02 && (p[0] == 0xF0 || p[0] == 0xD8):
-		presentation = "Short Connect Accept (SHORT-CPA)"
-	case c&0x0F == 0x02:
-		presentation = fmt.Sprintf("Short Connect Reject (SHORT-CPR, reason %d)", c>>4)
-	}
-	return session, presentation
-}
-
 // part is a unit being reassembled.
 type part struct {
 	data []byte
@@ -551,10 +551,29 @@ type part struct {
 // upper keeps the reassembly state of the layers above AVLC.
 type upper struct {
 	x25, clnp, tsdu map[string]*part
+	atn             *atn.Decoder
 }
 
 func newUpper() *upper {
-	return &upper{x25: map[string]*part{}, clnp: map[string]*part{}, tsdu: map[string]*part{}}
+	return &upper{x25: map[string]*part{}, clnp: map[string]*part{}, tsdu: map[string]*part{}, atn: atn.NewDecoder()}
+}
+
+// ends names the aircraft and ground station of a frame and whether the aircraft sent it.
+type ends struct {
+	air, ground uint32
+	fromAir     bool
+}
+
+func endsOf(f *avlc.Frame) ends {
+	if f.Src.Type == avlc.TypeAircraft {
+		return ends{f.Src.Addr, f.Dst.Addr, true}
+	}
+	return ends{f.Dst.Addr, f.Src.Addr, false}
+}
+
+// key names one end of a transport connection: the aircraft's end ('A') or the ground's ('G') with its reference.
+func (e ends) key(side byte, ref uint16) string {
+	return fmt.Sprintf("%06X-%06X/%c%04X", e.air, e.ground, side, ref)
 }
 
 // expire drops the partial units older than the TTL, and the oldest when there are too many.
@@ -618,12 +637,12 @@ func (u *upper) packet(f *avlc.Frame, now time.Time) *Packet {
 	if len(whole) != len(x.Data) {
 		pk.X25.Reassembled = whole
 	}
-	u.network(pk, whole, now)
+	u.network(pk, whole, endsOf(f), f.Src.String(), f.Dst.String(), now)
 	return pk
 }
 
 // network reads the network layer unit a packet sequence carried.
-func (u *upper) network(pk *Packet, p []byte, now time.Time) {
+func (u *upper) network(pk *Packet, p []byte, e ends, src, dst string, now time.Time) {
 	if len(p) == 0 {
 		return
 	}
@@ -632,16 +651,19 @@ func (u *upper) network(pk *Packet, p []byte, now time.Time) {
 	case 0x81:
 		pk.CLNP, err = parseCLNP(p)
 		if err == nil {
-			u.transport(pk, now)
+			u.transport(pk, e, now)
 		}
 	case 0x82:
 		pk.ESIS, err = parseESIS(p)
 	case 0x85:
 		pk.IDRP, err = parseIDRP(p)
-	case 0x00:
-		// The inactive network layer protocol: the transport unit follows at once.
-		pk.TPDUs, err = parseTPDUs(p[1:])
+	case 0xE0:
+		pk.Note = "SNDCF error report"
 	default:
+		if isCompressedCLNP(p[0]) {
+			err = u.compressed(pk, p, e, src, dst, now)
+			break
+		}
 		err = fmt.Errorf("network layer: header %02X not read (a compressed CLNP header of the mobile SNDCF, or another protocol)", p[0])
 	}
 	if err != nil {
@@ -650,7 +672,7 @@ func (u *upper) network(pk *Packet, p []byte, now time.Time) {
 }
 
 // transport reads the transport units of a CLNP data PDU, after joining its segments.
-func (u *upper) transport(pk *Packet, now time.Time) {
+func (u *upper) transport(pk *Packet, e ends, now time.Time) {
 	c := pk.CLNP
 	if c.Type != "DT" {
 		return
@@ -665,25 +687,57 @@ func (u *upper) transport(pk *Packet, now time.Time) {
 		}
 		c.Reassembled, data = whole, whole
 	}
+	if len(data) > 0 && data[0] == 0x85 {
+		var err error
+		if pk.IDRP, err = parseIDRP(data); err != nil {
+			pk.Note = err.Error()
+		}
+		return
+	}
 	t, err := parseTPDUs(data)
 	pk.TPDUs = t
 	if err != nil {
 		pk.Note = err.Error()
 	}
+	u.applications(pk, fmt.Sprintf("%x>%x", c.Src, c.Dst), e, now)
+}
+
+// applications joins the DTs of each connection into TSDUs and reads the upper layers of every TSDU and of the user
+// data of connection requests, confirms and disconnects. route names the network addresses (the DT reassembly key).
+func (u *upper) applications(pk *Packet, route string, e ends, now time.Time) {
+	// The end that sends: the aircraft's or the ground's; the other end receives.
+	tx, rx := byte('G'), byte('A')
+	if e.fromAir {
+		tx, rx = 'A', 'G'
+	}
 	for i := range pk.TPDUs {
 		d := &pk.TPDUs[i]
+		var tsdu []byte
+		var conn, peer string
 		switch d.Type {
 		case "DT":
-			key := fmt.Sprintf("%x>%x/%d", c.Src, c.Dst, d.DstRef)
+			key := fmt.Sprintf("%s/%d", route, d.DstRef)
 			whole, ok := join(u.tsdu, key, d.Data, d.EOT, now)
-			if ok {
-				if len(whole) != len(d.Data) {
-					d.Reassembled = whole
-				}
-				d.Session, d.Presentation = sessionPresentation(whole)
+			if !ok {
+				continue
 			}
-		case "CR", "CC":
-			d.Session, d.Presentation = sessionPresentation(d.Data)
+			if len(whole) != len(d.Data) {
+				d.Reassembled = whole
+			}
+			tsdu, conn = whole, e.key(rx, d.DstRef)
+		case "CR":
+			tsdu, conn = d.Data, e.key(tx, d.SrcRef)
+		case "CC":
+			conn, peer = e.key(rx, d.DstRef), e.key(tx, d.SrcRef)
+			u.atn.Link(conn, peer, now)
+			tsdu = d.Data
+		case "DR":
+			tsdu, conn = d.Data, e.key(rx, d.DstRef)
+		default:
+			continue
+		}
+		if a := u.atn.Decode(tsdu, e.fromAir, conn, peer, now); a != nil {
+			d.APDU, d.Session, d.Presentation = a, a.Session, a.Presentation
 		}
 	}
 }
@@ -720,16 +774,23 @@ func (pk *Packet) Summary() string {
 	switch {
 	case pk.CLNP != nil:
 		s = append(s, "CLNP "+pk.CLNP.Type)
+	case pk.LREF != nil:
+		s = append(s, "CLNP compressed")
 	case pk.ESIS != nil:
 		s = append(s, "ES-IS "+pk.ESIS.Type)
-	case pk.IDRP != nil:
+	}
+	if pk.IDRP != nil {
 		s = append(s, "IDRP "+pk.IDRP.Type)
 	}
 	for _, t := range pk.TPDUs {
 		s = append(s, "COTP "+t.Type)
 	}
 	if n := len(pk.TPDUs); n > 0 {
-		if t := pk.TPDUs[n-1]; t.Session != "" {
+		t := pk.TPDUs[n-1]
+		switch {
+		case t.APDU != nil && t.APDU.App != "":
+			s = append(s, t.APDU.Summary())
+		case t.Session != "":
 			s = append(s, "Session "+t.Session)
 		}
 	}
@@ -762,6 +823,9 @@ func (pk *Packet) write(b *strings.Builder) {
 	if s := x.SNDCF(); s != "" {
 		fmt.Fprintf(b, " Call user data: %s (%s)\n", s, hex.EncodeToString(x.CallData))
 	}
+	if c := x.Compression(); c != "" {
+		fmt.Fprintf(b, " Compression: %s\n", c)
+	}
 	if x.HasCause {
 		fmt.Fprintf(b, " Cause %02X", x.Cause)
 		if x.Diag2 {
@@ -781,6 +845,19 @@ func (pk *Packet) write(b *strings.Builder) {
 		if c.Reason != "" {
 			fmt.Fprintf(b, " Discard reason: %s\n", c.Reason)
 		}
+	}
+	if c := pk.LREF; c != nil {
+		fmt.Fprintf(b, "CLNP compressed header (LREF): LRef %04X type %d priority %d lifetime %d ms flags %02X", c.LRef, c.Type, c.Priority, c.LifetimeMS, c.Flags)
+		if c.Segmenting {
+			fmt.Fprintf(b, " id %d", c.ID)
+		}
+		if c.Derived {
+			fmt.Fprintf(b, " offset %d total %d", c.Offset, c.Total)
+			if c.More {
+				b.WriteString(" more")
+			}
+		}
+		b.WriteString("\n")
 	}
 	if e := pk.ESIS; e != nil {
 		fmt.Fprintf(b, "ES-IS %s: holding time %d s\n", e.Type, e.HoldingTime)
@@ -818,17 +895,18 @@ func (pk *Packet) write(b *strings.Builder) {
 		if t.CallingTSAP != nil || t.CalledTSAP != nil {
 			fmt.Fprintf(b, " TSAP %s -> %s\n", hex.EncodeToString(t.CallingTSAP), hex.EncodeToString(t.CalledTSAP))
 		}
-		if t.Session != "" {
-			fmt.Fprintf(b, "Session: %s\n", t.Session)
-		}
-		if t.Presentation != "" {
-			fmt.Fprintf(b, "Presentation: %s\n", t.Presentation)
+		if t.APDU != nil {
+			if s := t.APDU.Text(); s != "" {
+				b.WriteString(s)
+				b.WriteString("\n")
+			}
 		}
 		data := t.Data
 		if t.Reassembled != nil {
 			data = t.Reassembled
 		}
-		if len(data) > 0 {
+		// The octets are shown when the upper layers were not read to the end and did not show them themselves.
+		if len(data) > 0 && (t.APDU == nil || t.APDU.App == "" && len(t.APDU.Raw) == 0) {
 			fmt.Fprintf(b, " User data (%d octets): %s\n", len(data), hex.EncodeToString(data))
 		}
 	}

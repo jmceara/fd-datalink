@@ -186,6 +186,7 @@
   "map.l_acars": "Posição por ACARS (relatório do FMS)",
   "map.l_adsb": "Aeronave do ADS-B com mensagens",
   "map.l_adsc": "Posição por ADS-C (ARINC 622)",
+  "map.l_atn": "Posição por ATN (CPDLC, ADS-C) ou XID do VDL2",
   "map.l_ground": "Estação de solo (squitter)",
   "map.l_here": "Esta estação",
   "map.legend": "Legenda",

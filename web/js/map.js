@@ -16,7 +16,7 @@
   var esc = DL.esc;
   var W = 800, H = 460, TILE = 256, MINZ = 2, MAXZ = 13, REFRESH_MS = 30000, WINDOW_MS = 2 * 3600 * 1000;
   var PLANE = "M0 -9 L3 2 L9 5 L9 7 L3 5 L2 10 L4 12 L-4 12 L-2 10 L-3 5 L-9 7 L-9 5 L-3 2 Z";
-  var COLOURS = { acars: "#3ad1c5", adsc: "#a78bfa" };
+  var COLOURS = { acars: "#3ad1c5", adsc: "#a78bfa", atn: "#f2a65a" };
 
   // ---- Web Mercator (the slippy-map scheme): world pixels at zoom z, and the tiles a view needs ------------------------
 
@@ -78,7 +78,7 @@
     out.push('<path d="M690 330 L 745 290 L 790 270" stroke="#a78bfa" stroke-dasharray="5 5" fill="none"/>');
     out.push('<g><rect x="478" y="178" width="200" height="38" rx="6" fill="#0b1222" stroke="#3a4a70"/>' + text(486, 194, "#7fe3ee", 11, m.balloon[0]) +
       text(486, 209, "#c8d4ee", 11, m.balloon[1]) + "</g>");
-    var colours = { acars: "#3ad1c5", adsc: "#a78bfa", adsb: "#8ea0c4" };
+    var colours = { acars: "#3ad1c5", adsc: "#a78bfa", atn: "#f2a65a", adsb: "#8ea0c4" };
     m.aircraft.forEach(function (a) {
       out.push('<g transform="translate(' + a.x + " " + a.y + ') rotate(40)"><path d="' + PLANE + '" fill="' + colours[a.source] + '"/></g>' +
         text(a.x + 12, a.y - 8, colours[a.source], 12, a.flight));
@@ -238,11 +238,13 @@
     Promise.all([DL.api.get("messages?limit=500&since=" + encodeURIComponent(since) + "&lang=" + DL.i18n.lang()), DL.api.get("stations?limit=200")]).then(function (r) {
       var seen = {};
       planes = [];
-      r[0].items.forEach(function (m) { // newest first: the first of each registration is its latest position
-        if (!m.position || !m.registration || seen[m.registration]) return;
-        seen[m.registration] = true;
-        planes.push({ reg: m.registration, flight: m.flight, lat: m.position.lat, lon: m.position.lon, label: m.label, text: m.text, time: m.time, clock: clock(m.time),
-          source: m.arinc622 ? "adsc" : "acars", route: predicted(m) });
+      r[0].items.forEach(function (m) { // newest first: the first of each aircraft is its latest position
+        // an ATN or XID message names the aircraft by its address, an ACARS one by its registration
+        var reg = m.registration || m.icao;
+        if (!m.position || !reg || seen[reg]) return;
+        seen[reg] = true;
+        planes.push({ reg: reg, flight: m.flight, lat: m.position.lat, lon: m.position.lon, label: m.label || m.app, text: m.text, time: m.time, clock: clock(m.time),
+          source: m.app ? "atn" : m.arinc622 ? "adsc" : "acars", route: predicted(m) });
       });
       ground = r[1].items.filter(function (s) { return s.lat != null && s.lon != null; });
       if (!fitted) { fit(); fitted = true; }

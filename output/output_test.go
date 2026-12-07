@@ -172,6 +172,23 @@ func TestFilterAppliesPerOutputAndAHotReloadReplacesOutputs(t *testing.T) {
 	}
 }
 
+// An ATN message is not ACARS: it never goes out in the acarsdec dialect.
+func TestATNMessagesStayInTheReceiver(t *testing.T) {
+	dir := t.TempDir()
+	r := NewRouter(Options{Backoff: fast})
+	defer r.Close()
+	r.Apply([]config.Output{{ID: "f", Type: "file", Enabled: true, Dir: dir}})
+	m := msg()
+	m.App, m.Label = "CPDLC", ""
+	r.Send(m)
+	r.Send(msg())
+	waitFor(t, "the file line", func() bool { return r.Status()[0].Sent == 1 })
+	b, _ := os.ReadFile(filepath.Join(dir, "datalink-2026-12-06.jsonl"))
+	if strings.Count(string(b), "\n") != 1 || !strings.Contains(string(b), `"label":"H1"`) {
+		t.Fatalf("%q", b)
+	}
+}
+
 func TestBadOutputIsReportedNotFatal(t *testing.T) {
 	r := NewRouter(Options{})
 	defer r.Close()

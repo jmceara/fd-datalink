@@ -262,6 +262,11 @@ func (in *Input) onBurst(b vdl2phy.Burst) {
 			in.e.frames.Add(1)
 			in.e.Ingest(m)
 		}
+		for _, m := range d.Messages(meta) {
+			m.LevelDB, m.Corrected = b.LevelDB, b.Corrected
+			in.e.frames.Add(1)
+			in.e.Ingest(m)
+		}
 	}
 }
 

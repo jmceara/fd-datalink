@@ -2,7 +2,8 @@
 // frames carried in ACARS text: the single transfer frame, the CORE PDU of
 // versions 1 and 2 (data, acknowledgement, link offer and request), the
 // base-85 text encoding, the deflate compression and the CRC of the data.
-// File transfer frames are recognised but not reassembled.
+// The file transfer frames (request, accept, segment, abort, pause and
+// resume) are read field by field; their segments are not joined.
 //
 // The field layout was read from the libacars project (MIT, Copyright (c)
 // 2018-2026 Tomasz Lemiech), files miam.c and miam-core.c; see
@@ -63,8 +64,11 @@ const (
 // Message is a decoded MIAM frame.
 type Message struct {
 	Frame Frame
-	// Core is set for a single transfer frame whose CORE PDU could be read.
+	// Core is set for a single transfer frame whose CORE PDU could be read,
+	// and for a file segment that starts with a CORE header.
 	Core *Core
+	// File is set for the file transfer frames.
+	File *File
 }
 
 // Core is a CORE PDU.
@@ -125,7 +129,13 @@ func Parse(text string) (Message, bool) {
 			return Message{}, false
 		}
 		m.Core = &c
+		return m, true
 	}
+	x, c, ok := parseFile(f, text[1:])
+	if !ok {
+		return Message{}, false
+	}
+	m.File, m.Core = &x, c
 	return m, true
 }
 

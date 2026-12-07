@@ -11,6 +11,8 @@
 package message
 
 import (
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jmceara/fd-datalink/acars/phy"
@@ -133,6 +135,49 @@ type Message struct {
 	// Copies counts the receptions merged into this message by the Deduper
 	// (1 when it was heard once).
 	Copies int
+	// App names what a VDL mode 2 message carried above the link when it is
+	// not ACARS: "CM", "CPDLC", "ADS-C" (ATN applications) or "XID" (a link
+	// management frame that gave the aircraft's position). Empty for ACARS.
+	App string
+	// Lat and Lon (HasPos) and AltFt (HasAlt) are a position the link or the
+	// ATN application gave in binary form. ACARS positions are read from the
+	// text by the application layer instead.
+	Lat, Lon       float64
+	AltFt          int
+	HasPos, HasAlt bool
+}
+
+// PosText writes the binary position for storage: "lat,lon" or
+// "lat,lon,alt", "" when there is none.
+func (m *Message) PosText() string {
+	if !m.HasPos {
+		return ""
+	}
+	s := strconv.FormatFloat(m.Lat, 'f', 6, 64) + "," + strconv.FormatFloat(m.Lon, 'f', 6, 64)
+	if m.HasAlt {
+		s += "," + strconv.Itoa(m.AltFt)
+	}
+	return s
+}
+
+// SetPosText reads what PosText wrote; anything else leaves no position.
+func (m *Message) SetPosText(s string) {
+	m.HasPos, m.HasAlt, m.Lat, m.Lon, m.AltFt = false, false, 0, 0, 0
+	parts := strings.Split(s, ",")
+	if len(parts) < 2 || len(parts) > 3 {
+		return
+	}
+	lat, err1 := strconv.ParseFloat(parts[0], 64)
+	lon, err2 := strconv.ParseFloat(parts[1], 64)
+	if err1 != nil || err2 != nil || lat < -90 || lat > 90 || lon < -180 || lon > 180 {
+		return
+	}
+	m.Lat, m.Lon, m.HasPos = lat, lon, true
+	if len(parts) == 3 {
+		if a, err := strconv.Atoi(parts[2]); err == nil {
+			m.AltFt, m.HasAlt = a, true
+		}
+	}
 }
 
 // Meta is what the receiver knows about a block beyond the block itself.
