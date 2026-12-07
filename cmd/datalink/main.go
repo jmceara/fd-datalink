@@ -23,7 +23,9 @@ import (
 
 	"github.com/jmceara/fd-datalink/app"
 	"github.com/jmceara/fd-datalink/config"
+	"github.com/jmceara/fd-datalink/setup"
 	"github.com/jmceara/fd-datalink/version"
+	"github.com/jmceara/fd-sdr/driver/rtlsdr"
 )
 
 const shutdownGrace = 5 * time.Second
@@ -42,6 +44,19 @@ func main() {
 
 // run parses args and serves until ctx ends. onListen, when set, receives the bound address.
 func run(ctx context.Context, args []string, stdout, stderr io.Writer, onListen func(net.Addr)) error {
+	if len(args) > 0 && args[0] == "setup" {
+		sf := flag.NewFlagSet("datalink setup", flag.ContinueOnError)
+		sf.SetOutput(stderr)
+		check := sf.Bool("check", false, "report only; change nothing")
+		if err := sf.Parse(args[1:]); err != nil {
+			return err
+		}
+		ok, err := setup.Run(ctx, setup.Host(runtime.GOOS, rtlsdr.Available, stdout), *check, stdout)
+		if err == nil && !ok {
+			err = errors.New("something required is missing")
+		}
+		return err
+	}
 	fs := flag.NewFlagSet("datalink", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	path := fs.String("config", "datalink.json", "configuration file (created on the first change)")

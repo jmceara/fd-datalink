@@ -86,6 +86,11 @@ go run ./cmd/datalink                 # a interface vazia, com ./datalink.json
 | `-listen` | `web.listen` do arquivo (`127.0.0.1:8091`) | endereço em que atende |
 | `--demo` | desligado | dados fictícios, sem arquivo, sem login |
 
+## Preparando o computador
+
+`fd-datalink setup -check` mostra o que um RTL-SDR local precisa; `sudo fd-datalink setup` instala no Linux
+tipo Debian (librtlsdr, regra USB, bloqueio do driver de TV DVB-T).
+
 ## Login e configuração
 
 No primeiro uso a página pede uma senha de administrador (8 caracteres ou mais). Só o hash bcrypt dela é guardado,

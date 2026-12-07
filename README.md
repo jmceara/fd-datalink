@@ -84,6 +84,11 @@ go run ./cmd/datalink                 # the empty interface, with ./datalink.jso
 | `-listen` | `web.listen` of the file (`127.0.0.1:8091`) | address to serve on |
 | `--demo` | off | fictitious data, no file, no login |
 
+## Preparing the computer
+
+`fd-datalink setup -check` reports what a local RTL-SDR needs; `sudo fd-datalink setup` installs it on
+Debian-like Linux (librtlsdr, the USB rule, the DVB-T driver block).
+
 ## Login and configuration
 
 On first use the page asks for an administrator password (8 characters or more). Only its bcrypt hash is kept, in
