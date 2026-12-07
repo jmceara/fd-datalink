@@ -318,3 +318,20 @@ func TestFrequenciesFollowTheRegion(t *testing.T) {
 		t.Errorf("a region is always chosen: %+v", o)
 	}
 }
+
+// Clearing the records clears the statistics too, even the ones still cached.
+func TestClearData_ForgetsTheStatistics_Regression2026(t *testing.T) {
+	h, _, _ := live(t, 12, nil)
+	before, _ := get[statsDetailJSON](t, h, "/api/stats/detail")
+	if st, _ := get[statsJSON](t, h, "/api/stats"); st.Messages != 12 || before.Messages != 12 {
+		t.Fatalf("%+v %+v", st, before)
+	}
+	if rec := call(t, h, "POST", "/api/data/clear", `{"confirm":true}`); rec.Code != http.StatusOK {
+		t.Fatal(rec.Code, rec.Body)
+	}
+	st, _ := get[statsJSON](t, h, "/api/stats")
+	after, _ := get[statsDetailJSON](t, h, "/api/stats/detail")
+	if st.Messages != 0 || st.Received != 0 || st.Frames != 0 || after.Messages != 0 || after.Today != 0 || after.Aircraft != 0 {
+		t.Fatalf("the statistics outlived the records: %+v %+v", st, after)
+	}
+}

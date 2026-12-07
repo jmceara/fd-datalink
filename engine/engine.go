@@ -141,6 +141,11 @@ type Input struct {
 	last    time.Time
 	samples atomic.Uint64
 	tel     telemetry
+	// base is what the counters read when the records were last cleared: the interface counts from there.
+	base struct {
+		phy  phy.Stats
+		vdl2 VDL2Stats
+	}
 	// onCarrier is the feed's drift tracking, nil when off; set before the first samples.
 	onCarrier func(errPPM float64, d time.Duration)
 }
@@ -389,7 +394,14 @@ func (e *Engine) Clear() error {
 	e.reass = message.NewReassembler(e.cfg.Reassembler)
 	e.dedup = message.NewDeduper(e.cfg.Dedup)
 	e.ground = map[string]*GroundStation{}
+	e.frames.Store(0)
+	e.messages.Store(0)
+	e.dropped.Store(0)
 	for _, in := range e.inputs {
+		now, v := in.Stats(), in.vdl2Stats()
+		in.mu.Lock()
+		in.base.phy, in.base.vdl2 = now, v
+		in.mu.Unlock()
 		in.tel.mu.Lock()
 		in.tel.eye, in.tel.lost, in.tel.frames = nil, nil, nil
 		in.tel.mu.Unlock()
@@ -638,9 +650,18 @@ func (e *Engine) Status() Status {
 	st := Status{Frames: e.frames.Load(), Messages: e.messages.Load(), Dropped: e.dropped.Load()}
 	for _, in := range ins {
 		in.mu.Lock()
-		last := in.last
+		last, base := in.last, in.base
 		in.mu.Unlock()
-		st.Channels = append(st.Channels, ChannelStatus{ID: in.info.ID, FreqHz: in.info.FreqHz, Samples: in.samples.Load(), LastData: last, Phy: in.Stats(), Mode: in.info.Mode, VDL2: in.vdl2Stats()})
+		ph, v := in.Stats(), in.vdl2Stats()
+		ph.Blocks -= base.phy.Blocks
+		ph.Corrected -= base.phy.Corrected
+		ph.CRCFail -= base.phy.CRCFail
+		v.ACARS -= base.vdl2.ACARS
+		v.XID -= base.vdl2.XID
+		v.ATN -= base.vdl2.ATN
+		v.Link -= base.vdl2.Link
+		v.Unreadable -= base.vdl2.Unreadable
+		st.Channels = append(st.Channels, ChannelStatus{ID: in.info.ID, FreqHz: in.info.FreqHz, Samples: in.samples.Load(), LastData: last, Phy: ph, Mode: in.info.Mode, VDL2: v})
 	}
 	sortChannels(st.Channels)
 	return st
