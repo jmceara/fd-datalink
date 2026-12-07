@@ -67,7 +67,7 @@
   "ch.remove_ask": "Remove this channel?",
   "ch.save_iq": "IQ",
   "ch.suggest": "Suggest by region",
-  "ch.title": "ACARS channels",
+  "ch.title": "Channels",
   "dec.aerodrome": "Aerodrome",
   "dec.alt": "Altitude",
   "dec.basic": "Basic report",
@@ -508,5 +508,10 @@
   "rem.by_site": "decoded by the site",
   "rem.audio": "audio, our decoder",
   "rem.d_session": "site session ends in 41 min",
-  "rem.d_full": "server full, retrying in 30 s"
+  "rem.d_full": "server full, retrying in 30 s",
+  "ch.mode": "Mode",
+  "ch.frames_title": "VDL2 frames",
+  "ch.frames_text": "The latest link frames of the VDL2 channel above, every layer that could be read.",
+  "ch.frames_none": "No frame on this channel yet.",
+  "ch.vdl2_counts": "ACARS {a} · XID {x} · ATN {n} · link control {l}"
 }

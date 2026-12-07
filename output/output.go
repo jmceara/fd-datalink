@@ -29,6 +29,7 @@ type wire struct {
 	Ack       any     `json:"ack"`
 	Tail      string  `json:"tail,omitempty"`
 	Flight    string  `json:"flight,omitempty"`
+	ICAO      string  `json:"icao,omitempty"`
 	MsgNo     string  `json:"msgno,omitempty"`
 	Sublabel  string  `json:"sublabel,omitempty"`
 	Text      string  `json:"text,omitempty"`
@@ -50,6 +51,7 @@ func AcarsdecJSON(m message.Message, stationID string) []byte {
 		BlockID:   string(rune(m.BlockID)),
 		Tail:      m.Registration,
 		Flight:    m.Flight,
+		ICAO:      m.ICAO,
 		MsgNo:     m.MsgNo,
 		Sublabel:  m.Sublabel,
 		Text:      m.Text,

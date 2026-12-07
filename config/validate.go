@@ -175,6 +175,9 @@ func (c *Config) validateChannels(add adder, devices map[string]bool) {
 		if ch.Device != "" && !devices[ch.Device] {
 			add(p+".device", "no such device")
 		}
+		if ch.Mode != "" && ch.Mode != ModeACARS && ch.Mode != ModeVDL2 {
+			add(p+".mode", "must be acars, vdl2 or empty")
+		}
 		if a := ch.Advanced; a != nil && a.BandwidthHz != 0 && (a.BandwidthHz < 2000 || a.BandwidthHz > 25000) {
 			add(p+".advanced.bandwidth_hz", "must be within 2000..25000")
 		}

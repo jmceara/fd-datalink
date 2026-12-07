@@ -16,6 +16,7 @@ func (h *handler) telemetryRoutes() {
 	h.mux.HandleFunc("GET /api/channels/{id}/eye", h.channelEye)
 	h.mux.HandleFunc("GET /api/channels/{id}/lost", h.channelLost)
 	h.mux.HandleFunc("GET /api/channels/{id}/lost/{n}", h.channelLostIQ)
+	h.mux.HandleFunc("GET /api/channels/{id}/frames", h.channelFrames)
 }
 
 type eyeAnswer struct {
@@ -108,4 +109,28 @@ func (h *handler) channelLostIQ(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="lost-%d-%dsps.cf32"`, n, int(rate)))
 	_, _ = w.Write(b)
+}
+
+type frameAnswer struct {
+	Time    time.Time `json:"time"`
+	LevelDB float64   `json:"level_db"`
+	Summary string    `json:"summary"`
+	Text    string    `json:"text"`
+}
+
+// channelFrames lists the latest AVLC frames of a VDL mode 2 channel, newest first (none for an ACARS channel).
+func (h *handler) channelFrames(w http.ResponseWriter, r *http.Request) {
+	out := struct {
+		Running bool          `json:"running"`
+		Frames  []frameAnswer `json:"frames"`
+	}{Frames: []frameAnswer{}}
+	if h.o.Engine != nil {
+		if t, ok := h.o.Engine.Telemetry(r.PathValue("id")); ok {
+			out.Running = true
+			for _, f := range t.Frames {
+				out.Frames = append(out.Frames, frameAnswer{Time: f.Time.UTC(), LevelDB: round(f.LevelDB, 1), Summary: f.Summary, Text: f.Text})
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
 }

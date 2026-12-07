@@ -7,6 +7,8 @@ import (
 
 	"github.com/jmceara/fd-datalink/engine"
 	"github.com/jmceara/fd-datalink/internal/siggen"
+	"github.com/jmceara/fd-datalink/message"
+	vdl2phy "github.com/jmceara/fd-datalink/vdl2/phy"
 )
 
 type lostList struct {
@@ -63,4 +65,28 @@ func TestChannelTelemetry_OnWhileAsked(t *testing.T) {
 	if now, _ := get[eyeAnswer](t, h, "/api/channels/ch-131550/eye"); now.Time == nil || !now.Time.Equal(*last.Time) {
 		t.Fatalf("recorded after the lease ended: %v then %v", last.Time, now.Time)
 	}
+}
+
+func TestChannelFramesAndVDL2Stats(t *testing.T) {
+	h, e, ck := live(t, 0, nil)
+	if a, code := get[frameList](t, h, "/api/channels/nope/frames"); code != http.StatusOK || a.Running || a.Frames == nil {
+		t.Fatalf("%d %+v", code, a)
+	}
+	in, err := e.Input(engine.ChannelInfo{ID: "ch-136975", FreqHz: 136975000, SampleRate: vdl2phy.Rate, Mode: message.ModeVDL2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.IQ(make([]complex64, 1000), ck.now())
+	if a, _ := get[frameList](t, h, "/api/channels/ch-136975/frames"); !a.Running || a.Frames == nil {
+		t.Fatalf("%+v", a)
+	}
+	s, code := get[statsJSON](t, h, "/api/stats")
+	if code != http.StatusOK || len(s.Channels) != 1 || s.Channels[0].Mode != "vdl2" || s.Channels[0].VDL2 == nil {
+		t.Fatalf("%d %+v", code, s)
+	}
+}
+
+type frameList struct {
+	Running bool          `json:"running"`
+	Frames  []frameAnswer `json:"frames"`
 }

@@ -41,6 +41,8 @@ type ChannelInfo struct {
 	SampleRate float64 // of the baseband the feed pushes: a multiple of 2400 samples/s with at least 4 per symbol
 	Number     int     // the receiver's own channel number, 0 when none
 	Station    string  // the remote site the channel is heard on, "" for a receiver of this station
+	// Mode is the link the channel carries: message.ModeVDL2, or ACARS for any other value.
+	Mode message.Mode
 }
 
 // Event is one finished message, after the store assigned its id.
@@ -125,7 +127,11 @@ type Input struct {
 	info ChannelInfo
 	dem  *phy.Demod     // ACARS channel
 	vdem *vdl2phy.Demod // VDL mode 2 channel (dem is nil)
-	vst  struct{ samples, bursts, corrected, bad atomic.Uint64 }
+	vdec *vdl2.Decoder  // its upper layers; used on the feeding goroutine only
+	vst  struct {
+		samples, bursts, corrected, bad   atomic.Uint64
+		acars, xid, atn, link, unreadable atomic.Uint64
+	}
 
 	mu      sync.Mutex
 	t0      time.Time // time of sample 0 since the last Reset
@@ -139,8 +145,11 @@ type Input struct {
 // Input registers a channel and returns its entry. A second call with the same ID returns an error.
 func (e *Engine) Input(info ChannelInfo) (*Input, error) {
 	in := &Input{e: e, info: info}
-	if vdl2.IsChannel(info.FreqHz) && info.SampleRate == vdl2phy.Rate {
-		in.vdem = vdl2phy.New(in.onBurst)
+	if info.Mode == message.ModeVDL2 {
+		if info.SampleRate != vdl2phy.Rate {
+			return nil, fmt.Errorf("engine: a VDL mode 2 channel needs %d samples/s, not %.0f", vdl2phy.Rate, info.SampleRate)
+		}
+		in.vdem, in.vdec = vdl2phy.New(in.onBurst), vdl2.NewDecoder()
 	} else {
 		d, err := phy.New(phy.Config{SampleRate: info.SampleRate, OnFrame: in.onFrame})
 		if err != nil {
@@ -233,19 +242,68 @@ func (in *Input) onBurst(b vdl2phy.Burst) {
 	}
 	for i := range frames {
 		f := &frames[i]
+		d := in.vdec.Decode(f, meta)
 		if f.Src.Ground() {
-			in.e.noteStation(fmt.Sprintf("%06X", f.Src.Addr), float64(in.info.FreqHz)/1e6, t)
+			var loc *avlc.Location
+			if d.XID != nil {
+				if l, ok := d.XID.GroundLocation(); ok {
+					loc = &l
+				}
+			}
+			in.e.noteStation(fmt.Sprintf("%06X", f.Src.Addr), float64(in.info.FreqHz)/1e6, t, loc)
 		}
-		if m, ok := vdl2.ACARS(f, meta); ok {
+		in.noteVDL2(d, t, b.LevelDB)
+		if d.ACARS != nil {
+			m := *d.ACARS
 			m.LevelDB, m.Corrected = b.LevelDB, b.Corrected
+			if a := aircraftOf(f); a != "" {
+				m.ICAO = a
+			}
 			in.e.frames.Add(1)
 			in.e.Ingest(m)
 		}
 	}
 }
 
+// aircraftOf is the ICAO address of the aircraft end of a frame, "" when neither end is an aircraft.
+func aircraftOf(f *avlc.Frame) string {
+	switch {
+	case f.Src.Type == avlc.TypeAircraft:
+		return fmt.Sprintf("%06X", f.Src.Addr)
+	case f.Dst.Type == avlc.TypeAircraft:
+		return fmt.Sprintf("%06X", f.Dst.Addr)
+	}
+	return ""
+}
+
+// noteVDL2 counts a frame by what it carried and keeps it among the channel's recent frames.
+func (in *Input) noteVDL2(d *vdl2.Decoded, t time.Time, level float64) {
+	switch {
+	case d.ACARS != nil:
+		in.vst.acars.Add(1)
+	case d.XID != nil:
+		in.vst.xid.Add(1)
+	case d.Packet != nil:
+		in.vst.atn.Add(1)
+	case d.Err != "":
+		in.vst.unreadable.Add(1)
+	default:
+		in.vst.link.Add(1)
+	}
+	fr := VDL2Frame{Time: t, LevelDB: level, Summary: d.Summary(), Text: d.Text()}
+	if fr.Summary == "" {
+		fr.Summary = d.Frame.Kind()
+	}
+	in.tel.mu.Lock()
+	if len(in.tel.frames) == MaxFrames {
+		in.tel.frames = slices.Delete(in.tel.frames, 0, 1)
+	}
+	in.tel.frames = append(in.tel.frames, fr)
+	in.tel.mu.Unlock()
+}
+
 // noteStation records a VDL mode 2 ground station by its link address.
-func (e *Engine) noteStation(address string, freqMHz float64, at time.Time) {
+func (e *Engine) noteStation(address string, freqMHz float64, at time.Time, loc *avlc.Location) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	g := e.ground[address]
@@ -261,6 +319,9 @@ func (e *Engine) noteStation(address string, freqMHz float64, at time.Time) {
 	}
 	g.LastSeen = at
 	g.Count++
+	if loc != nil {
+		g.Lat, g.Lon, g.HasPos = loc.Lat, loc.Lon, true
+	}
 }
 
 func (in *Input) onFrame(f *phy.Frame) {
@@ -501,6 +562,14 @@ type ChannelStatus struct {
 	Samples  uint64
 	LastData time.Time
 	Phy      phy.Stats
+	// Mode is the link the channel carries; VDL2 counts its frames by content (zero for an ACARS channel).
+	Mode message.Mode
+	VDL2 VDL2Stats
+}
+
+// VDL2Stats counts the AVLC frames of a VDL mode 2 channel by what they carried.
+type VDL2Stats struct {
+	ACARS, XID, ATN, Link, Unreadable uint64
 }
 
 // Status is a snapshot of the engine's counters.
@@ -525,7 +594,7 @@ func (e *Engine) Status() Status {
 		in.mu.Lock()
 		last := in.last
 		in.mu.Unlock()
-		st.Channels = append(st.Channels, ChannelStatus{ID: in.info.ID, FreqHz: in.info.FreqHz, Samples: in.samples.Load(), LastData: last, Phy: in.Stats()})
+		st.Channels = append(st.Channels, ChannelStatus{ID: in.info.ID, FreqHz: in.info.FreqHz, Samples: in.samples.Load(), LastData: last, Phy: in.Stats(), Mode: in.info.Mode, VDL2: in.vdl2Stats()})
 	}
 	sortChannels(st.Channels)
 	return st

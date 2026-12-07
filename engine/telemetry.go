@@ -37,6 +37,24 @@ type Telemetry struct {
 	SampleRate float64
 	Eye        *EyeSnapshot // nil until a block arrives
 	Lost       []LostBlock  // newest first; IQ is left out, see LostIQ
+	// Frames are the latest AVLC frames of a VDL mode 2 channel, newest first.
+	Frames []VDL2Frame
+}
+
+// MaxFrames is how many recent frames a VDL mode 2 channel keeps.
+const MaxFrames = 32
+
+// VDL2Frame is one AVLC frame as an operator reads it.
+type VDL2Frame struct {
+	Time    time.Time
+	LevelDB float64
+	Summary string // what it carried, in a few words
+	Text    string // every layer, one item per line
+}
+
+func (in *Input) vdl2Stats() VDL2Stats {
+	v := &in.vst
+	return VDL2Stats{ACARS: v.acars.Load(), XID: v.xid.Load(), ATN: v.atn.Load(), Link: v.link.Load(), Unreadable: v.unreadable.Load()}
 }
 
 type telemetry struct {
@@ -46,7 +64,9 @@ type telemetry struct {
 	mu   sync.Mutex
 	eye  *EyeSnapshot
 	lost []LostBlock // oldest first
-	n    uint64
+	// frames are the latest VDL mode 2 frames, oldest first.
+	frames []VDL2Frame
+	n      uint64
 }
 
 // retap turns the demodulator's tap on or off as the lease says. It runs on the feeding goroutine.
@@ -111,6 +131,9 @@ func (e *Engine) Telemetry(id string) (Telemetry, bool) {
 		l := in.tel.lost[i]
 		l.IQ = nil
 		out.Lost = append(out.Lost, l)
+	}
+	for i := len(in.tel.frames) - 1; i >= 0; i-- {
+		out.Frames = append(out.Frames, in.tel.frames[i])
 	}
 	return out, true
 }

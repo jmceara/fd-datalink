@@ -13,7 +13,7 @@
   function table(data) {
     $("chTbl").innerHTML = data.channels.map(function (c) {
       var q = c.quality;
-      return '<tr><td class="num"><b>' + esc(DL.num(c.freq)) + '</b> <span class="muted small">' + esc(c.network) + '</span></td><td class="num">' + c.per_hour + "</td>" +
+      return '<tr><td class="num"><b>' + esc(DL.num(c.freq)) + '</b> <span class="muted small">' + esc(c.network) + '</span></td><td class="small">' + esc(c.mode || "ACARS") + '</td><td class="num">' + c.per_hour + "</td>" +
         '<td><div class="qbar"><i class="a" style="width:' + q[0] + '%"></i><i class="b" style="width:' + q[1] + '%"></i><i class="c" style="width:' + q[2] + '%"></i></div></td>' +
         "<td>" + DL.bars(c.level) + '</td><td class="small muted">' + esc(ago(c.last_s)) + "</td>" +
         '<td><label class="toggle"><input type="checkbox" checked aria-label="' + esc(DL.t("ch.enable")) + '"><span class="tr"></span></label></td></tr>';
@@ -118,10 +118,17 @@
     var next = function () { g.clearTimeout(telTimer); if (live && DL.app.tab() === "channels") telTimer = g.setTimeout(telemetry, TEL_MS); };
     var id = channelId();
     if (!id || DL.app.locked() || d.hidden || !d.body.classList.contains("advanced")) return next();
+    if (modes[$("eyeCh").value] === "vdl2") {
+      DL.api.get("channels/" + id + "/frames").then(function (f) {
+        if (id === channelId()) framesLive(f);
+      }, function () { /* the status poll shows the server is away */ }).then(next);
+      return;
+    }
     Promise.all([DL.api.get("channels/" + id + "/eye"), DL.api.get("channels/" + id + "/lost")]).then(function (r) {
       if (id !== channelId()) return;
       eyeLive(r[0]);
       lostLive(r[1]);
+      $("vdlFrames").innerHTML = "";
     }, function () { /* the status poll shows the server is away */ }).then(next);
   }
 
@@ -157,13 +164,28 @@
       var s = by[c.id] || { blocks: 0, corrected: 0, crc_fail: 0 }, all = s.blocks + s.crc_fail;
       var fixed = pct(s.corrected, all), lost = pct(s.crc_fail, all), good = Math.max(0, 100 - fixed - lost);
       if (!all) { good = fixed = lost = 0; }
+      var m = modeOf(c), v = s.vdl2, count = '<td class="num">' + esc(DL.count(s.blocks)) + "</td>";
+      if (v) count = '<td class="num" title="' + esc(DL.t("ch.vdl2_counts", { a: DL.count(v.acars), x: DL.count(v.xid), n: DL.count(v.atn), l: DL.count(v.link) })) + '">' + esc(DL.count(s.blocks)) + "</td>";
       return '<tr><td class="num"><b>' + esc(DL.num((c.freq_hz / 1e6).toFixed(3))) + '</b> <span class="muted small">' + esc(c.label || "") + "</span></td>" +
-        '<td class="num">' + esc(DL.count(s.blocks)) + "</td>" +
+        '<td><select data-mode="' + esc(c.id) + '" aria-label="' + esc(DL.t("ch.mode")) + '"><option value="acars"' + (m === "acars" ? " selected" : "") + ">ACARS</option>" +
+        '<option value="vdl2"' + (m === "vdl2" ? " selected" : "") + ">VDL2</option></select></td>" + count +
         '<td><div class="qbar"><i class="a" style="width:' + good + '%"></i><i class="b" style="width:' + fixed + '%"></i><i class="c" style="width:' + lost + '%"></i></div></td>' +
         "<td>" + lvl(last[Math.round(c.freq_hz / 1e3) / 1e3]) + '</td><td class="small muted">' + esc(lastSeen(last[Math.round(c.freq_hz / 1e3) / 1e3])) + "</td>" +
         '<td><label class="toggle"><input type="checkbox" data-ch="' + esc(c.id) + '"' + (c.enabled ? " checked" : "") + ' aria-label="' + esc(DL.t("ch.enable")) + '"><span class="tr"></span></label>' +
         ' <button class="btn sm" type="button" data-del="' + esc(c.id) + '" aria-label="' + esc(DL.t("ch.remove")) + '">×</button></td></tr>';
-    }).join("") || '<tr><td colspan="6" class="muted">' + esc(DL.t("ch.none")) + "</td></tr>";
+    }).join("") || '<tr><td colspan="7" class="muted">' + esc(DL.t("ch.none")) + "</td></tr>";
+  }
+
+  // modeOf is the link a channel is received in: its mode, else the usual one of its frequency (the odd 25 kHz
+  // channels from 136.725 to 136.975 MHz are VDL2), as the server decides.
+  var VDL2_USUAL = [136725000, 136775000, 136825000, 136875000, 136925000, 136975000], modes = {};
+  function modeOf(c) { return c.mode || (VDL2_USUAL.indexOf(c.freq_hz) >= 0 ? "vdl2" : "acars"); }
+
+  function framesLive(f) {
+    $("vdlFrames").innerHTML = f.frames.map(function (x) {
+      return '<details><summary><span class="num">' + esc(new Date(x.time).toLocaleTimeString()) + "</span> " + esc(x.summary) +
+        ' <span class="muted num">' + esc(DL.num(x.level_db.toFixed(1))) + " dB</span></summary><pre>" + esc(x.text) + "</pre></details>";
+    }).join("") || '<p class="muted">' + esc(DL.t(f.running ? "ch.frames_none" : "ch.eye_off")) + "</p>";
   }
 
   function reload() {
@@ -171,6 +193,8 @@
     if (!live || DL.app.locked() || DL.app.tab() !== "channels") return;
     Promise.all([DL.api.get("config"), DL.api.get("stats"), DL.api.get("stats/detail")]).then(function (r) {
       var cfg = r[0];
+      modes = {};
+      (cfg.channels || []).forEach(function (c) { modes[c.id] = modeOf(c); });
       tableLive(cfg.channels || [], r[1], r[2]);
       choices(cfg.channels || []);
     }, function () { /* the status poll shows the server is away */ }).then(function () {
@@ -208,12 +232,18 @@
       var on = e.target.checked;
       change(function (c) { (c.channels || []).forEach(function (x) { if (x.id === id) x.enabled = on; }); });
     });
+    $("chTbl").addEventListener("change", function (e) {
+      var id = e.target.getAttribute && e.target.getAttribute("data-mode");
+      if (!id) return;
+      var m = e.target.value;
+      change(function (c) { (c.channels || []).forEach(function (x) { if (x.id === id) x.mode = m; }); });
+    });
     $("chTbl").addEventListener("click", function (e) {
       var id = e.target.getAttribute && e.target.getAttribute("data-del");
       if (!id || !g.confirm(DL.t("ch.remove_ask"))) return;
       change(function (c) { c.channels = (c.channels || []).filter(function (x) { return x.id !== id; }); });
     });
-    $("eyeCh").addEventListener("change", function () { traces = []; drawn = ""; $("lostTbl").innerHTML = ""; eye(); telemetry(); });
+    $("eyeCh").addEventListener("change", function () { traces = []; drawn = ""; $("lostTbl").innerHTML = ""; $("vdlFrames").innerHTML = ""; eye(); telemetry(); });
     $("lostTbl").addEventListener("click", function (e) {
       var n = e.target.getAttribute && e.target.getAttribute("data-iq");
       if (n) saveIQ(n);

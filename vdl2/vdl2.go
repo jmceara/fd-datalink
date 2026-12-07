@@ -8,13 +8,6 @@ import (
 	"github.com/jmceara/fd-datalink/vdl2/avlc"
 )
 
-// MinFreqHz is where the channels allocated to VDL mode 2 start (136.650 to
-// 136.975 MHz): a channel at or above it is received as VDL mode 2.
-const MinFreqHz = 136_650_000
-
-// IsChannel reports whether a frequency is a VDL mode 2 channel.
-func IsChannel(freqHz int64) bool { return freqHz >= MinFreqHz }
-
 const (
 	soh, stx, etx, etb = 0x01, 0x02, 0x03, 0x17
 	// header is mode, address (7), acknowledgement, label (2), block identifier.

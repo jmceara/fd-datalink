@@ -67,7 +67,7 @@
   "ch.remove_ask": "¿Quitar este canal?",
   "ch.save_iq": "IQ",
   "ch.suggest": "Sugerir por región",
-  "ch.title": "Canales ACARS",
+  "ch.title": "Canales",
   "dec.aerodrome": "Aeródromo",
   "dec.alt": "Altitud",
   "dec.basic": "Informe básico",
@@ -508,5 +508,10 @@
   "rem.by_site": "decodificado por el sitio",
   "rem.audio": "audio, nuestro decodificador",
   "rem.d_session": "la sesión del sitio termina en 41 min",
-  "rem.d_full": "servidor lleno, nuevo intento en 30 s"
+  "rem.d_full": "servidor lleno, nuevo intento en 30 s",
+  "ch.mode": "Modo",
+  "ch.frames_title": "Tramas VDL2",
+  "ch.frames_text": "Las últimas tramas de enlace del canal VDL2 de arriba, con cada capa que se pudo leer.",
+  "ch.frames_none": "Todavía no hay tramas en este canal.",
+  "ch.vdl2_counts": "ACARS {a} · XID {x} · ATN {n} · control de enlace {l}"
 }

@@ -280,3 +280,26 @@ func TestMapSourceIsValidated(t *testing.T) {
 		}
 	}
 }
+
+// ACARS channels of the 136.7-136.9 MHz band stay ACARS unless they say vdl2 (the earlier rule took every channel from
+// 136.650 MHz up as VDL mode 2).
+func TestChannelModeOf_RegressionModeByFrequency(t *testing.T) {
+	for _, c := range []struct {
+		hz   int64
+		mode string
+		want string
+	}{
+		{136975000, "", ModeVDL2}, {136725000, "", ModeVDL2}, {136875000, "", ModeVDL2},
+		{136700000, "", ModeACARS}, {136850000, "", ModeACARS}, {136900000, "", ModeACARS}, {131550000, "", ModeACARS},
+		{136850000, ModeVDL2, ModeVDL2}, {136975000, ModeACARS, ModeACARS},
+	} {
+		if got := ChannelModeOf(Channel{FreqHz: c.hz, Mode: c.mode}); got != c.want {
+			t.Errorf("%d %q: %s, want %s", c.hz, c.mode, got, c.want)
+		}
+	}
+	cfg := Default()
+	cfg.Channels = []Channel{{ID: "x", FreqHz: 136975000, Enabled: true, Mode: "hfdl"}}
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "mode") {
+		t.Errorf("mode hfdl accepted: %v", err)
+	}
+}

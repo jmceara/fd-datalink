@@ -94,6 +94,8 @@ type Message struct {
 	// removed; Flight is the flight identifier (downlink only).
 	Registration string
 	Flight       string
+	// ICAO is the aircraft's 24-bit address in hex, when the link carries it (VDL mode 2); empty otherwise.
+	ICAO string
 	// Label is the two-character message label (DEL is written "d");
 	// Sublabel is the two-character sublabel carried by some labels (H1).
 	Label    string

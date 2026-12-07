@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/jmceara/fd-datalink/channels"
-	"github.com/jmceara/fd-datalink/vdl2"
+	"github.com/jmceara/fd-datalink/message"
 	vdl2phy "github.com/jmceara/fd-datalink/vdl2/phy"
 	"github.com/jmceara/fd-sdr/driver"
 	"github.com/jmceara/fd-sdr/dsp"
@@ -16,8 +16,17 @@ import (
 // ChannelRate is the rate every channel is brought to before the physical layer: 12 kHz (5 samples per symbol).
 const ChannelRate = channels.Rate
 
-// vdl2PassHz covers a VDL mode 2 signal (10500 symbols/s, roll-off 0.6) with its frequency error.
-const vdl2PassHz = 8500
+// vdl2Filter keeps a VDL mode 2 signal (10500 symbols/s, roll-off 0.6: 8.4 kHz each side) with 1.6 kHz of frequency
+// error, and is 50 dB down where the signal of the next channel (25 kHz away) starts.
+var vdl2Filter = channels.Wide{PassHz: 10000, StopHz: 16500, AttenuationDB: 50}
+
+// HalfWidthHz is how far from its frequency a channel of the mode needs the receiver's band.
+func HalfWidthHz(m message.Mode) int64 {
+	if m == message.ModeVDL2 {
+		return 12500
+	}
+	return 4000
+}
 
 // DeviceFeed feeds the engine from one fd-sdr device (a dongle, a recording, a remote receiver). Each channel
 // is brought to baseband at ChannelRate on the device's own goroutine; the planner chooses the center so that
@@ -166,14 +175,14 @@ func (s *blockSink) build(b *driver.Block) error {
 	}
 	for i, ch := range s.f.Channels {
 		off := float64(ch.FreqHz - b.Center)
-		if math.Abs(off) > float64(b.Rate)/2-4000 {
+		if math.Abs(off) > float64(b.Rate)/2-float64(HalfWidthHz(ch.Mode)) {
 			// A window the owner of a shared dongle chose may leave some channels out: the others still run.
 			s.f.logf("device feed: channel %d Hz is outside the receiver band (center %d, rate %d): not decoded", ch.FreqHz, b.Center, b.Rate)
 			continue
 		}
 		ci := ch
 		ci.SampleRate = ChannelRate
-		wide := vdl2.IsChannel(ci.FreqHz)
+		wide := ci.Mode == message.ModeVDL2
 		if wide {
 			ci.SampleRate = vdl2phy.Rate
 		}
@@ -187,7 +196,7 @@ func (s *blockSink) build(b *driver.Block) error {
 		s.inputs = append(s.inputs, in)
 		sink := func(x []complex64) { in.IQ(x, s.at) }
 		if wide {
-			err = split.AddWide(off, vdl2phy.Rate, vdl2PassHz, sink)
+			err = split.AddWide(off, vdl2phy.Rate, vdl2Filter, sink)
 		} else {
 			err = split.Add(off, sink)
 		}

@@ -125,6 +125,7 @@ type messageJSON struct {
 	Direction    string          `json:"direction"`
 	Registration string          `json:"registration"`
 	Flight       string          `json:"flight"`
+	ICAO         string          `json:"icao,omitempty"`
 	Label        string          `json:"label"`
 	Sublabel     string          `json:"sublabel,omitempty"`
 	Description  string          `json:"description,omitempty"`
@@ -162,7 +163,7 @@ func toMessage(rec store.Record, lg string) messageJSON {
 	an := apps.Analyze(m, lg)
 	out := messageJSON{
 		ID: rec.ID, Time: m.Time.UTC(), Mode: m.Mode.String(), Direction: m.Direction.String(),
-		Registration: m.Registration, Flight: m.Flight, Label: m.Label, Sublabel: m.Sublabel, Description: an.Description,
+		Registration: m.Registration, Flight: m.Flight, ICAO: m.ICAO, Label: m.Label, Sublabel: m.Sublabel, Description: an.Description,
 		MsgNo: m.MsgNo, Text: m.Text, FreqMHz: m.FreqHz / 1e6, Channel: m.Channel, LevelDB: m.LevelDB, Corrected: m.Corrected,
 		Blocks: m.Blocks, Incomplete: m.Incomplete, Copies: m.Copies, Station: m.Station, Category: string(an.Category),
 	}
@@ -418,6 +419,17 @@ type channelStatsJSON struct {
 	Corrected uint64  `json:"corrected"`
 	CRCFail   uint64  `json:"crc_fail"`
 	Samples   uint64  `json:"samples"`
+	// Mode is the link of the channel (acars, vdl2); VDL2 counts a VDL mode 2 channel's frames by content.
+	Mode string         `json:"mode"`
+	VDL2 *vdl2StatsJSON `json:"vdl2,omitempty"`
+}
+
+type vdl2StatsJSON struct {
+	ACARS      uint64 `json:"acars"`
+	XID        uint64 `json:"xid"`
+	ATN        uint64 `json:"atn"`
+	Link       uint64 `json:"link"`
+	Unreadable uint64 `json:"unreadable"`
 }
 
 // statsCache keeps the statistics for a second: the interface polls them, and the totals come from memory.
@@ -447,7 +459,12 @@ func (h *handler) stats(w http.ResponseWriter, _ *http.Request) {
 			es := h.o.Engine.Status()
 			d.Frames, d.Received = es.Frames, es.Messages
 			for _, ch := range es.Channels {
-				d.Channels = append(d.Channels, channelStatsJSON{ch.ID, float64(ch.FreqHz) / 1e6, ch.Phy.Blocks, ch.Phy.Corrected, ch.Phy.CRCFail, ch.Samples})
+				cs := channelStatsJSON{ID: ch.ID, FreqMHz: float64(ch.FreqHz) / 1e6, Blocks: ch.Phy.Blocks, Corrected: ch.Phy.Corrected, CRCFail: ch.Phy.CRCFail, Samples: ch.Samples, Mode: "acars"}
+				if ch.Mode == message.ModeVDL2 {
+					v := ch.VDL2
+					cs.Mode, cs.VDL2 = "vdl2", &vdl2StatsJSON{v.ACARS, v.XID, v.ATN, v.Link, v.Unreadable}
+				}
+				d.Channels = append(d.Channels, cs)
 			}
 		}
 		c.at, c.data = now, d

@@ -124,12 +124,32 @@ No receiver at all? The same card has a list of **examples** (public OpenWebRX r
 plus the live SpyServer list): choosing one fills the form, then press Add. They belong to volunteers and can be
 full or offline.
 
-## VDL mode 2 (first version)
+## VDL mode 2
 
-A channel at 136.650 MHz or above is received as **VDL mode 2** (D8PSK 31.5 kbit/s, AVLC): add it to the channel
-list like any other. Decoded today: ACARS carried over AVLC and the ground station link addresses. Not yet decoded:
-X.25/CLNP and the ATN applications (CM, CPDLC, ADS-C). It needs a receiver that covers 136.9 MHz: ACARS channels
-near 131 MHz do not fit in the same 2.4 MHz window.
+Each channel has a **mode**, ACARS or VDL2 (`"mode": "acars"` or `"vdl2"` in the channel, or the selector in the
+channel table). Without one, the odd 25 kHz channels 136.725, 136.775, 136.825, 136.875, 136.925 and 136.975 MHz are
+VDL mode 2 and everything else is ACARS; 136.700, 136.750, 136.800, 136.850 and 136.900 MHz carry ACARS in some
+regions and VDL mode 2 in others, so set the mode there. VDL mode 2 needs a receiver that covers 136.9 MHz: ACARS
+channels near 131 MHz do not fit in the same 2.4 MHz window, so two dongles on the same antenna (one per band) work
+best.
+
+What is read, layer by layer:
+
+| Layer | Read |
+|---|---|
+| D8PSK 10 500 symbols/s, header, Reed-Solomon, interleaver, scrambler | everything |
+| AVLC (HDLC, CRC-16), link addresses, I/S/U frames | everything |
+| XID: link establishment, handoff, ground station information, parameters | every parameter, named; the ground station location goes on the map |
+| ACARS over AVLC | same as ACARS on its own channels (labels, positions, ARINC 622, MIAM) |
+| ISO 8208 packets (X.25) | header, call setup (addresses, facilities, SNDCF), data with M-bit reassembly |
+| CLNP, ES-IS, IDRP | headers, addresses, CLNP segment reassembly |
+| Transport (class 4) | every TPDU, concatenation, DT reassembly |
+| Session and presentation | the short connect, accept and refuse units |
+| ATN applications (CM, CPDLC, ADS-C) | **not decoded**: kept as bytes in the frame text |
+
+A message from a VDL mode 2 aircraft carries its ICAO address (`icao` in the API, the outputs and the database). The
+advanced mode shows the latest frames of a VDL2 channel with every layer read; the statistics count its frames by
+content (ACARS, XID, ATN, link control).
 
 ## Sharing a dongle in a host application
 

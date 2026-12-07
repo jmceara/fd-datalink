@@ -9,6 +9,7 @@ import (
 
 	"github.com/jmceara/fd-datalink/config"
 	"github.com/jmceara/fd-datalink/engine"
+	"github.com/jmceara/fd-datalink/message"
 	"github.com/jmceara/fd-sdr/device"
 	"github.com/jmceara/fd-sdr/driver"
 	"github.com/jmceara/fd-sdr/driver/airspy"
@@ -126,10 +127,12 @@ func PlanDevice(d config.Device, chans []config.Channel) (Plan, error) {
 		return p, errors.New("no channels")
 	}
 	lo, hi := chans[0].FreqHz, chans[0].FreqHz
+	width := int64(0) // the widest channel's half width
 	for _, c := range chans {
 		lo, hi = min(lo, c.FreqHz), max(hi, c.FreqHz)
+		width = max(width, engine.HalfWidthHz(linkMode(c)))
 	}
-	need := int(hi-lo) + 2*guardHz + 2*8000
+	need := int(hi-lo) + 2*guardHz + 4*int(width)
 	rate := d.SampleRate
 	if rate == 0 {
 		for _, r := range planRates {
@@ -147,7 +150,7 @@ func PlanDevice(d config.Device, chans []config.Channel) (Plan, error) {
 	}
 	p.Rate = rate
 	p.Center = (lo + hi) / 2
-	half := int64(rate/2) - guardHz - 4000
+	half := int64(rate/2) - guardHz - width
 	if hi-lo > 2*half {
 		// the channels do not all fit: carry the largest group that does, in frequency order, and say what is left
 		sorted := append([]config.Channel(nil), chans...)
@@ -169,7 +172,7 @@ func PlanDevice(d config.Device, chans []config.Channel) (Plan, error) {
 			p.Skipped = append(p.Skipped, fmt.Sprintf("%s (%d Hz) does not fit at %d samples/s", c.ID, c.FreqHz, rate))
 			continue
 		}
-		p.Channels = append(p.Channels, engine.ChannelInfo{ID: c.ID, FreqHz: c.FreqHz})
+		p.Channels = append(p.Channels, engine.ChannelInfo{ID: c.ID, FreqHz: c.FreqHz, Mode: linkMode(c)})
 	}
 	if len(p.Channels) == 0 {
 		return p, errors.New("no channel fits")
@@ -230,4 +233,12 @@ func recordingOptions(addr string) iqfile.Options {
 		}
 	}
 	return o
+}
+
+// linkMode is the message mode of a configured channel.
+func linkMode(c config.Channel) message.Mode {
+	if config.ChannelModeOf(c) == config.ModeVDL2 {
+		return message.ModeVDL2
+	}
+	return message.ModeACARS
 }

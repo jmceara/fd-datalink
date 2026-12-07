@@ -35,7 +35,10 @@ type Splitter struct {
 	bank   *channelizer.Bank // nil when every channel has its own filter
 	chRate float64           // output rate of the bank
 	own    []*split          // channels with their own filter
-	n      int
+	// wide is the bank of the channels wider than ACARS (nil until AddWide makes it); wideW is its filter.
+	wide  *channelizer.Bank
+	wideW Wide
+	n     int
 	// raw holds a dongle's bytes until a batch is complete. Filtering a tenth of a second at once keeps the filter
 	// bank in the processor's cache: block by block, as USB delivers them, costs about 40 % more on a small board.
 	raw []byte
@@ -63,15 +66,21 @@ func NewSplitter(rate int) (*Splitter, error) {
 	if rate < Rate {
 		return nil, fmt.Errorf("sample rate %d is below %d", rate, Rate)
 	}
-	s := &Splitter{rate: rate}
-	if rate >= bankRate {
-		bank, err := channelizer.New(bankConfig(float64(rate)))
-		if err != nil {
-			return nil, err
-		}
-		s.bank, s.chRate = bank, bank.Config().ChannelRate()
+	return &Splitter{rate: rate}, nil
+}
+
+// narrowBank makes the shared bank of the ACARS channels with the first of them: an input that carries only wide
+// channels runs no transform for nothing.
+func (s *Splitter) narrowBank() error {
+	if s.bank != nil || s.rate < bankRate {
+		return nil
 	}
-	return s, nil
+	bank, err := channelizer.New(bankConfig(float64(s.rate)))
+	if err != nil {
+		return err
+	}
+	s.bank, s.chRate = bank, bank.Config().ChannelRate()
+	return nil
 }
 
 // bankConfig is the bank's default shape, with one halving of the block when its channels would come out so slow
@@ -88,6 +97,9 @@ func bankConfig(rate float64) channelizer.Config {
 // Push runs; the slice is only valid during the call.
 func (s *Splitter) Add(offsetHz float64, sink func([]complex64)) error {
 	c := &split{sink: sink}
+	if err := s.narrowBank(); err != nil {
+		return err
+	}
 	var err error
 	// The bank cannot cut a channel this close to the band edge: it gets its own filter.
 	if s.bank != nil && math.Abs(offsetHz)+s.chRate/2 <= float64(s.rate)/2 {
@@ -110,20 +122,60 @@ func (s *Splitter) Add(offsetHz float64, sink func([]complex64)) error {
 	return nil
 }
 
-// AddWide adds a channel with its own mixer and filter at outRate samples per
-// second, flat to passHz from the center: for modes wider than ACARS.
-func (s *Splitter) AddWide(offsetHz float64, outRate int, passHz float64, sink func([]complex64)) error {
+// Wide is the filter of a channel wider than ACARS: flat to PassHz from the center, AttenuationDB down from
+// StopHz on (where the next channel's signal starts).
+type Wide struct {
+	PassHz, StopHz, AttenuationDB float64
+}
+
+// wideAttDB is the attenuation of a wide channel filter when Wide does not say.
+const wideAttDB = 50
+
+// AddWide adds a channel wider than ACARS delivered at outRate samples per second. Every wide channel of an input
+// shares a second filter bank (one FFT for all of them, cut at a rate just above twice StopHz) and is resampled from
+// there to outRate; a channel too close to the band edge, or an input too slow for a bank, gets its own mixer and
+// filter.
+func (s *Splitter) AddWide(offsetHz float64, outRate int, w Wide, sink func([]complex64)) error {
 	if s.rate < outRate {
 		return fmt.Errorf("sample rate %d is below %d", s.rate, outRate)
 	}
-	dec := max(s.rate/outRate, 1)
+	if w.AttenuationDB == 0 {
+		w.AttenuationDB = wideAttDB
+	}
+	if !(w.PassHz > 0 && w.StopHz > w.PassHz && 2*w.StopHz <= float64(outRate)) {
+		return fmt.Errorf("wide channel: passband %.0f Hz, stopband %.0f Hz at %d samples/s", w.PassHz, w.StopHz, outRate)
+	}
+	c := &split{sink: sink}
+	if s.wide == nil && s.rate >= wideBankMin {
+		if cfg, ok := wideConfig(float64(s.rate), w); ok {
+			bank, err := channelizer.New(cfg)
+			if err != nil {
+				return err
+			}
+			s.wide, s.wideW = bank, w
+		}
+	}
+	var err error
+	if s.wide != nil && s.wideW == w && math.Abs(offsetHz)+s.wide.Config().ChannelRate()/2 <= float64(s.rate)/2 {
+		chRate := s.wide.Config().ChannelRate()
+		if c.res, err = wideRes(s.rate, s.wide.Config().FFTSize/s.wide.Config().ChannelSize, outRate, wideResampler(w, chRate)); err != nil {
+			return err
+		}
+		spec := channelizer.ChannelSpec{OffsetHz: offsetHz, PassbandHz: w.PassHz, StopbandHz: w.StopHz, AttenuationDB: w.AttenuationDB}
+		if _, err = s.wide.AddChannel(spec, func(_ *channelizer.Channel, x []complex64) { c.deliver(x) }); err != nil {
+			return err
+		}
+		s.n++
+		return nil
+	}
+	// Its own filter: decimate to about twice the stopband, resample from there.
+	dec := max(int(float64(s.rate)/(2*w.StopHz)), 1)
 	inter := float64(s.rate) / float64(dec)
-	taps, err := dsp.Lowpass(dsp.LowpassSpec{SampleRate: float64(s.rate), PassbandHz: passHz,
-		TransitionHz: max(min(passHz, inter-2*passHz), 2000), AttenuationDB: 50})
+	taps, err := dsp.Lowpass(dsp.LowpassSpec{SampleRate: float64(s.rate), PassbandHz: w.PassHz,
+		TransitionHz: min(w.StopHz, inter-w.StopHz) - w.PassHz, AttenuationDB: w.AttenuationDB})
 	if err != nil {
 		return err
 	}
-	c := &split{sink: sink}
 	if c.nco, err = dsp.NewNCO(float64(s.rate), -offsetHz); err != nil {
 		return err
 	}
@@ -140,6 +192,45 @@ func (s *Splitter) AddWide(offsetHz float64, outRate int, passHz float64, sink f
 	return nil
 }
 
+// wideResampler keeps the channel's passband flat and leaves the rest to the bank's filter, which already removed what
+// lies beyond the stopband: a shorter filter than the default, which is flat to 80 % of the Nyquist frequency.
+func wideResampler(w Wide, rate float64) dsp.ResamplerSpec {
+	return dsp.ResamplerSpec{AttenuationDB: w.AttenuationDB, PassbandFraction: min(max(w.PassHz/(rate/2), 0.1), 0.8)}
+}
+
+// wideRes goes from the wide bank's channel rate (rate/dec) to outRate: by a ratio of whole numbers when it is a small one,
+// one dot product per output where the arbitrary ratio takes two and an interpolation.
+func wideRes(rate, dec, outRate int, spec dsp.ResamplerSpec) (resampler, error) {
+	if r, err := dsp.NewRational(outRate*dec, rate, spec); err == nil {
+		return r, nil
+	}
+	return dsp.NewArbitrary(float64(outRate)*float64(dec)/float64(rate), spec)
+}
+
+// wideBankMin is the lowest input rate split by a wide bank; below it (a remote server's narrow IQ) a channel's own
+// filter is cheap.
+const wideBankMin = 500_000
+
+// wideConfig shapes the wide bank: the largest power-of-two decimation whose channel rate still holds twice the
+// stopband, an overlap as long as the filter, and a transform at least four times the overlap so that most of every
+// FFT is new samples.
+func wideConfig(rate float64, w Wide) (channelizer.Config, bool) {
+	d := 1
+	for rate/float64(2*d) >= 2*w.StopHz {
+		d *= 2
+	}
+	if d < 2 {
+		return channelizer.Config{}, false
+	}
+	taps := dsp.KaiserTaps(w.AttenuationDB+dsp.DesignMarginDB, (w.StopHz-w.PassHz)/rate)
+	ov := (taps + 8 + d - 1) / d * d // a few taps of slack: the design may round up
+	m := 16
+	for m*d < 4*ov {
+		m *= 2
+	}
+	return channelizer.Config{SampleRate: rate, FFTSize: m * d, ChannelSize: m, Overlap: ov}, ov+1 <= dsp.MaxTaps
+}
+
 // Len is the number of channels.
 func (s *Splitter) Len() int { return s.n }
 
@@ -147,7 +238,7 @@ func (s *Splitter) Len() int { return s.n }
 // samples are kept until a tenth of a second is there, so the sinks run later: call Flush when the input ends. It
 // reports false, having done nothing, when some channel needs converted samples: use Push then.
 func (s *Splitter) PushCU8(raw []byte) bool {
-	if s.bank == nil || len(s.own) > 0 {
+	if s.bank == nil && s.wide == nil || len(s.own) > 0 {
 		return false
 	}
 	batch := s.rate / 10 * 2
@@ -168,7 +259,12 @@ func (s *Splitter) PushCU8(raw []byte) bool {
 // Flush processes the bytes PushCU8 still holds.
 func (s *Splitter) Flush() {
 	if len(s.raw) > 0 {
-		s.bank.ProcessCU8(s.raw, cu8Plain)
+		if s.bank != nil {
+			s.bank.ProcessCU8(s.raw, cu8Plain)
+		}
+		if s.wide != nil {
+			s.wide.ProcessCU8(s.raw, cu8Plain)
+		}
 		s.raw = s.raw[:0]
 	}
 }
@@ -178,6 +274,9 @@ func (s *Splitter) Push(src []complex64) {
 	s.Flush()
 	if s.bank != nil {
 		s.bank.Process(src)
+	}
+	if s.wide != nil {
+		s.wide.Process(src)
 	}
 	n := len(src)
 	for _, c := range s.own {

@@ -127,12 +127,31 @@ Sem receptor nenhum? O mesmo cartão tem uma lista de **exemplos** (receptores O
 HFDL, mais a lista SpyServer ao vivo): escolher um preenche o formulário, depois é só Adicionar. Eles são de
 voluntários e podem estar lotados ou fora do ar.
 
-## VDL modo 2 (primeira versão)
+## VDL modo 2
 
-Um canal em 136,650 MHz ou acima é recebido como **VDL modo 2** (D8PSK 31,5 kbit/s, AVLC): basta incluí-lo na lista
-de canais. Decodificado hoje: ACARS sobre AVLC e os endereços das estações de solo. Ainda não: X.25/CLNP e as
-aplicações ATN (CM, CPDLC, ADS-C). Precisa de um receptor que cubra 136,9 MHz: os canais ACARS perto de 131 MHz não
-cabem na mesma janela de 2,4 MHz.
+Cada canal tem um **modo**, ACARS ou VDL2 (`"mode": "acars"` ou `"vdl2"` no canal, ou o seletor na tabela de canais).
+Sem ele, os canais ímpares de 25 kHz 136,725, 136,775, 136,825, 136,875, 136,925 e 136,975 MHz são VDL modo 2 e o
+resto é ACARS; 136,700, 136,750, 136,800, 136,850 e 136,900 MHz levam ACARS em algumas regiões e VDL modo 2 em outras,
+então indique o modo nesses. O VDL modo 2 precisa de um receptor que cubra 136,9 MHz: os canais ACARS perto de 131 MHz
+não cabem na mesma janela de 2,4 MHz, por isso dois dongles na mesma antena (um por faixa) é o melhor arranjo.
+
+O que é lido, camada por camada:
+
+| Camada | Lido |
+|---|---|
+| D8PSK 10 500 símbolos/s, cabeçalho, Reed-Solomon, intercalador, scrambler | tudo |
+| AVLC (HDLC, CRC-16), endereços de enlace, quadros I/S/U | tudo |
+| XID: estabelecimento de enlace, handoff, informação da estação de solo, parâmetros | todos os parâmetros, com nome; a posição da estação de solo vai para o mapa |
+| ACARS sobre AVLC | o mesmo que o ACARS nos seus canais (labels, posições, ARINC 622, MIAM) |
+| Pacotes ISO 8208 (X.25) | cabeçalho, estabelecimento de chamada (endereços, facilidades, SNDCF), dados com remontagem pelo bit M |
+| CLNP, ES-IS, IDRP | cabeçalhos, endereços, remontagem dos segmentos CLNP |
+| Transporte (classe 4) | todas as TPDUs, concatenação, remontagem das DT |
+| Sessão e apresentação | as unidades curtas de conexão, aceite e recusa |
+| Aplicações ATN (CM, CPDLC, ADS-C) | **não decodificadas**: ficam como bytes no texto do quadro |
+
+A mensagem de uma aeronave em VDL modo 2 leva o endereço ICAO dela (`icao` na API, nas saídas e no banco). O modo
+avançado mostra os últimos quadros de um canal VDL2 com cada camada lida; as estatísticas contam os quadros por
+conteúdo (ACARS, XID, ATN, controle de enlace).
 
 ## Dividir um dongle em uma aplicação hospedeira
 

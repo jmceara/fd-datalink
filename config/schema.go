@@ -86,6 +86,9 @@ type Channel struct {
 	Label   string `json:"label,omitempty"`
 	FreqHz  int64  `json:"freq_hz"`
 	Enabled bool   `json:"enabled"`
+	// Mode is the link the channel carries: "acars", "vdl2" or empty for the usual one of the frequency (VDL mode 2
+	// on the channels Europe and South America use for it, ACARS elsewhere; see ChannelModeOf).
+	Mode string `json:"mode,omitempty"`
 	// Device pins the channel to a receiver; empty = the planner chooses.
 	Device   string           `json:"device,omitempty"`
 	Advanced *ChannelAdvanced `json:"advanced,omitempty"`

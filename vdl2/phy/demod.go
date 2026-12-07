@@ -43,6 +43,7 @@ func init() {
 		}
 		at = (at + uwStep[i]) % 8
 		uwPhase[i] = at
+		uwRef[i] = complex64(cmplx.Rect(1, -float64(uwStep[i])*math.Pi/4))
 	}
 }
 
@@ -64,54 +65,155 @@ type Burst struct {
 
 // Demod finds and decodes the bursts of one channel.
 type Demod struct {
-	out  func(Burst)
-	buf  []complex128
+	out func(Burst)
+	buf []complex64
+	// dif[i] is the phase change from buf[i-sps] to buf[i] as a unit phasor (0 for the first sps samples and
+	// for silence): the unique word search reads it instead of dividing per candidate and symbol.
+	dif  []complex64
 	base int64 // sample index of buf[0]
 	pos  int   // next candidate start in buf
+	wait int64 // sample index the buffer must reach before the burst at pos can be read
+	// symbols counts the symbols demodulated after a unique word (the cost of the bursts and false starts).
+	symbols uint64
+	// cum[i] is the energy of buf[:i]: the search skips windows that hold nothing above the noise floor.
+	cum []float64
+	// The noise floor is the mean power of the quietest millisecond of the last two seconds: groups of 20 ms keep the
+	// quietest millisecond each, the floor is the least of the groups and of the group being filled.
+	blockSum float64
+	blockN   int
+	groupMin float64
+	groupN   int
+	groups   [floorGroups]float64
+	ngroups  int
+	ringMin  float64
+	floor    float64
+	cnt      Counters
 }
 
+// Counters say what became of the unique words the search locked on.
+type Counters struct {
+	Bursts     uint64 // decoded
+	BadHeaders uint64 // the header did not check
+	BadBlocks  uint64 // Reed-Solomon could not correct the data
+}
+
+// Counters returns the counts since New. Not safe to call concurrently with Push.
+func (d *Demod) Counters() Counters { return d.cnt }
+
+// The search gate: a window whose mean power is under gateFactor times the floor holds no burst that could be read.
+const (
+	floorBlock  = Rate / 1000
+	groupBlocks = 20
+	floorGroups = 100
+	gateFactor  = 2
+)
+
 // New returns a demodulator that calls out for each decoded burst.
-func New(out func(Burst)) *Demod { return &Demod{out: out} }
+func New(out func(Burst)) *Demod { return &Demod{out: out, cum: []float64{0}} }
+
+// keep is the history left in buf when it is compacted.
+const keep = 1 << 14
 
 // Push takes the channel's samples at Rate.
 func (d *Demod) Push(x []complex64) {
 	for _, v := range x {
-		d.buf = append(d.buf, complex128(v))
+		i := len(d.buf)
+		d.buf = append(d.buf, v)
+		var p complex64
+		if i >= sps {
+			u := d.buf[i-sps]
+			re := real(v)*real(u) + imag(v)*imag(u)
+			im := imag(v)*real(u) - real(v)*imag(u)
+			if m := re*re + im*im; m > 0 {
+				inv := float32(1 / math.Sqrt(float64(m)))
+				p = complex(re*inv, im*inv)
+			}
+		}
+		d.dif = append(d.dif, p)
+		e := float64(real(v)*real(v) + imag(v)*imag(v))
+		d.cum = append(d.cum, d.cum[len(d.cum)-1]+e)
+		d.blockSum += e
+		if d.blockN++; d.blockN == floorBlock {
+			d.noteBlock(d.blockSum / floorBlock)
+			d.blockSum, d.blockN = 0, 0
+		}
 	}
 	d.run()
-	if d.pos > 1<<14 {
-		n := copy(d.buf, d.buf[d.pos:])
-		d.buf, d.base, d.pos = d.buf[:n], d.base+int64(d.pos), 0
+	if d.pos > keep {
+		cut := d.pos - sps
+		n := copy(d.buf, d.buf[cut:])
+		copy(d.dif, d.dif[cut:])
+		d.buf, d.dif = d.buf[:n], d.dif[:n]
+		zero := d.cum[cut]
+		for i, v := range d.cum[cut:] {
+			d.cum[i] = v - zero
+		}
+		d.cum = d.cum[:n+1]
+		d.base += int64(cut)
+		d.pos = sps
 	}
+}
+
+// noteBlock takes the mean power of a millisecond and updates the floor.
+func (d *Demod) noteBlock(p float64) {
+	if d.groupN == 0 || p < d.groupMin {
+		d.groupMin = p
+	}
+	if d.groupN++; d.groupN == groupBlocks {
+		d.groups[d.ngroups%floorGroups] = d.groupMin
+		d.ngroups++
+		d.ringMin = d.groups[0]
+		for _, v := range d.groups[1:min(d.ngroups, floorGroups)] {
+			d.ringMin = min(d.ringMin, v)
+		}
+		d.groupN = 0
+		d.floor = d.ringMin
+		return
+	}
+	d.floor = d.groupMin
+	if d.ngroups > 0 {
+		d.floor = min(d.floor, d.ringMin)
+	}
+}
+
+// uwRef[k] turns the phase change into symbol k of the unique word back to zero (set by init, after uwStep).
+var uwRef [uwLen]complex64
+
+// match is the squared sum of the phase changes between symbols starting at t, turned back by the unique word:
+// (uwLen-1)^2 for a perfect match.
+func (d *Demod) match(t int) (float32, complex64) {
+	var re, im float32
+	for k := 1; k < uwLen; k++ {
+		p, r := d.dif[t+k*sps], uwRef[k]
+		re += real(p)*real(r) - imag(p)*imag(r)
+		im += real(p)*imag(r) + imag(p)*real(r)
+	}
+	return re*re + im*im, complex(re, im)
 }
 
 // correlate compares the phase changes between symbols starting at t with the
 // unique word. The magnitude (0..1) is the match, the angle the carrier error
 // per symbol.
 func (d *Demod) correlate(t int) (float64, float64) {
-	var sum complex128
-	for k := 1; k < uwLen; k++ {
-		p := d.buf[t+k*sps] * cmplx.Conj(d.buf[t+(k-1)*sps])
-		m := cmplx.Abs(p)
-		if m == 0 {
-			return 0, 0
-		}
-		sum += p / complex(m, 0) * expTable[(8-uwStep[k])%8]
-	}
-	return cmplx.Abs(sum) / (uwLen - 1), cmplx.Phase(sum)
+	_, s := d.match(t)
+	c := complex128(s)
+	return cmplx.Abs(c) / (uwLen - 1), cmplx.Phase(c)
 }
 
-var expTable = func() (t [8]complex128) {
-	for i := range t {
-		t[i] = cmplx.Rect(1, float64(i)*math.Pi/4)
-	}
-	return t
-}()
+// lockGate2 is lockGate on the squared sum of match.
+const lockGate2 = lockGate * lockGate * (uwLen - 1) * (uwLen - 1)
 
 func (d *Demod) run() {
+	if d.base+int64(len(d.buf)) < d.wait {
+		return // a burst is still arriving
+	}
+	gate := gateFactor * d.floor * uwSpan
 	for d.pos+uwSpan+2*sps <= len(d.buf) {
-		q, _ := d.correlate(d.pos)
-		if q < lockGate {
+		if d.cum[d.pos+uwSpan]-d.cum[d.pos] < gate {
+			d.pos++
+			continue
+		}
+		if q2, _ := d.match(d.pos); q2 < lockGate2 {
 			d.pos++
 			continue
 		}
@@ -134,8 +236,9 @@ func (d *Demod) run() {
 			d.pos += sps
 			continue
 		}
-		used, wait := d.burst(best, bw)
-		if wait {
+		used, need := d.burst(best, bw)
+		if need > 0 {
+			d.wait = d.base + int64(need)
 			return
 		}
 		if used > 0 {
@@ -149,7 +252,7 @@ func (d *Demod) run() {
 // reference sums the unique word against its known phases.
 func (d *Demod) reference(t int, w float64) (ref complex128, amplitude, power float64) {
 	for k := 0; k < uwLen; k++ {
-		v := d.buf[t+k*sps]
+		v := complex128(d.buf[t+k*sps])
 		ref += v * cmplx.Rect(1, -(float64(uwPhase[k])*math.Pi/4+w*float64(k)))
 		amplitude += cmplx.Abs(v)
 		power += real(v)*real(v) + imag(v)*imag(v)
@@ -166,8 +269,10 @@ func (d *Demod) coherence(t int, w float64) float64 {
 }
 
 // burst demodulates from the unique word at t. It returns the samples consumed
-// (0 when nothing decoded) or wait when more input is needed.
-func (d *Demod) burst(t int, w float64) (used int, wait bool) {
+// (0 when nothing decoded), or the length buf must reach before the burst can be
+// read (need > 0): the caller waits for it instead of demodulating the start of
+// the burst again with every block.
+func (d *Demod) burst(t int, w float64) (used, need int) {
 	ref, _, power := d.reference(t, w)
 	phase, freq := cmplx.Phase(ref)+w*(uwLen-1), w
 	last := uwPhase[uwLen-1]
@@ -181,7 +286,7 @@ func (d *Demod) burst(t int, w float64) (used int, wait bool) {
 				return false
 			}
 			phase += freq
-			r := cmplx.Phase(d.buf[i] * cmplx.Rect(1, -phase))
+			r := cmplx.Phase(complex128(d.buf[i]) * cmplx.Rect(1, -phase))
 			k := int(math.Round(r / (math.Pi / 4)))
 			e := r - float64(k)*math.Pi/4
 			phase += phaseK * e
@@ -196,15 +301,16 @@ func (d *Demod) burst(t int, w float64) (used int, wait bool) {
 		return true
 	}
 	if !read(headerBits) {
-		return 0, true
+		return 0, t + (uwLen+(headerBits+2)/3)*sps + 1
 	}
 	length, fixed, ok := header(bits[:headerBits])
 	if !ok {
-		return 0, false
+		d.cnt.BadHeaders++
+		return 0, 0
 	}
 	l := newLayout(length)
 	if !read(headerBits + 8*l.octets()) {
-		return 0, true
+		return 0, t + (uwLen+(headerBits+8*l.octets()+2)/3)*sps + 1
 	}
 	rx := make([]byte, l.octets())
 	for i := range rx {
@@ -214,13 +320,15 @@ func (d *Demod) burst(t int, w float64) (used int, wait bool) {
 	}
 	data, n, ok := l.decode(rx)
 	if !ok {
-		return 0, false
+		d.cnt.BadBlocks++
+		return 0, 0
 	}
+	d.cnt.Bursts++
 	d.out(Burst{
 		Data: data, Bits: length, Corrected: fixed + n,
 		LevelDB:  10 * math.Log10(power/uwLen+1e-20),
 		OffsetHz: w * SymbolRate / (2 * math.Pi),
 		Start:    d.base + int64(t),
 	})
-	return sym * sps, false
+	return sym * sps, 0
 }

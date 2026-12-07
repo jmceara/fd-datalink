@@ -62,6 +62,15 @@ func (s *SQL) ensure() error {
 			return fmt.Errorf("store: schema: %w", err)
 		}
 	}
+	// A table made before a column existed gets it: the query fails only when the column is missing.
+	for _, c := range addedColumns {
+		if _, err := s.db.Exec("SELECT " + c.name + " FROM messages WHERE 1 = 0"); err == nil {
+			continue
+		}
+		if _, err := s.db.Exec("ALTER TABLE messages ADD COLUMN " + c.name + " " + c.def); err != nil {
+			return fmt.Errorf("store: adding column %s: %w", c.name, err)
+		}
+	}
 	s.ready = true
 	return nil
 }
@@ -72,7 +81,8 @@ var schema = []string{
 		reg VARCHAR(16) NOT NULL, flight VARCHAR(16) NOT NULL, label VARCHAR(8) NOT NULL, sublabel VARCHAR(8) NOT NULL,
 		msgno VARCHAR(8) NOT NULL, freq DOUBLE PRECISION NOT NULL, channel INTEGER NOT NULL, level DOUBLE PRECISION NOT NULL,
 		corrected INTEGER NOT NULL, blocks INTEGER NOT NULL, incomplete SMALLINT NOT NULL, copies INTEGER NOT NULL,
-		station VARCHAR(64) NOT NULL, category VARCHAR(16) NOT NULL, country VARCHAR(8) NOT NULL, body TEXT NOT NULL)`,
+		station VARCHAR(64) NOT NULL, category VARCHAR(16) NOT NULL, country VARCHAR(8) NOT NULL, body TEXT NOT NULL,
+		icao VARCHAR(8) NOT NULL DEFAULT '')`,
 	`CREATE INDEX IF NOT EXISTS messages_ts ON messages (ts)`,
 	`CREATE INDEX IF NOT EXISTS messages_reg ON messages (reg)`,
 	`CREATE INDEX IF NOT EXISTS messages_flight ON messages (flight)`,
@@ -82,7 +92,10 @@ var schema = []string{
 	`CREATE INDEX IF NOT EXISTS alerts_ts ON alerts (ts)`,
 }
 
-const msgCols = "id, ts, mode, dir, reg, flight, label, sublabel, msgno, freq, channel, level, corrected, blocks, incomplete, copies, station, category, country, body"
+// addedColumns are the columns added after the first schema, with their definition.
+var addedColumns = []struct{ name, def string }{{"icao", "VARCHAR(8) NOT NULL DEFAULT ''"}}
+
+const msgCols = "id, ts, mode, dir, reg, flight, label, sublabel, msgno, freq, channel, level, corrected, blocks, incomplete, copies, station, category, country, body, icao"
 
 // ph builds a numbered argument list.
 type ph struct {
@@ -179,7 +192,7 @@ func (s *SQL) Query(q Query) (Page[Record], error) {
 		var mode, dr, inc int
 		m := &r.Msg
 		if err := rows.Scan(&r.ID, &ts, &mode, &dr, &m.Registration, &m.Flight, &m.Label, &m.Sublabel, &m.MsgNo, &m.FreqHz,
-			&m.Channel, &m.LevelDB, &m.Corrected, &m.Blocks, &inc, &m.Copies, &m.Station, &r.Category, &r.Country, &m.Text); err != nil {
+			&m.Channel, &m.LevelDB, &m.Corrected, &m.Blocks, &inc, &m.Copies, &m.Station, &r.Category, &r.Country, &m.Text, &m.ICAO); err != nil {
 			return pg, err
 		}
 		m.Time = time.UnixMilli(ts).UTC()
@@ -203,7 +216,7 @@ func (s *SQL) InsertBatch(recs []Record) error {
 	}
 	p := &ph{d: s.d}
 	var marks []string
-	for i := 0; i < 20; i++ {
+	for i := 0; i < strings.Count(msgCols, ",")+1; i++ {
 		marks = append(marks, s.d.Placeholder(i+1))
 	}
 	_ = p
@@ -220,7 +233,7 @@ func (s *SQL) InsertBatch(recs []Record) error {
 			inc = 1
 		}
 		if _, err := stmt.Exec(r.ID, m.Time.UnixMilli(), int(m.Mode), int(m.Direction), m.Registration, m.Flight, m.Label, m.Sublabel,
-			m.MsgNo, m.FreqHz, m.Channel, m.LevelDB, m.Corrected, m.Blocks, inc, m.Copies, m.Station, r.Category, r.Country, m.Text); err != nil {
+			m.MsgNo, m.FreqHz, m.Channel, m.LevelDB, m.Corrected, m.Blocks, inc, m.Copies, m.Station, r.Category, r.Country, m.Text, m.ICAO); err != nil {
 			tx.Rollback()
 			return err
 		}
