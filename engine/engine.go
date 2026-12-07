@@ -207,12 +207,18 @@ func (in *Input) Audio(src []float32, at time.Time) {
 	in.dem.ProcessAudio(src)
 }
 
+// maxStreamLag is how far behind the clock of the blocks the count of samples may fall before the samples in
+// between are taken as never delivered.
+const maxStreamLag = time.Second
+
 // mark keeps the time of sample 0: it is set from the first block, so a frame's time is exact even when a
-// recording replays faster than real time.
+// recording replays faster than real time. A receiver that is only heard now and then (a dongle taken in turns)
+// or that lost blocks leaves holes in the count: time 0 then moves so that the count agrees with the clock again.
 func (in *Input) mark(at time.Time) {
+	counted := time.Duration(float64(in.samples.Load()) / in.info.SampleRate * float64(time.Second))
 	in.mu.Lock()
-	if !in.haveT0 {
-		in.t0, in.haveT0 = at, true
+	if !in.haveT0 || at.Sub(in.t0.Add(counted)) > maxStreamLag {
+		in.t0, in.haveT0 = at.Add(-counted), true
 	}
 	in.blocks++
 	in.last = at
