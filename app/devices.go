@@ -13,6 +13,7 @@ import (
 	"github.com/jmceara/fd-sdr/device"
 	"github.com/jmceara/fd-sdr/driver"
 	"github.com/jmceara/fd-sdr/driver/airspy"
+	"github.com/jmceara/fd-sdr/driver/airspyhf"
 	"github.com/jmceara/fd-sdr/driver/iqfile"
 	"github.com/jmceara/fd-sdr/driver/rtlsdr"
 	"github.com/jmceara/fd-sdr/driver/rtltcp"
@@ -64,15 +65,49 @@ func nativeSources() []device.Source {
 			},
 		},
 		device.SourceFuncs{
+			Name:   "airspyhf",
+			ListFn: func(context.Context) ([]driver.Info, error) { return airspyhf.List("") },
+			OpenFn: func(_ context.Context, t device.Target) (driver.Device, error) {
+				o := airspyhf.Options{Index: t.Index}
+				if t.Info.Serial != "" && !t.Duplicate {
+					o.Serial = t.Info.Serial
+				}
+				return airspyhf.Open(o)
+			},
+		},
+		device.SourceFuncs{
 			Name: "soapy",
 			ListFn: func(context.Context) ([]driver.Info, error) {
-				return soapy.List("")
+				infos, err := soapy.List("")
+				if err != nil {
+					return nil, err
+				}
+				return withoutNativeUnits(infos, map[string]bool{
+					"rtlsdr": rtlsdr.Available(), "airspy": airspy.Available(), "airspyhf": airspyhf.Available()}), nil
 			},
 			OpenFn: func(_ context.Context, t device.Target) (driver.Device, error) {
 				return soapy.Open(soapy.Options{Args: strings.TrimPrefix(t.Info.ID, "soapy:")})
 			},
 		},
 	}
+}
+
+// withoutNativeUnits drops the SoapySDR entries of a hardware family whose native driver is loaded: the Soapy modules
+// list the same units, which would show each dongle twice. Without the native library Soapy keeps listing them.
+func withoutNativeUnits(infos []driver.Info, native map[string]bool) []driver.Info {
+	out := infos[:0:0]
+	for _, inf := range infos {
+		drop := false
+		for _, kv := range strings.Split(strings.TrimPrefix(inf.ID, "soapy:"), ",") {
+			if v, ok := strings.CutPrefix(kv, "driver="); ok && native[v] {
+				drop = true
+			}
+		}
+		if !drop {
+			out = append(out, inf)
+		}
+	}
+	return out
 }
 
 // managerOpener opens dongles through the device manager (one owner, never a unit an external program holds),
@@ -211,7 +246,7 @@ const keepOffHz = 15000
 // canTakeTurns says whether a driver can be retuned while it streams.
 func canTakeTurns(driverName string) bool {
 	switch driverName {
-	case "", "rtlsdr", "airspy", "soapy", "rtltcp":
+	case "", "rtlsdr", "airspy", "airspyhf", "soapy", "rtltcp":
 		return true
 	}
 	return false

@@ -25,6 +25,7 @@ import (
 	"github.com/jmceara/fd-datalink/config"
 	"github.com/jmceara/fd-datalink/setup"
 	"github.com/jmceara/fd-datalink/version"
+	"github.com/jmceara/fd-sdr/driver/airspyhf"
 	"github.com/jmceara/fd-sdr/driver/rtlsdr"
 )
 
@@ -48,10 +49,15 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, onListen 
 		sf := flag.NewFlagSet("datalink setup", flag.ContinueOnError)
 		sf.SetOutput(stderr)
 		check := sf.Bool("check", false, "report only; change nothing")
+		hfplus := sf.Bool("hfplus", false, "also check what an Airspy HF+ needs")
 		if err := sf.Parse(args[1:]); err != nil {
 			return err
 		}
-		ok, err := setup.Run(ctx, setup.Host(runtime.GOOS, rtlsdr.Available, stdout), *check, stdout)
+		host := setup.Host(runtime.GOOS, rtlsdr.Available, stdout)
+		if *hfplus {
+			host.HFPlus = airspyhf.Available
+		}
+		ok, err := setup.Run(ctx, host, *check, stdout)
 		if err == nil && !ok {
 			err = errors.New("something required is missing")
 		}

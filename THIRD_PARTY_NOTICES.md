@@ -30,7 +30,7 @@
 | Software | Licence | Used for |
 |---|---|---|
 | librtlsdr | GPL-2.0-or-later | RTL-SDR receivers (loaded library) |
-| libairspy, SoapySDR | BSD-3-Clause, BSL-1.0 | Airspy and SoapySDR receivers (loaded libraries) |
+| libairspy, libairspyhf, SoapySDR | BSD-3-Clause, BSD-3-Clause, BSL-1.0 | Airspy, Airspy HF+ and SoapySDR receivers (loaded libraries) |
 
 ## Specifications read and code read for reference (nothing is linked)
 

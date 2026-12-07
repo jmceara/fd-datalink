@@ -1,6 +1,7 @@
 // Package setup checks, and on Debian-like Linux installs, what the receiver
-// needs to read a local RTL-SDR dongle: the librtlsdr library, the USB access
-// rule and the removal of the DVB-T television driver that claims the dongle.
+// needs to read a local receiver: for an RTL-SDR dongle the librtlsdr library,
+// the USB access rule and the removal of the DVB-T television driver that claims
+// the dongle; for an Airspy HF+, when asked, libairspyhf and its USB rule.
 // Network receivers need none of it.
 package setup
 
@@ -18,6 +19,8 @@ const (
 	rule          = `SUBSYSTEM=="usb", ATTRS{idVendor}=="0bda", ATTRS{idProduct}=="2838", MODE="0660", GROUP="plugdev", TAG+="uaccess"` + "\n"
 	blacklistPath = "/etc/modprobe.d/fd-rtlsdr-blacklist.conf"
 	blacklist     = "blacklist dvb_usb_rtl28xxu\n"
+	hfRulePath    = "/etc/udev/rules.d/60-fd-airspyhf.rules"
+	hfRule        = `SUBSYSTEM=="usb", ATTRS{idVendor}=="03eb", ATTRS{idProduct}=="800c", MODE="0660", GROUP="plugdev", TAG+="uaccess"` + "\n"
 )
 
 // System is what the checks ask of the computer; tests replace it.
@@ -25,9 +28,11 @@ type System struct {
 	OS      string
 	Root    bool
 	Library func() bool // librtlsdr can be loaded
-	Exists  func(path string) bool
-	Write   func(path, content string) error
-	Run     func(ctx context.Context, name string, args ...string) error
+	// HFPlus, when set, also asks for an Airspy HF+; it reports whether libairspyhf can be loaded.
+	HFPlus func() bool
+	Exists func(path string) bool
+	Write  func(path, content string) error
+	Run    func(ctx context.Context, name string, args ...string) error
 }
 
 // Host is the computer the program runs on; library reports whether librtlsdr loads.
@@ -54,9 +59,13 @@ type step struct {
 
 func steps(s System) []step {
 	if s.OS != "linux" {
-		return []step{{text: "librtlsdr (put rtlsdr.dll or librtlsdr next to the program; on Windows also install the WinUSB driver with Zadig)", done: s.Library()}}
+		out := []step{{text: "librtlsdr (put rtlsdr.dll or librtlsdr next to the program; on Windows also install the WinUSB driver with Zadig)", done: s.Library()}}
+		if s.HFPlus != nil {
+			out = append(out, step{text: "libairspyhf for the Airspy HF+ (on Windows put the 64-bit airspyhf.dll and libusb-1.0.dll next to the program, in native\\ or in %LOCALAPPDATA%\\FD\\native; on macOS: brew install airspyhf)", done: s.HFPlus()})
+		}
+		return out
 	}
-	return []step{
+	out := []step{
 		{"librtlsdr library", s.Library(), func(ctx context.Context) error { return s.Run(ctx, "apt-get", "install", "-y", "rtl-sdr") }},
 		{"USB access rule " + rulePath, s.Exists(rulePath), func(ctx context.Context) error {
 			if err := s.Write(rulePath, rule); err != nil {
@@ -66,6 +75,17 @@ func steps(s System) []step {
 		}},
 		{"DVB-T driver blocked " + blacklistPath, s.Exists(blacklistPath), func(context.Context) error { return s.Write(blacklistPath, blacklist) }},
 	}
+	if s.HFPlus != nil {
+		out = append(out,
+			step{"libairspyhf library (Airspy HF+)", s.HFPlus(), func(ctx context.Context) error { return s.Run(ctx, "apt-get", "install", "-y", "libairspyhf1") }},
+			step{"USB access rule " + hfRulePath, s.Exists(hfRulePath), func(ctx context.Context) error {
+				if err := s.Write(hfRulePath, hfRule); err != nil {
+					return err
+				}
+				return s.Run(ctx, "udevadm", "control", "--reload-rules")
+			}})
+	}
+	return out
 }
 
 // Run reports every requirement and, unless checkOnly, installs the missing

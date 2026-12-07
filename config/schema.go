@@ -66,7 +66,7 @@ type Station struct {
 // Device is one receiver (local dongle or remote IQ source).
 type Device struct {
 	ID     string `json:"id"`
-	Driver string `json:"driver"` // rtlsdr, airspy, soapy, rtltcp, spyserver, sdrpp, iqfile, shared
+	Driver string `json:"driver"` // rtlsdr, airspy, airspyhf, soapy, rtltcp, spyserver, sdrpp, iqfile, shared
 	Serial string `json:"serial,omitempty"`
 	// URL is the address of a remote receiver or the path of an IQ file.
 	URL        string `json:"url,omitempty"`
@@ -79,7 +79,7 @@ type Device struct {
 	// not fit in the window it already uses. Off by default: the messages are heard only part of the time.
 	AllowTimeShare bool `json:"allow_time_share,omitempty"`
 	// IQCorrection removes the DC offset (the line at the center of the spectrum) and the I/Q mismatch before the
-	// channels are cut. Absent = on; Airspy corrects in its own driver.
+	// channels are cut. Absent = on; Airspy and Airspy HF+ correct in their own libraries.
 	IQCorrection *bool `json:"iq_correction,omitempty"`
 	// SmartGain: with gain "auto", the receiver steps the gain table itself instead of the tuner's AGC. Absent =
 	// on; only 8-bit receivers with a gain table (RTL-SDR, rtl_tcp) use it.
@@ -91,7 +91,7 @@ type Device struct {
 
 // IQCorrectionOn reports whether the receiver corrects this device's IQ.
 func (d Device) IQCorrectionOn() bool {
-	return d.Driver != "airspy" && (d.IQCorrection == nil || *d.IQCorrection)
+	return d.Driver != "airspy" && d.Driver != "airspyhf" && (d.IQCorrection == nil || *d.IQCorrection)
 }
 
 // SmartGainOn reports whether the smart gain switch is on (absent = on).

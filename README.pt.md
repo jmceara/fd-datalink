@@ -95,6 +95,8 @@ go run ./cmd/datalink                 # a interface vazia, com ./datalink.json
 
 `fd-datalink setup -check` mostra o que um RTL-SDR local precisa; `sudo fd-datalink setup` instala no Linux
 tipo Debian (librtlsdr, regra USB, bloqueio do driver de TV DVB-T).
+Para um **Airspy HF+**, acrescente `-hfplus`: verifica também a `libairspyhf` (pacote Debian `libairspyhf1`) e a sua
+regra USB; no Windows, diz onde colocar a `airspyhf.dll`.
 
 ## Login e configuração
 
