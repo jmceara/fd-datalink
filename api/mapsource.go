@@ -67,10 +67,8 @@ func (h *handler) mapSource() (source, template string) {
 		switch {
 		case h.o.Standalone:
 			source = "osm"
-		case h.o.HostMapURL != "":
-			source = "host"
 		default:
-			source = "dark" // hosted without a host map: no outside service unless the operator chose one
+			source = "host" // hosted: the map of the host; no outside service unless the operator chose one
 		}
 	}
 	switch source {
@@ -81,7 +79,8 @@ func (h *handler) mapSource() (source, template string) {
 	case "pmtiles":
 		return source, "" // read from the file, not fetched
 	case "host":
-		if h.o.HostMapURL == "" {
+		// Without a tile address the page asks the host to draw it (a vector map has no tiles to fetch).
+		if h.o.Standalone {
 			return "dark", ""
 		}
 		return source, h.o.HostMapURL
@@ -92,7 +91,7 @@ func (h *handler) mapSource() (source, template string) {
 func (h *handler) mapStatus() mapStatus {
 	src, tpl := h.mapSource()
 	st := mapStatus{Source: src, Tiles: tpl != "" && !h.o.Demo}
-	if src == "osm" && st.Tiles {
+	if (src == "osm" || tpl == osmTemplate) && st.Tiles {
 		st.Attribution = osmAttribution
 	}
 	if src == "pmtiles" && !h.o.Demo {

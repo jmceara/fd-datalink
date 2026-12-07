@@ -343,3 +343,5 @@ body.locked main>:not(#login){display:none!important}
 .frames{max-height:420px;overflow:auto}
 .frames summary{cursor:pointer;padding:2px 0}
 .frames pre{font-family:var(--mono);font-size:12px;white-space:pre-wrap;word-break:break-all;margin:4px 0 8px 14px}
+/* labels stay readable over a light map */
+#mapSvg.live text{paint-order:stroke;stroke:#0b1222;stroke-width:3px;stroke-linejoin:round}

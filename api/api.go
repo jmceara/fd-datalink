@@ -248,6 +248,8 @@ type statusChannel struct {
 	ID     string `json:"id"`
 	Device string `json:"device"`
 	Open   bool   `json:"open"`
+	// Mode is the link the channel carries: "acars" or "vdl2".
+	Mode string `json:"mode"`
 }
 
 type status struct {
@@ -288,7 +290,7 @@ func (h *handler) status(w http.ResponseWriter, _ *http.Request) {
 		}
 		for _, c := range demo.Channels() {
 			if !c.Voice {
-				s.Engine.Channels = append(s.Engine.Channels, statusChannel{ID: c.ID, Device: c.Device, Open: demo.Open(c.FreqHz, false, tick)})
+				s.Engine.Channels = append(s.Engine.Channels, statusChannel{ID: c.ID, Device: c.Device, Open: demo.Open(c.FreqHz, false, tick), Mode: config.ModeACARS})
 			}
 		}
 	}
@@ -304,7 +306,7 @@ func (h *handler) status(w http.ResponseWriter, _ *http.Request) {
 				if id == "" {
 					id = s.Engine.Devices[0].ID
 				}
-				s.Engine.Channels = append(s.Engine.Channels, statusChannel{ID: c.ID, Device: id})
+				s.Engine.Channels = append(s.Engine.Channels, statusChannel{ID: c.ID, Device: id, Mode: config.ChannelModeOf(c)})
 			}
 		}
 	}

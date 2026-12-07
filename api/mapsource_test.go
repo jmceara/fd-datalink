@@ -106,7 +106,7 @@ func TestDefaultSourceFollowsHosting(t *testing.T) {
 	}{
 		{"standalone", Options{Standalone: true}, "osm"},
 		{"hosted with a map", Options{HostMapURL: "https://host.example/{z}/{x}/{y}.png"}, "host"},
-		{"hosted without one", Options{}, "dark"},
+		{"hosted without a tile address", Options{}, "host"}, // the page asks the host to draw it
 	} {
 		st, _ := get[status](t, withMap(t, config.Map{}, c.o), "/api/status")
 		if st.Map.Source != c.want {

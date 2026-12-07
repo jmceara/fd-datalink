@@ -87,6 +87,12 @@
     $("linkText").textContent = DL.t(up ? "link.ok" : "link.down");
     if (!status) return;
     var chans = (status.engine && status.engine.channels) || [];
+    // the sources already implemented are lit while a channel of theirs is being received
+    [["srcAcars", "acars"], ["srcVdl2", "vdl2"]].forEach(function (s) {
+      var n = chans.filter(function (c) { return c.mode === s[1]; }).length;
+      $(s[0]).className = "chip" + (n ? " live" : "");
+      $(s[0]).title = n ? DL.t("src.on", { n: n }) : DL.t("src.idle");
+    });
     $("rxPill").className = "pill" + (chans.length ? " ok" : "");
     $("rxText").textContent = chans.length ? DL.t("rx.on", { n: chans.length }) : DL.t("rx.off");
     $("cpuPill").hidden = status.cpu_percent == null;
@@ -158,12 +164,48 @@
     if (was) poll();
   }
 
+  // followHost: inside a host application (same origin) the page wears the host's theme, now and whenever the user
+  // switches it. A host may have more themes than light and dark: the one in use is classified by the luminance of
+  // its page background. Nothing is remembered here.
+  function followHost() {
+    var p;
+    try { p = g.parent; if (!p || p === g) return; void p.document.body; } catch (e) { return; }
+    // lum: relative luminance (0..1) of a colour written as #rgb, #rrggbb or rgb()/rgba(); null for anything else
+    function lum(css) {
+      css = String(css || "").trim();
+      var r, gr, b, m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(css);
+      if (m) {
+        var h = m[1].length === 3 ? m[1].replace(/./g, "$&$&") : m[1];
+        r = parseInt(h.slice(0, 2), 16); gr = parseInt(h.slice(2, 4), 16); b = parseInt(h.slice(4, 6), 16);
+      } else {
+        m = /^rgba?\(\s*(\d+)[ ,]+(\d+)[ ,]+(\d+)(?:[ ,/]+([\d.]+))?/.exec(css);
+        if (!m || (m[4] !== undefined && +m[4] === 0)) return null;
+        r = +m[1]; gr = +m[2]; b = +m[3];
+      }
+      return (0.2126 * r + 0.7152 * gr + 0.0722 * b) / 255;
+    }
+    function sync() {
+      try {
+        var cs = p.getComputedStyle(p.document.body), l = lum(cs.getPropertyValue("--bg"));
+        if (l === null) l = lum(cs.backgroundColor);
+        if (l !== null) d.documentElement.setAttribute("data-theme", l < 0.5 ? "dark" : "light");
+      } catch (e) { /* the parent went away */ }
+    }
+    sync();
+    try {
+      var mo = new g.MutationObserver(sync), o = { attributes: true, attributeFilter: ["data-theme", "class", "style"] };
+      mo.observe(p.document.documentElement, o);
+      mo.observe(p.document.body, o);
+    } catch (e) { /* no observer: the theme is read once */ }
+  }
+
   function theme() {
     // inside a host application (?embed=1&theme=dark) the header is the host's and its theme wins
     var q = g.location.search;
     if (/(^|[?&])embed=1(&|$)/.test(q)) d.body.classList.add("embed");
     var saved = (/[?&]theme=(light|dark)(&|$)/.exec(q) || [])[1] || DL.lsGet("dl-theme");
     if (saved === "light" || saved === "dark") d.documentElement.setAttribute("data-theme", saved);
+    if (d.body.classList.contains("embed")) followHost();
     $("themeBtn").addEventListener("click", function () {
       var now = d.documentElement.getAttribute("data-theme");
       var dark = now ? now === "dark" : g.matchMedia("(prefers-color-scheme:dark)").matches;

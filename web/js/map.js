@@ -5,7 +5,11 @@
  * a map provider), drawn as SVG images under the markers. When there are no tiles (the drawn background is chosen, or the
  * source did not answer) the dark background with its grid stays, so the page works offline. Positions are the latest of
  * each registration in GET /api/messages (the ones that carry a position), ground stations GET /api/stations, and the station comes
- * from /api/status. */
+ * from /api/status.
+ *
+ * Hosted, with the host's map and no tile address, the page asks the host for the whole view: the same-origin parent may
+ * define fdHostBasemap(lat, lon, zoom, width, height), answering a promise of {url, attribution} (an image of that view
+ * in Web Mercator, 256-pixel tiles) or of null when it has none. */
 (function (g) {
   "use strict";
   var DL = g.DL;
@@ -112,10 +116,42 @@
     g.requestAnimationFrame(function () { drawQueued = false; draw(); });
   }
 
+  var hosted = { url: "", key: "", asked: "", busy: false };
+
+  function hostDrawer() {
+    try { return g.parent !== g && typeof g.parent.fdHostBasemap === "function" ? g.parent : null; } catch (e) { return null; }
+  }
+
+  // hostImage asks the host for the current view, one request at a time; the last image stays (moved and scaled) meanwhile.
+  function hostImage() {
+    var host = hostDrawer();
+    if (!host || hosted.busy) return;
+    var at = { lat: view.lat, lon: view.lon, z: view.z };
+    var key = [at.lat, at.lon, at.z, g.document.documentElement.getAttribute("data-theme")].join(" ");
+    if (key === hosted.asked) return;
+    hosted.asked = key;
+    hosted.busy = true;
+    g.Promise.resolve(host.fdHostBasemap(at.lat, at.lon, at.z, W, H)).then(function (r) {
+      if (!r || !r.url) return;
+      hosted.url = r.url;
+      hosted.at = at;
+      var attr = DL.$("mapAttr");
+      attr.hidden = !r.attribution;
+      attr.textContent = r.attribution || "";
+    }).catch(function () { /* the drawn background stays */ }).then(function () { hosted.busy = false; queueDraw(); });
+  }
+
   function draw() {
     if (!live) return;
     var c = project(view.lat, view.lon, view.z), ox = c.x - W / 2, oy = c.y - H / 2, out = background();
     function at(p) { var q = project(p.lat, p.lon, view.z); return { x: q.x - ox, y: q.y - oy }; }
+    if (mapInfo.source === "host" && !mapInfo.tiles) {
+      hostImage();
+      if (hosted.url) {
+        var hk = Math.pow(2, view.z - hosted.at.z), hp = at(hosted.at);
+        out.push('<image href="' + esc(hosted.url) + '" x="' + (hp.x - W * hk / 2) + '" y="' + (hp.y - H * hk / 2) + '" width="' + W * hk + '" height="' + H * hk + '"/>');
+      }
+    }
     if (mapInfo.tiles) {
       // beyond the deepest zoom of an archive its last tiles are enlarged
       var tz = mapInfo.max_zoom ? Math.min(view.z, mapInfo.max_zoom) : view.z, k = Math.pow(2, view.z - tz);
@@ -285,6 +321,9 @@
     });
     ["pointerup", "pointercancel"].forEach(function (ev) { svg.addEventListener(ev, function () { drag = null; svg.classList.remove("drag"); }); });
   });
+
+  // the host paints its map in the colours of its theme: another theme asks for another image
+  if (g.MutationObserver) new g.MutationObserver(function () { if (live) queueDraw(); }).observe(g.document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
   DL.app.onData(renderDemo);
   DL.app.onStatus(setup);

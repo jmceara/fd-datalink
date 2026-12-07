@@ -31,6 +31,10 @@ desenha os ladrilhos do OpenStreetMap, de um servidor seu ou um fundo offline, s
 formulários de Dispositivos, Saídas e Configurações gravam no arquivo de configuração, e um valor recusado aparece
 junto do seu campo.
 
+Dentro de um aplicativo hospedeiro, "Mapa do hospedeiro" usa o endereço de blocos dele ou, quando o mapa dele não tem
+blocos, uma imagem que o hospedeiro desenha (`fdHostBasemap` na página mãe); a página também segue o tema claro ou
+escuro do hospedeiro.
+
 O mapa também funciona sem internet: escolha "Arquivo offline (PMTiles)" nas Configurações (`map.source` =
 `pmtiles`, `map.file` = o arquivo, relativo ao arquivo de configuração). O arquivo precisa ter ladrilhos de imagem
 (png, jpeg ou webp); arquivos vetoriais são recusados. Nenhum dado de mapa acompanha o programa: confira a licença

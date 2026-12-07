@@ -30,6 +30,9 @@ server, a "new messages" notice when you are not on the first page, decoded weat
 draws the tiles of OpenStreetMap, of your own tile server or an offline background, always fetched through this server); the forms of Devices, Outputs and Settings save to the configuration file, and a
 refused value is shown next to its field.
 
+Inside a host application, "The host's map" uses the host's tile address or, when the host's map has no tiles, an
+image the host draws (`fdHostBasemap` in the parent page); the page also wears the host's light or dark theme.
+
 The map can also work with no internet: choose "Offline file (PMTiles)" in Settings (`map.source` = `pmtiles`,
 `map.file` = the archive, relative to the configuration file). The archive must hold raster tiles (png, jpeg or
 webp); vector archives are refused. No map data comes with the program: check the licence of the data you use.
