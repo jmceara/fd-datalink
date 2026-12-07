@@ -11,6 +11,8 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -21,6 +23,9 @@ import (
 	"github.com/jmceara/fd-datalink/config"
 	"github.com/jmceara/fd-datalink/message"
 	"github.com/jmceara/fd-datalink/store"
+	"github.com/jmceara/fd-datalink/vdl2"
+	"github.com/jmceara/fd-datalink/vdl2/avlc"
+	vdl2phy "github.com/jmceara/fd-datalink/vdl2/phy"
 )
 
 // Feed is a source of channel baseband. Run adds its inputs to the engine, pushes
@@ -118,7 +123,9 @@ func New(cfg Config) (*Engine, error) {
 type Input struct {
 	e    *Engine
 	info ChannelInfo
-	dem  *phy.Demod
+	dem  *phy.Demod     // ACARS channel
+	vdem *vdl2phy.Demod // VDL mode 2 channel (dem is nil)
+	vst  struct{ samples, bursts, corrected, bad atomic.Uint64 }
 
 	mu      sync.Mutex
 	t0      time.Time // time of sample 0 since the last Reset
@@ -132,11 +139,15 @@ type Input struct {
 // Input registers a channel and returns its entry. A second call with the same ID returns an error.
 func (e *Engine) Input(info ChannelInfo) (*Input, error) {
 	in := &Input{e: e, info: info}
-	d, err := phy.New(phy.Config{SampleRate: info.SampleRate, OnFrame: in.onFrame})
-	if err != nil {
-		return nil, err
+	if vdl2.IsChannel(info.FreqHz) && info.SampleRate == vdl2phy.Rate {
+		in.vdem = vdl2phy.New(in.onBurst)
+	} else {
+		d, err := phy.New(phy.Config{SampleRate: info.SampleRate, OnFrame: in.onFrame})
+		if err != nil {
+			return nil, err
+		}
+		in.dem = d
 	}
-	in.dem = d
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if _, dup := e.inputs[info.ID]; dup {
@@ -164,6 +175,11 @@ func (e *Engine) Remove(in *Input) {
 func (in *Input) IQ(src []complex64, at time.Time) {
 	in.mark(at)
 	in.samples.Add(uint64(len(src)))
+	if in.vdem != nil {
+		in.vst.samples.Add(uint64(len(src)))
+		in.vdem.Push(src)
+		return
+	}
 	in.retap()
 	in.dem.ProcessIQ(src)
 }
@@ -172,6 +188,9 @@ func (in *Input) IQ(src []complex64, at time.Time) {
 func (in *Input) Audio(src []float32, at time.Time) {
 	in.mark(at)
 	in.samples.Add(uint64(len(src)))
+	if in.dem == nil {
+		return // VDL mode 2 cannot be received from AM audio
+	}
 	in.retap()
 	in.dem.ProcessAudio(src)
 }
@@ -189,7 +208,60 @@ func (in *Input) mark(at time.Time) {
 }
 
 // Stats are the counters of the physical layer of this channel.
-func (in *Input) Stats() phy.Stats { return in.dem.Stats() }
+func (in *Input) Stats() phy.Stats {
+	if in.dem != nil {
+		return in.dem.Stats()
+	}
+	return phy.Stats{Samples: in.vst.samples.Load(), Blocks: in.vst.bursts.Load(), Corrected: in.vst.corrected.Load(), CRCFail: in.vst.bad.Load()}
+}
+
+// onBurst takes one VDL mode 2 burst: its ACARS blocks become messages and the
+// ground stations that transmit are noted.
+func (in *Input) onBurst(b vdl2phy.Burst) {
+	frames, bad := avlc.Frames(b.Data, b.Bits)
+	in.vst.bursts.Add(1)
+	if b.Corrected > 0 {
+		in.vst.corrected.Add(1)
+	}
+	in.vst.bad.Add(uint64(bad))
+	in.mu.Lock()
+	t := in.t0.Add(time.Duration(float64(b.Start) / in.info.SampleRate * float64(time.Second)))
+	in.mu.Unlock()
+	meta := message.Meta{Time: t, FreqHz: float64(in.info.FreqHz), Channel: in.info.Number}
+	if in.info.Station != "" {
+		meta.Origin, meta.Station = message.OriginRemote, in.info.Station
+	}
+	for i := range frames {
+		f := &frames[i]
+		if f.Src.Ground() {
+			in.e.noteStation(fmt.Sprintf("%06X", f.Src.Addr), float64(in.info.FreqHz)/1e6, t)
+		}
+		if m, ok := vdl2.ACARS(f, meta); ok {
+			m.LevelDB, m.Corrected = b.LevelDB, b.Corrected
+			in.e.frames.Add(1)
+			in.e.Ingest(m)
+		}
+	}
+}
+
+// noteStation records a VDL mode 2 ground station by its link address.
+func (e *Engine) noteStation(address string, freqMHz float64, at time.Time) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	g := e.ground[address]
+	if g == nil {
+		if len(e.ground) >= 4096 {
+			return
+		}
+		g = &GroundStation{Address: address}
+		e.ground[address] = g
+	}
+	if !slices.Contains(g.FreqsMHz, freqMHz) {
+		g.FreqsMHz = append(slices.Clip(g.FreqsMHz), freqMHz)
+	}
+	g.LastSeen = at
+	g.Count++
+}
 
 func (in *Input) onFrame(f *phy.Frame) {
 	in.mu.Lock()
@@ -453,7 +525,7 @@ func (e *Engine) Status() Status {
 		in.mu.Lock()
 		last := in.last
 		in.mu.Unlock()
-		st.Channels = append(st.Channels, ChannelStatus{ID: in.info.ID, FreqHz: in.info.FreqHz, Samples: in.samples.Load(), LastData: last, Phy: in.dem.Stats()})
+		st.Channels = append(st.Channels, ChannelStatus{ID: in.info.ID, FreqHz: in.info.FreqHz, Samples: in.samples.Load(), LastData: last, Phy: in.Stats()})
 	}
 	sortChannels(st.Channels)
 	return st

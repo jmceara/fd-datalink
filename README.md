@@ -119,6 +119,13 @@ No receiver at all? The same card has a list of **examples** (public OpenWebRX r
 plus the live SpyServer list): choosing one fills the form, then press Add. They belong to volunteers and can be
 full or offline.
 
+## VDL mode 2 (first version)
+
+A channel at 136.650 MHz or above is received as **VDL mode 2** (D8PSK 31.5 kbit/s, AVLC): add it to the channel
+list like any other. Decoded today: ACARS carried over AVLC and the ground station link addresses. Not yet decoded:
+X.25/CLNP and the ATN applications (CM, CPDLC, ADS-C). It needs a receiver that covers 136.9 MHz: ACARS channels
+near 131 MHz do not fit in the same 2.4 MHz window.
+
 ## Sharing a dongle in a host application
 
 Inside a host application that also runs the airband receiver, a device of driver `shared` decodes ACARS from the

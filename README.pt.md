@@ -122,6 +122,13 @@ Sem receptor nenhum? O mesmo cartão tem uma lista de **exemplos** (receptores O
 HFDL, mais a lista SpyServer ao vivo): escolher um preenche o formulário, depois é só Adicionar. Eles são de
 voluntários e podem estar lotados ou fora do ar.
 
+## VDL modo 2 (primeira versão)
+
+Um canal em 136,650 MHz ou acima é recebido como **VDL modo 2** (D8PSK 31,5 kbit/s, AVLC): basta incluí-lo na lista
+de canais. Decodificado hoje: ACARS sobre AVLC e os endereços das estações de solo. Ainda não: X.25/CLNP e as
+aplicações ATN (CM, CPDLC, ADS-C). Precisa de um receptor que cubra 136,9 MHz: os canais ACARS perto de 131 MHz não
+cabem na mesma janela de 2,4 MHz.
+
 ## Dividir um dongle em uma aplicação hospedeira
 
 Dentro de uma aplicação hospedeira que também roda o receptor airband, um dispositivo do driver `shared` decodifica ACARS

@@ -7,12 +7,17 @@ import (
 	"time"
 
 	"github.com/jmceara/fd-datalink/channels"
+	"github.com/jmceara/fd-datalink/vdl2"
+	vdl2phy "github.com/jmceara/fd-datalink/vdl2/phy"
 	"github.com/jmceara/fd-sdr/driver"
 	"github.com/jmceara/fd-sdr/dsp"
 )
 
 // ChannelRate is the rate every channel is brought to before the physical layer: 12 kHz (5 samples per symbol).
 const ChannelRate = channels.Rate
+
+// vdl2PassHz covers a VDL mode 2 signal (10500 symbols/s, roll-off 0.6) with its frequency error.
+const vdl2PassHz = 8500
 
 // DeviceFeed feeds the engine from one fd-sdr device (a dongle, a recording, a remote receiver). Each channel
 // is brought to baseband at ChannelRate on the device's own goroutine; the planner chooses the center so that
@@ -168,6 +173,10 @@ func (s *blockSink) build(b *driver.Block) error {
 		}
 		ci := ch
 		ci.SampleRate = ChannelRate
+		wide := vdl2.IsChannel(ci.FreqHz)
+		if wide {
+			ci.SampleRate = vdl2phy.Rate
+		}
 		if ci.Number == 0 {
 			ci.Number = i + 1
 		}
@@ -176,7 +185,13 @@ func (s *blockSink) build(b *driver.Block) error {
 			return err
 		}
 		s.inputs = append(s.inputs, in)
-		if err := split.Add(off, func(x []complex64) { in.IQ(x, s.at) }); err != nil {
+		sink := func(x []complex64) { in.IQ(x, s.at) }
+		if wide {
+			err = split.AddWide(off, vdl2phy.Rate, vdl2PassHz, sink)
+		} else {
+			err = split.Add(off, sink)
+		}
+		if err != nil {
 			return err
 		}
 	}

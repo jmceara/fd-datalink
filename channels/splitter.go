@@ -110,6 +110,36 @@ func (s *Splitter) Add(offsetHz float64, sink func([]complex64)) error {
 	return nil
 }
 
+// AddWide adds a channel with its own mixer and filter at outRate samples per
+// second, flat to passHz from the center: for modes wider than ACARS.
+func (s *Splitter) AddWide(offsetHz float64, outRate int, passHz float64, sink func([]complex64)) error {
+	if s.rate < outRate {
+		return fmt.Errorf("sample rate %d is below %d", s.rate, outRate)
+	}
+	dec := max(s.rate/outRate, 1)
+	inter := float64(s.rate) / float64(dec)
+	taps, err := dsp.Lowpass(dsp.LowpassSpec{SampleRate: float64(s.rate), PassbandHz: passHz,
+		TransitionHz: max(min(passHz, inter-2*passHz), 2000), AttenuationDB: 50})
+	if err != nil {
+		return err
+	}
+	c := &split{sink: sink}
+	if c.nco, err = dsp.NewNCO(float64(s.rate), -offsetHz); err != nil {
+		return err
+	}
+	if c.fir, err = dsp.NewFIRDecimator(taps, dec); err != nil {
+		return err
+	}
+	if inter != float64(outRate) {
+		if c.res, err = dsp.NewArbitrary(float64(outRate)/inter, dsp.DefaultResamplerSpec); err != nil {
+			return err
+		}
+	}
+	s.own = append(s.own, c)
+	s.n++
+	return nil
+}
+
 // Len is the number of channels.
 func (s *Splitter) Len() int { return s.n }
 

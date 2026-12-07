@@ -24,7 +24,8 @@ func TestScriptsAreLFWithoutBOM(t *testing.T) {
 		if bytes.HasPrefix(b, []byte{0xEF, 0xBB, 0xBF}) {
 			t.Errorf("%s has a BOM", n)
 		}
-		if bytes.Contains(b, []byte("\r")) {
+		// PowerShell scripts are CRLF (.gitattributes).
+		if n != "run.ps1" && bytes.Contains(b, []byte("\r")) {
 			t.Errorf("%s has CR line endings", n)
 		}
 	}
