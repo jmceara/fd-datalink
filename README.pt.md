@@ -93,6 +93,9 @@ servidor web. Chave escrita errada é recusada, edições feitas com o programa 
 endereço de escuta), e o arquivo é gravado de forma atômica, legível só pelo dono onde o sistema tem permissões de
 arquivo.
 
+Nenhum dongle é usado antes de você adicioná-lo e ligá-lo (Dispositivos): detectar um nunca o tira de outro
+programa.
+
 ## Receptores remotos
 
 As mensagens também podem vir de receptores na rede, sem dongle aqui (Dispositivos, "Receptores remotos"):
@@ -108,6 +111,10 @@ receptor sem a sua confirmação, para quando o site diz que está cheio ou que 
 ligação caída com esperas crescentes e depois desiste, e abre uma sessão por site a menos que você peça outra. As
 mensagens ouvidas assim levam o selo REMOTO e o nome do site. Uma lista de receptores SpyServer públicos pode ser
 sugerida; vem desligada e, quando ligada, é lida do diretório do airspy.com.
+
+Sem receptor nenhum? O mesmo cartão tem uma lista de **exemplos** (receptores OpenWebRX públicos para ACARS, VDL2 e
+HFDL, mais a lista SpyServer ao vivo): escolher um preenche o formulário, depois é só Adicionar. Eles são de
+voluntários e podem estar lotados ou fora do ar.
 
 ## Dividir um dongle em uma aplicação hospedeira
 

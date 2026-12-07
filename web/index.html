@@ -210,6 +210,8 @@
     <div class="card gap-top">
       <div class="card-h"><h3 data-i18n="rem.title">Remote receivers</h3><span class="muted small" data-i18n="rem.sub">messages from other places, with no dongle here</span><span class="sp"></span><button class="btn sm primary" type="button" id="remAdd" data-demo-action data-i18n="app.add">+ Add</button></div>
       <div class="card-b stack">
+        <div class="row" data-live-only><div class="field grow wide"><label for="rExample" data-i18n="rem.example">Examples to try, with no receiver of your own</label><select id="rExample"></select></div></div>
+        <p class="muted small" data-live-only data-i18n="rem.example_help">Public receivers run by volunteers: they may be full or offline. Pick one, press Add and, if asked, confirm the switch to its aviation band.</p>
         <div class="row"><div class="field grow wide"><label for="rUrl" data-i18n="rem.url">Address</label><input type="text" id="rUrl" class="mono" list="rList" value="https://receiver.example:8073/#freq=131725000,secondary_mod=acars"><datalist id="rList"></datalist></div>
         <div class="field"><label for="rType" data-i18n="rem.type">Type</label><select id="rType"><option value="openwebrx">OpenWebRX / OpenWebRX+</option><option value="spyserver">SpyServer</option><option value="rtltcp">rtl_tcp</option><option disabled>KiwiSDR (HFDL)</option></select></div>
         <div class="field"><label for="rDec" data-i18n="rem.decode">Decode</label><select id="rDec"><option value="ours" data-i18n="rem.dec_ours">With our decoder (audio/IQ)</option><option value="site" data-i18n="rem.dec_site">Use what the site decodes</option></select></div></div>

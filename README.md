@@ -90,6 +90,9 @@ network is not yours. A forgotten password is reset by deleting `web.auth.passwo
 server. A misspelt key is refused, edits made while the program runs are followed (except the listening address),
 and the file is written atomically, readable only by its owner where the system has file modes.
 
+No dongle is used until you add it and switch it on (Devices): detecting one never takes it from another
+program.
+
 ## Remote receivers
 
 Messages can also come from receivers on the network, with no dongle here (Devices, "Remote receivers"):
@@ -105,6 +108,10 @@ band without your confirmation, stops when the site says it is full or the sessi
 link with growing waits and then gives up, and opens one session per site unless you ask for another. Messages
 heard this way carry a REMOTE mark and the site's name. A list of public SpyServer receivers can be suggested; it
 is off by default and, when on, is read from airspy.com's directory.
+
+No receiver at all? The same card has a list of **examples** (public OpenWebRX receivers for ACARS, VDL2 and HFDL,
+plus the live SpyServer list): choosing one fills the form, then press Add. They belong to volunteers and can be
+full or offline.
 
 ## Sharing a dongle in a host application
 

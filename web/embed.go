@@ -23,7 +23,7 @@ import (
 	"github.com/jmceara/fd-sdr/plotkit"
 )
 
-//go:embed index.html css fonts js locales third_party
+//go:embed index.html examples.json css fonts js locales third_party
 var own embed.FS
 
 var assets = compose()

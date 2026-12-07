@@ -1,0 +1,10 @@
+[
+  {"place": "Partenheim, Germany", "type": "openwebrx", "url": "http://hallmann.selfhost.eu:9999/", "mode": "acars", "freq_hz": 131725000, "decode": "ours"},
+  {"place": "Valencia, Spain", "type": "openwebrx", "url": "http://sdrvalencia.com/", "mode": "acars", "freq_hz": 131725000, "decode": "ours"},
+  {"place": "Málaga, Spain", "type": "openwebrx", "url": "http://ea7cl.duckdns.org:8073/", "mode": "acars", "freq_hz": 131725000, "decode": "ours"},
+  {"place": "Boecillo, Spain", "type": "openwebrx", "url": "http://sdr.ea1faq.com:8073/", "mode": "acars", "freq_hz": 131725000, "decode": "ours"},
+  {"place": "Sherwood, Arkansas, USA", "type": "openwebrx", "url": "https://owrxp.ng5p.com/", "mode": "acars", "freq_hz": 131550000, "decode": "ours"},
+  {"place": "Málaga, Spain", "type": "openwebrx", "url": "http://ea7cl.duckdns.org:8073/", "mode": "vdl2", "freq_hz": 136975000, "decode": "site"},
+  {"place": "Boecillo, Spain", "type": "openwebrx", "url": "http://sdr.ea1faq.com:8073/", "mode": "vdl2", "freq_hz": 136975000, "decode": "site"},
+  {"place": "Velingrad, Bulgaria", "type": "openwebrx", "url": "https://sdr.on.vek.io/", "mode": "hfdl", "freq_hz": 8885000, "decode": "site"}
+]

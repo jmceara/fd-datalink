@@ -247,6 +247,38 @@
     $("rMode").disabled = iq;
   }
 
+  // Ready made receivers (examples.json): choosing one only fills the form, the operator still presses Add.
+  var examples = [];
+  function loadExamples() {
+    g.fetch("examples.json").then(function (r) { return r.json(); }).then(function (list) {
+      examples = list;
+      var html = '<option value="">' + esc(DL.t("rem.example_pick")) + "</option>";
+      ["acars", "vdl2", "hfdl"].forEach(function (mode) {
+        html += '<optgroup label="' + mode.toUpperCase() + '">' + list.map(function (x, i) {
+          return x.mode === mode && x.url ? '<option value="' + i + '">' + esc(x.place + " · " + (x.freq_hz / 1e6).toFixed(3) + " MHz") + "</option>" : "";
+        }).join("") + "</optgroup>";
+      });
+      html += '<optgroup label="SpyServer"><option value="live">' + esc(DL.t("rem.example_spy")) + "</option></optgroup>";
+      $("rExample").innerHTML = html;
+    }, function () { /* the form works without them */ });
+  }
+
+  function useExample() {
+    var v = $("rExample").value;
+    if (v === "") return;
+    var x = v === "live" ? { type: "spyserver", url: "", mode: "acars", freq_hz: 131550000, decode: "ours" } : examples[+v];
+    $("rType").value = x.type;
+    $("rUrl").value = x.url;
+    $("rMode").value = x.mode;
+    $("rFreq").value = (x.freq_hz / 1e6).toFixed(3);
+    $("rDec").value = x.decode;
+    remChoices();
+    if (v !== "live") return;
+    // the SpyServer addresses change all the time: they come from the live list, which the operator is turning on here
+    if ($("rPublic").checked) suggest();
+    else { $("rPublic").checked = true; save(function (c) { c.public_list = true; }).then(function () { devicesPage(); suggest(); }, devicesPage); }
+  }
+
   function addRemote() {
     var typed = $("rUrl").value.trim(), link = parseLink(typed), type = $("rType").value;
     var mode = link.mode || $("rMode").value;
@@ -256,7 +288,7 @@
     else url = url.replace(/^[a-z_]+:\/\//i, "").replace(/\/$/, "");
     save(function (c) {
       c.remotes = (c.remotes || []).concat([{ id: newId("remote", c.remotes || []), type: type, url: url, mode: mode, freq_hz: hz, decode: $("rDec").value, enabled: true }]);
-    }).then(function () { history(typed); $("rUrl").value = ""; $("rFreq").value = ""; devicesPage(); }, null);
+    }).then(function () { history(typed); $("rUrl").value = ""; $("rFreq").value = ""; $("rExample").value = ""; devicesPage(); }, null);
   }
 
   function suggest() {
@@ -346,6 +378,7 @@
     if (live || !s.live || s.demo) return;
     live = true;
     $("rUrl").value = ""; // the example of the demonstration
+    loadExamples();
     load();
     refresh();
   }
@@ -375,6 +408,7 @@
       if (id && g.confirm(DL.t("app.remove_ask", { name: id }))) save(function (c) { c.devices = remove(c.devices, id); }).then(devicesPage, devicesPage);
     });
     $("remAdd").addEventListener("click", function () { if (live) addRemote(); });
+    $("rExample").addEventListener("change", function () { if (live) useExample(); });
     $("rUrl").addEventListener("input", function () {
       if (!live) return;
       var l = parseLink($("rUrl").value);
