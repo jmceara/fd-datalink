@@ -235,9 +235,6 @@ func (s *blockSink) Push(b *driver.Block) {
 func (s *blockSink) retune(b *driver.Block) {
 	if s.setup {
 		s.endCalibration(ErrNotTuned)
-		if len(s.f.Turns) < 2 {
-			s.f.logf("device feed: the window changed to %d Hz at %d samples/s", b.Center, b.Rate)
-		}
 	}
 	s.setup = true
 	s.center, s.rate = b.Center, b.Rate
@@ -247,6 +244,10 @@ func (s *blockSink) retune(b *driver.Block) {
 	key := tuned{b.Center, b.Rate}
 	split, ok := s.splits[key]
 	if !ok {
+		// said once per window: going back and forth between known ones is routine
+		if len(s.splits) > 0 && len(s.f.Turns) < 2 {
+			s.f.logf("device feed: new window at %d Hz, %d samples/s", b.Center, b.Rate)
+		}
 		var err error
 		if split, err = s.build(b); err != nil {
 			s.e.cfg.Logf("device feed: %v", err)
