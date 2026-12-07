@@ -104,6 +104,7 @@ func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []confi
 			dev, err = r.o.Opener.Open(ctx, o)
 		}
 		if err == nil {
+			r.applySettings(dev, d)
 			rate := plan.Rate
 			if d.Driver == "spyserver" {
 				rate = 0 // the server's own rates: the one chosen when it was opened stands
