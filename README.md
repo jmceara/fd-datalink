@@ -87,6 +87,13 @@ go run ./cmd/datalink                 # the empty interface, with ./datalink.jso
 | `-listen` | `web.listen` of the file (`127.0.0.1:8091`) | address to serve on |
 | `--demo` | off | fictitious data, no file, no login |
 
+## HF receivers
+
+An **RTL-SDR Blog V3** receives HF through direct sampling. `direct_sampling` of a device (local dongle or rtl_tcp) is
+automatic when empty (the Q input below 24 MHz; a V4 uses its own converter and is left alone), or `off`, `i`, `q`.
+There is no tuner gain on that input, and above 14.4 MHz the ADC overlaps two images. An **Airspy HF+** uses its own
+driver (`airspyhf`).
+
 ## Preparing the computer
 
 `fd-datalink setup -check` reports what a local RTL-SDR needs; `sudo fd-datalink setup` installs it on

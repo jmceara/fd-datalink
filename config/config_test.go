@@ -303,3 +303,20 @@ func TestChannelModeOf_RegressionModeByFrequency(t *testing.T) {
 		t.Errorf("mode hfdl accepted: %v", err)
 	}
 }
+
+func TestValidate_DirectSampling(t *testing.T) {
+	for _, c := range []struct {
+		driver, mode string
+		ok           bool
+	}{{"rtlsdr", "q", true}, {"rtltcp", "off", true}, {"airspy", "", true}, {"rtlsdr", "z", false}, {"airspyhf", "q", false}} {
+		cfg := Default()
+		d := Device{ID: "a", Driver: c.driver, Gain: "auto", DirectSampling: c.mode}
+		if c.driver == "rtltcp" {
+			d.URL = "host:1234"
+		}
+		cfg.Devices = []Device{d}
+		if err := cfg.Validate(); (err == nil) != c.ok {
+			t.Errorf("%s %q: %v", c.driver, c.mode, err)
+		}
+	}
+}

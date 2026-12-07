@@ -43,6 +43,7 @@ var (
 	idPattern      = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
 	stationPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,23}$`)
 	drivers        = set("rtlsdr", "airspy", "airspyhf", "soapy", "rtltcp", "spyserver", "sdrpp", "iqfile", "shared")
+	directModes    = set("", "off", "i", "q")
 	remoteDrivers  = set("rtltcp", "spyserver", "sdrpp", "iqfile")
 	regions        = set("", "sa", "na", "eu", "ap")
 	outputTypes    = set("airframes", "udp", "mqtt", "file", "program")
@@ -153,6 +154,11 @@ func (c *Config) validateDevices(add adder) map[string]bool {
 			if v, err := strconv.ParseFloat(d.Gain, 64); err != nil || !(v >= 0 && v <= 100) {
 				add(p+".gain", `must be "auto" or 0..100 dB`)
 			}
+		}
+		if !directModes[d.DirectSampling] {
+			add(p+".direct_sampling", `must be empty (automatic), "off", "i" or "q"`)
+		} else if d.DirectSampling != "" && d.Driver != "rtlsdr" && d.Driver != "rtltcp" {
+			add(p+".direct_sampling", "only an RTL-SDR or an rtl_tcp server has it")
 		}
 		if d.SampleRate < 0 || d.SampleRate > 20_000_000 {
 			add(p+".sample_rate", "must be within 0..20000000")

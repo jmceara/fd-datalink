@@ -75,6 +75,9 @@ type Device struct {
 	Gain       string `json:"gain"`        // "auto" or dB as text ("38.6")
 	PPM        int    `json:"ppm"`
 	BiasTee    bool   `json:"bias_tee"`
+	// DirectSampling chooses the input of an RTL-SDR (local or rtl_tcp): empty = automatic (the ADC's Q input below
+	// the tuner's range, on units with no converter), "off" (always the tuner), "i" or "q" (that ADC input).
+	DirectSampling string `json:"direct_sampling,omitempty"`
 	// AllowTimeShare, for a "shared" device, accepts taking turns with the other receiver when the channels do
 	// not fit in the window it already uses. Off by default: the messages are heard only part of the time.
 	AllowTimeShare bool `json:"allow_time_share,omitempty"`

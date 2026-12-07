@@ -206,6 +206,9 @@ func (r *Receiver) runIQ(ctx context.Context, e config.Remote) {
 		started := time.Now()
 		dev, rate, err := r.openIQ(ctx, e)
 		if err == nil {
+			if e.Type == "rtltcp" {
+				r.applyDirectSampling(dev, config.Device{ID: e.ID, Driver: "rtltcp"}, e.FreqHz)
+			}
 			centreFor(dev, e.FreqHz, rate)
 			err = r.feedIQ(ctx, e, dev)
 			if err == nil {

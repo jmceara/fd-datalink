@@ -91,6 +91,13 @@ go run ./cmd/datalink                 # a interface vazia, com ./datalink.json
 | `-listen` | `web.listen` do arquivo (`127.0.0.1:8091`) | endereço em que atende |
 | `--demo` | desligado | dados fictícios, sem arquivo, sem login |
 
+## Receptores de HF
+
+Um **RTL-SDR Blog V3** recebe HF por *direct sampling*. O `direct_sampling` de um dispositivo (dongle local ou rtl_tcp)
+é automático quando vazio (entrada Q abaixo de 24 MHz; o V4 usa o próprio conversor e não é trocado), ou `off`, `i`,
+`q`. Nessa entrada não há ganho do sintonizador e, acima de 14,4 MHz, o ADC sobrepõe duas imagens. O **Airspy HF+**
+usa o driver próprio (`airspyhf`).
+
 ## Preparando o computador
 
 `fd-datalink setup -check` mostra o que um RTL-SDR local precisa; `sudo fd-datalink setup` instala no Linux

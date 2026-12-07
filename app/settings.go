@@ -28,3 +28,37 @@ func (r *Receiver) applySettings(dev driver.Device, d config.Device) {
 		report("bias-tee", dev.SetBiasTee(d.BiasTee))
 	}
 }
+
+// applyDirectSampling selects the input of an RTL-SDR before anything else is set: the configured one, or the
+// automatic one for the center the device will be tuned to. A local dongle opens on its tuner, so it is only told
+// when it has to leave it; an rtl_tcp server keeps whatever it had, so it is always told.
+func (r *Receiver) applyDirectSampling(dev driver.Device, d config.Device, center int64) {
+	s, ok := dev.(driver.DirectSampler)
+	if !ok || !dev.Capabilities().DirectSample {
+		return
+	}
+	var mode int
+	switch d.DirectSampling {
+	case "off":
+		mode = driver.DirectOff
+	case "i":
+		mode = driver.DirectI
+	case "q":
+		mode = driver.DirectQ
+	default:
+		if center == 0 {
+			return
+		}
+		mode = s.DirectSamplingFor(center)
+	}
+	if mode == driver.DirectOff && d.Driver != "rtltcp" {
+		return
+	}
+	if err := s.SetDirectSampling(mode); err != nil {
+		r.o.Logf("device %s: direct sampling: %v", d.ID, err)
+		return
+	}
+	if mode != driver.DirectOff {
+		r.o.Logf("device %s: direct sampling on the %s input", d.ID, map[int]string{driver.DirectI: "I", driver.DirectQ: "Q"}[mode])
+	}
+}

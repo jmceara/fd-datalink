@@ -104,6 +104,9 @@ func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []confi
 			dev, err = r.o.Opener.Open(ctx, o)
 		}
 		if err == nil {
+			if lease == nil {
+				r.applyDirectSampling(dev, d, plan.Center)
+			}
 			r.applySettings(dev, d)
 			turns := len(plan.Turns)
 			rate := plan.Rate

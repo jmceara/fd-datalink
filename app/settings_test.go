@@ -84,3 +84,45 @@ func TestDeviceSettingsReachTheReceiver(t *testing.T) {
 		})
 	}
 }
+
+type directDevice struct {
+	driver.Device
+	has  bool
+	sent []int
+}
+
+func (d *directDevice) Capabilities() driver.Capabilities {
+	return driver.Capabilities{DirectSample: d.has}
+}
+func (d *directDevice) SetDirectSampling(m int) error { d.sent = append(d.sent, m); return nil }
+func (d *directDevice) DirectSamplingFor(hz int64) int {
+	if hz < driver.DirectSamplingBelowHz {
+		return driver.DirectQ
+	}
+	return driver.DirectOff
+}
+
+func TestDirectSampling_AutomaticAndForced(t *testing.T) {
+	r := &Receiver{o: Options{Logf: func(string, ...any) {}}}
+	for _, c := range []struct {
+		name, drv, mode string
+		has             bool
+		center          int64
+		want            []int
+	}{
+		{"automatic HF", "rtlsdr", "", true, 8_942_000, []int{driver.DirectQ}},
+		{"automatic VHF", "rtlsdr", "", true, 131_550_000, nil},
+		{"automatic VHF on a server that may have kept HF", "rtltcp", "", true, 131_550_000, []int{driver.DirectOff}},
+		{"off", "rtlsdr", "off", true, 8_942_000, nil},
+		{"forced I", "rtlsdr", "i", true, 8_942_000, []int{driver.DirectI}},
+		{"forced Q", "rtltcp", "q", true, 131_550_000, []int{driver.DirectQ}},
+		{"unknown center", "rtlsdr", "", true, 0, nil},
+		{"a receiver without the input", "airspy", "", false, 8_942_000, nil},
+	} {
+		d := &directDevice{has: c.has}
+		r.applyDirectSampling(d, config.Device{ID: "a", Driver: c.drv, DirectSampling: c.mode}, c.center)
+		if !slices.Equal(d.sent, c.want) {
+			t.Errorf("%s: sent %v, want %v", c.name, d.sent, c.want)
+		}
+	}
+}
