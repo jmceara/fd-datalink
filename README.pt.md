@@ -109,6 +109,13 @@ servidor web. Chave escrita errada é recusada, edições feitas com o programa 
 endereço de escuta), e o arquivo é gravado de forma atômica, legível só pelo dono onde o sistema tem permissões de
 arquivo.
 
+O cartão de cada receptor edita o ganho (automático ou um valor fixo em dB), a correção de frequência, a taxa de
+amostragem e a alimentação da antena (bias-tee), além de três chaves ligadas por padrão: **ganho inteligente** (o
+programa move o ganho do sintonizador conforme as amostras), **seguir a deriva de frequência** (a correção acompanha
+as transmissões decodificadas, no máximo 2 ppm por dia) e **correção de IQ**. "Calibrar em uma portadora conhecida"
+mede a correção numa estação de frequência conhecida dentro da faixa recebida. A tela Canais escolhe qual receptor
+leva cada canal; com mais de um receptor ligado, um canal sem receptor escolhido não é recebido.
+
 Nenhum dongle é usado antes de você adicioná-lo e ligá-lo (Dispositivos): detectar um nunca o tira de outro
 programa.
 

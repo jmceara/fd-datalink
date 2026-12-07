@@ -13,6 +13,12 @@ import (
 	"github.com/jmceara/fd-sdr/dsp"
 )
 
+// The time constants of the IQ correction, in seconds.
+const (
+	iqDCTau        = 0.05
+	iqImbalanceTau = 1.0
+)
+
 // ChannelRate is the rate every channel is brought to before the physical layer: 12 kHz (5 samples per symbol).
 const ChannelRate = channels.Rate
 
@@ -44,6 +50,13 @@ type DeviceFeed struct {
 	OnTuned func(center int64, rate int)
 	// Logf reports events; nil discards them.
 	Logf func(string, ...any)
+	// CorrectIQ removes the DC offset and the I/Q mismatch before the channels are cut.
+	CorrectIQ bool
+	// OnRaw, when set, sees every block as the device delivered it (the smart gain reads it); it must not keep it.
+	OnRaw func(b *driver.Block)
+	// OnCarrier, when set, is told the frequency error in ppm of every transmission decoded, and for how long it
+	// was measured (drift tracking). It runs on the feeding goroutine.
+	OnCarrier func(errPPM float64, d time.Duration)
 	// Now stamps blocks whose capture time is unset (default time.Now).
 	Now func() time.Time
 }
@@ -105,6 +118,8 @@ type blockSink struct {
 	tmp    []complex64
 	tap    *specTap
 	at     time.Time // capture time of the block being processed
+	iq     *dsp.IQCorrector
+	cal    *calRun // a calibration capture in progress
 }
 
 // Push implements driver.Sink; the samples are processed before it returns.
@@ -135,6 +150,9 @@ func (s *blockSink) Push(b *driver.Block) {
 	if s.err != nil {
 		return
 	}
+	if s.f.OnRaw != nil {
+		s.f.OnRaw(b)
+	}
 	s.at = time.Unix(0, b.CaptureNs)
 	if b.CaptureNs == 0 {
 		s.at = s.f.Now()
@@ -144,7 +162,10 @@ func (s *blockSink) Push(b *driver.Block) {
 		s.tap = nil // nobody watches: the memory goes back
 	}
 	// A dongle's bytes go straight into the filter bank when nothing else needs the samples.
-	if b.Format == driver.FormatCU8 && !watched && s.split.PushCU8(b.Samples[:2*n]) {
+	if s.f.ID != "" {
+		s.startCalibration()
+	}
+	if b.Format == driver.FormatCU8 && !watched && s.cal == nil && s.split.PushCU8(b.Samples[:2*n]) {
 		return
 	}
 	if cap(s.tmp) < n {
@@ -152,6 +173,12 @@ func (s *blockSink) Push(b *driver.Block) {
 	}
 	src := s.tmp[:n]
 	dsp.Convert(src, b.Format, b.Samples)
+	if s.iq != nil {
+		s.iq.Process(src, src)
+	}
+	if s.cal != nil {
+		s.feedCalibration(src)
+	}
 	if watched {
 		if s.tap == nil || s.tap.rate != b.Rate || s.tap.centre != float64(b.Center) {
 			s.tap, _ = newSpecTap(b.Rate, float64(b.Center))
@@ -170,6 +197,12 @@ func (s *blockSink) build(b *driver.Block) error {
 		return err
 	}
 	s.split = split
+	if s.f.CorrectIQ {
+		if s.iq, err = dsp.NewIQCorrector(float64(b.Rate), iqDCTau, iqImbalanceTau); err != nil {
+			return err
+		}
+		split.Correct = s.iq
+	}
 	if s.f.OnTuned != nil {
 		s.f.OnTuned(b.Center, b.Rate)
 	}
@@ -193,6 +226,7 @@ func (s *blockSink) build(b *driver.Block) error {
 		if err != nil {
 			return err
 		}
+		in.onCarrier = s.f.OnCarrier
 		s.inputs = append(s.inputs, in)
 		sink := func(x []complex64) { in.IQ(x, s.at) }
 		if wide {
@@ -212,6 +246,7 @@ func (s *blockSink) build(b *driver.Block) error {
 
 // drop removes the channels from the engine.
 func (s *blockSink) drop() {
+	s.endCalibration(ErrNotTuned)
 	for _, in := range s.inputs {
 		s.e.Remove(in)
 	}

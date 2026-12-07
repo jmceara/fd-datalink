@@ -88,6 +88,8 @@ type Receiver struct {
 
 	devMu sync.Mutex
 	devSt map[string]api.DeviceState
+	// tunings are the smart gain and drift tracking of the open devices (under devMu).
+	tunings map[string]*tuning
 	// leases and periods belong to the devices of driver "shared" (under devMu).
 	leases  map[string]share.Lease
 	periods map[string][]api.SharePeriod
@@ -151,6 +153,10 @@ func New(o Options) (*Receiver, error) {
 	ao.Store, ao.Engine = st, r.eng
 	ao.Outputs = r.out.Status
 	ao.Devices = r.deviceStates
+	ao.MeasureCarrier = func(ctx context.Context, id string, hz int64) (float64, float64, error) {
+		m, err := r.eng.MeasureCarrier(ctx, id, hz)
+		return m.MeasuredHz, m.SNRDB, err
+	}
 	ao.Remotes, ao.RestartRemote = r.remoteStates, r.restartRemote
 	dir := &remote.Directory{URL: o.DirectoryURL, UserAgent: r.userAgent(), Now: o.Now}
 	ao.Suggest = dir.Suggest

@@ -72,7 +72,7 @@ func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []confi
 		// a recording is fixed: the feed validates the channels against its own center and rate
 		plan, err = Plan{}, nil
 		for _, c := range chans {
-			plan.Channels = append(plan.Channels, engine.ChannelInfo{ID: c.ID, FreqHz: c.FreqHz})
+			plan.Channels = append(plan.Channels, engine.ChannelInfo{ID: c.ID, FreqHz: c.FreqHz, Mode: linkMode(c)})
 		}
 	}
 	if err != nil {
@@ -109,17 +109,35 @@ func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []confi
 			if d.Driver == "spyserver" {
 				rate = 0 // the server's own rates: the one chosen when it was opened stands
 			}
+			var tune *tuning
+			var caps *api.DeviceCaps
+			if lease == nil { // a shared dongle is set up by its owner
+				tune = r.newTuning(dev, d)
+				caps = capsOf(dev.Capabilities())
+				r.holdTuning(d.ID, tune)
+			}
 			feed := &engine.DeviceFeed{ID: d.ID, Device: dev, Logf: r.o.Logf, Center: plan.Center, Rate: rate, Channels: plan.Channels, Now: r.o.Now,
+				CorrectIQ: lease == nil && d.IQCorrectionOn(),
 				OnTuned: func(centre int64, rate int) {
-					st := api.DeviceState{State: "running", CentreHz: float64(centre), SampleRate: rate}
+					st := api.DeviceState{State: "running", CentreHz: float64(centre), SampleRate: rate, Caps: caps, Skipped: len(plan.Skipped)}
 					if lease != nil {
 						o := lease.Offer()
 						st.Shared, st.SharedWith, st.Reason = o.Mode.String(), o.Device, o.Reason
 					}
 					r.setState(d.ID, st)
 				}}
+			if tune != nil {
+				feed.OnRaw = tune.raw
+				if tune.drift != nil {
+					feed.OnCarrier = tune.carrier
+				}
+			}
 			started := time.Now()
 			err = feed.Run(ctx, r.eng)
+			if tune != nil {
+				r.holdTuning(d.ID, nil)
+				tune.close()
+			}
 			if lease != nil {
 				r.releaseLease(d.ID)
 			}
@@ -144,6 +162,24 @@ func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []confi
 	}
 }
 
+// capsOf is what the interface needs to know of a receiver.
+func capsOf(c driver.Capabilities) *api.DeviceCaps {
+	return &api.DeviceCaps{GainsDB: c.GainsDB, SampleRates: c.SampleRates, BiasTee: c.BiasTee, BiasTeeLocked: c.BiasTeeLocked, PPM: c.PPM}
+}
+
+func (r *Receiver) holdTuning(id string, t *tuning) {
+	r.devMu.Lock()
+	defer r.devMu.Unlock()
+	if r.tunings == nil {
+		r.tunings = map[string]*tuning{}
+	}
+	if t == nil {
+		delete(r.tunings, id)
+		return
+	}
+	r.tunings[id] = t
+}
+
 func (r *Receiver) setState(id string, s api.DeviceState) {
 	s.ID = id
 	r.devMu.Lock()
@@ -165,6 +201,14 @@ func (r *Receiver) deviceStates() []api.DeviceState {
 				s.Fraction = l.Fraction() // measured now, not when the device started
 			}
 			s.Periods = append([]api.SharePeriod(nil), r.periods[d.ID]...)
+			if t := r.tunings[d.ID]; t != nil {
+				if db, smart, ppm := t.live(); s.State == "running" {
+					s.PPMApplied = &ppm
+					if smart {
+						s.SmartGainDB = &db
+					}
+				}
+			}
 			out = append(out, s)
 		}
 	}

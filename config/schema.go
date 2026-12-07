@@ -78,6 +78,30 @@ type Device struct {
 	// AllowTimeShare, for a "shared" device, accepts taking turns with the other receiver when the channels do
 	// not fit in the window it already uses. Off by default: the messages are heard only part of the time.
 	AllowTimeShare bool `json:"allow_time_share,omitempty"`
+	// IQCorrection removes the DC offset (the line at the center of the spectrum) and the I/Q mismatch before the
+	// channels are cut. Absent = on; Airspy corrects in its own driver.
+	IQCorrection *bool `json:"iq_correction,omitempty"`
+	// SmartGain: with gain "auto", the receiver steps the gain table itself instead of the tuner's AGC. Absent =
+	// on; only 8-bit receivers with a gain table (RTL-SDR, rtl_tcp) use it.
+	SmartGain *bool `json:"smart_gain,omitempty"`
+	// PPMTracking follows the slow drift of the receiver's reference from the transmissions it decodes and adjusts
+	// the correction (at most 2 ppm a day) on top of PPM. Absent = on.
+	PPMTracking *bool `json:"ppm_tracking,omitempty"`
+}
+
+// IQCorrectionOn reports whether the receiver corrects this device's IQ.
+func (d Device) IQCorrectionOn() bool {
+	return d.Driver != "airspy" && (d.IQCorrection == nil || *d.IQCorrection)
+}
+
+// SmartGainOn reports whether the smart gain switch is on (absent = on).
+func (d Device) SmartGainOn() bool {
+	return (d.Driver == "rtlsdr" || d.Driver == "rtltcp") && (d.SmartGain == nil || *d.SmartGain)
+}
+
+// PPMTrackingOn reports whether drift tracking is on (absent = on).
+func (d Device) PPMTrackingOn() bool {
+	return d.Driver != "iqfile" && (d.PPMTracking == nil || *d.PPMTracking)
 }
 
 // Channel is one ACARS frequency.

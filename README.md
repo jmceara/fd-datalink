@@ -107,6 +107,13 @@ and the file is written atomically, readable only by its owner where the system 
 No dongle is used until you add it and switch it on (Devices): detecting one never takes it from another
 program.
 
+Each receiver's card edits its gain (automatic or a fixed dB), frequency correction, sample rate and antenna power
+(bias-tee), and three switches that are on by default: **smart gain** (the program steps the tuner gain from what the
+samples show), **follow frequency drift** (the correction moves with the transmissions decoded, at most 2 ppm a day)
+and **IQ correction**. "Calibrate on a known carrier" measures the correction on a station of known frequency inside
+the band being received. The Channels page chooses which receiver carries each channel; with more than one receiver
+on, a channel with none chosen is not received.
+
 ## Remote receivers
 
 Messages can also come from receivers on the network, with no dongle here (Devices, "Remote receivers"):

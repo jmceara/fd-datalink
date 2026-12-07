@@ -144,22 +144,132 @@
 
   var STATE = { running: "dev.s_running", starting: "dev.s_starting", retrying: "dev.s_retrying", stopped: "dev.s_stopped" };
 
+  var calib = {}; // the calibration box of a device: { freq, text, ppm, busy }
+  var PLAN_RATES = [240000, 1200000, 1920000, 2400000], RATE_STEP = 12000, NO_SETTINGS = { shared: 1 };
+
+  // ratesOf lists the sample rates a receiver may be fixed at: multiples of the channel rate.
+  function ratesOf(dv, caps) {
+    var list = dv.driver === "airspy" && caps && caps.sample_rates ? caps.sample_rates : PLAN_RATES;
+    list = list.filter(function (r) { return r % RATE_STEP === 0; });
+    if (dv.sample_rate && list.indexOf(dv.sample_rate) < 0) list = list.concat([dv.sample_rate]);
+    return list.slice().sort(function (a, b) { return a - b; });
+  }
+  function hint(key) { return '<span class="hint">' + esc(DL.t(key)) + "</span>"; }
+  function option(value, current, text) {
+    return '<option value="' + esc(value) + '"' + (String(value) === String(current) ? " selected" : "") + ">" + esc(text) + "</option>";
+  }
+  function field(dv, key, label, control, help, cls) {
+    return '<div class="field' + (cls ? " " + cls : "") + '"><label for="dv-' + esc(dv.id) + "-" + key + '">' + esc(DL.t(label)) + "</label>" + control + (help ? hint(help) : "") + "</div>";
+  }
+  function attrs(dv, key) { return ' id="dv-' + esc(dv.id) + "-" + key + '" data-dvk="' + key + '" data-id="' + esc(dv.id) + '"'; }
+  function toggle(dv, key, label, help, on, disabled, cls) {
+    return '<div class="opt' + (cls ? " " + cls : "") + '"><label class="toggle"><input type="checkbox"' + attrs(dv, key) + (on ? " checked" : "") + (disabled ? " disabled" : "") +
+      '><span class="tr"></span><span>' + esc(DL.t(label)) + "</span></label>" + hint(help) + "</div>";
+  }
+
+  // settingsOf is the form of one receiver: only what its driver can do.
+  function settingsOf(dv, caps) {
+    if (NO_SETTINGS[dv.driver]) {
+      return hint("dev.shared_settings") + toggle(dv, "allow_time_share", "dev.timeshare", "dev.timeshare_help", dv.allow_time_share, false);
+    }
+    var file = dv.driver === "iqfile", remote = /^(rtltcp|spyserver|sdrpp)$/.test(dv.driver), where = file || remote ? "url" : "serial";
+    var out = field(dv, where, file || remote ? "dev.url" : "dev.serial", '<input type="text" class="mono"' + attrs(dv, where) + ' value="' + esc(dv[where] || "") + '">', file || remote ? "" : "dev.serial_help");
+    if (file) return out;
+    var manual = dv.gain && dv.gain !== "auto", gains = caps && caps.gains_db || [];
+    var grid = field(dv, "gain_mode", "dev.gain", "<select" + attrs(dv, "gain_mode") + ">" + option("auto", manual ? "manual" : "auto", DL.t("dev.gain_auto")) + option("manual", manual ? "manual" : "auto", DL.t("dev.gain_manual")) + "</select>", "dev.gain_help");
+    grid += field(dv, "gain", "dev.gain_db", '<input type="number" step="0.1" min="0" max="100"' + attrs(dv, "gain") + ' value="' + esc(manual ? dv.gain : "") + '">',
+      "dev.gain_db_help");
+    grid += field(dv, "ppm", "dev.ppm", '<input type="number" step="1" min="-1000" max="1000"' + attrs(dv, "ppm") + ' value="' + esc(dv.ppm || 0) + '">', "dev.ppm_help");
+    grid += field(dv, "sample_rate", "dev.rate", "<select" + attrs(dv, "sample_rate") + ">" + option(0, dv.sample_rate || 0, DL.t("dev.rate_auto")) +
+      ratesOf(dv, caps).map(function (r) { return option(r, dv.sample_rate, DL.num(String(r / 1e6)) + " MS/s"); }).join("") + "</select>", "dev.rate_help");
+    out += '<div class="form-grid-2">' + grid + "</div>";
+    if (gains.length) out += '<span class="hint">' + esc(DL.t("dev.gain_range", { lo: gains[0], hi: gains[gains.length - 1], n: gains.length })) + "</span>";
+    var locked = !!(caps && caps.bias_tee_locked);
+    if (dv.driver !== "spyserver" && (!caps || caps.bias_tee || locked)) out += toggle(dv, "bias_tee", "dev.bias", locked ? "dev.bias_locked" : "dev.bias_help", locked || dv.bias_tee, locked);
+    if (/^(rtlsdr|rtltcp)$/.test(dv.driver)) out += toggle(dv, "smart_gain", "dev.smart_gain", "dev.smart_gain_help", dv.smart_gain !== false, false);
+    if (!caps || caps.ppm) out += toggle(dv, "ppm_tracking", "dev.ppm_track", "dev.ppm_track_help", dv.ppm_tracking !== false, false);
+    if (dv.driver !== "airspy") out += toggle(dv, "iq_correction", "dev.iq", "dev.iq_help", dv.iq_correction !== false, false);
+    return out + calibrationOf(dv);
+  }
+
+  function calibrationOf(dv) {
+    var c = calib[dv.id];
+    var open = '<div class="field"><div class="row"><button class="btn sm" type="button" data-cal="' + esc(dv.id) + '">' + esc(DL.t("dev.calibrate")) + "</button></div>" + hint("dev.calibrate_help") + "</div>";
+    if (!c) return open;
+    return open + '<div class="row">' + field(dv, "calfreq", "dev.cal_freq", '<input type="text" inputmode="decimal" class="mono" id="dv-' + esc(dv.id) + '-calfreq" data-calfreq="' + esc(dv.id) + '" value="' + esc(c.freq) + '">', "") +
+      '<button class="btn sm primary end" type="button" data-calrun="' + esc(dv.id) + '"' + (c.busy ? " disabled" : "") + ">" + esc(DL.t(c.busy ? "dev.cal_measuring" : "dev.cal_measure")) + "</button></div>" +
+      (c.text ? '<div class="small" role="status">' + esc(c.text) + "</div>" : "") +
+      (c.ppm !== undefined ? '<div class="row"><button class="btn sm" type="button" data-caluse="' + esc(dv.id) + '">' + esc(DL.t("dev.cal_apply", { ppm: c.ppm })) + "</button></div>" : "");
+  }
+
   function devices() {
-    var chans = (cfg.channels || []), list = cfg.devices || [];
-    $("devList").innerHTML = list.map(function (dv) {
+    var box = $("devList"), at = d.activeElement;
+    // never redraw under the operator's fingers: what is being typed would be lost
+    if (at && box.contains(at) && /^(text|number|select-one)$/.test(at.type)) return;
+    var chans = (cfg.channels || []).filter(function (c) { return c.enabled; }), list = cfg.devices || [];
+    var on = list.filter(function (x) { return x.enabled; }).length;
+    box.innerHTML = list.map(function (dv) {
       var st = devState[dv.id], key = !dv.enabled ? "dev.s_off" : STATE[st && st.state] || "dev.s_off";
-      var n = chans.filter(function (c) { return c.device === dv.id || (!c.device && list[0] && list[0].id === dv.id); }).length;
+      var n = chans.filter(function (c) { return c.device === dv.id || (!c.device && dv.enabled && on === 1); }).length;
       var kv = '<dt data-i18n="dev.model">' + esc(DL.t("dev.model")) + "</dt><dd>" + esc(dv.driver) + (dv.serial ? " · " + esc(dv.serial) : "") + (dv.url ? " · " + esc(dv.url) : "") + "</dd>";
       if (st && st.centre_hz) kv += "<dt>" + esc(DL.t("dev.centre")) + '</dt><dd class="mono">' + esc(DL.num((st.centre_hz / 1e6).toFixed(3))) + " MHz · " + esc(DL.num((st.sample_rate / 1e6).toFixed(3))) + " MS/s</dd>";
-      kv += "<dt>" + esc(DL.t("dev.gain")) + "</dt><dd>" + esc(dv.gain === "auto" ? DL.t("dev.gain_auto") : dv.gain + " dB") + "</dd>";
-      kv += '<dt class="adv">PPM</dt><dd class="adv mono">' + esc(dv.ppm) + "</dd>";
-      if (n > 1) kv += "<dt>" + esc(DL.t("dev.use")) + "</dt><dd>" + esc(DL.t("dev.shared_n", { n: n })) + "</dd>";
+      kv += "<dt>" + esc(DL.t("dev.use")) + "</dt><dd>" + esc(n ? DL.t("dev.carries", { n: n }) : DL.t("dev.no_channels")) + "</dd>";
+      if (st && st.smart_gain_db !== undefined) kv += "<dt>" + esc(DL.t("dev.gain_now")) + '</dt><dd class="mono">' + esc(DL.num(String(st.smart_gain_db))) + " dB</dd>";
+      if (st && st.ppm_applied !== undefined && st.ppm_applied !== dv.ppm) kv += "<dt>" + esc(DL.t("dev.ppm_now")) + '</dt><dd class="mono">' + esc(st.ppm_applied) + "</dd>";
+      if (st && st.skipped) kv += "<dt>" + esc(DL.t("dev.error")) + '</dt><dd class="lost">' + esc(DL.t("dev.skipped", { n: st.skipped })) + "</dd>";
       if (st && st.error) kv += '<dt>' + esc(DL.t("dev.error")) + '</dt><dd class="lost">' + esc(st.error) + "</dd>";
       var ok = key === "dev.s_running";
       return '<div class="card"><div class="card-h"><h3>' + esc(dv.id) + '</h3><span class="pill' + (ok ? " ok" : "") + '"><span class="dot"></span><span>' + esc(DL.t(key)) + "</span></span>" +
         '<span class="sp"></span><label class="toggle"><input type="checkbox" data-dv="' + esc(dv.id) + '"' + (dv.enabled ? " checked" : "") + ' aria-label="' + esc(DL.t("ch.enable")) + '"><span class="tr"></span></label>' +
-        ' <button class="btn sm" type="button" data-dvdel="' + esc(dv.id) + '" aria-label="' + esc(DL.t("app.remove")) + '">×</button></div><div class="card-b"><dl class="kv">' + kv + "</dl></div></div>";
+        ' <button class="btn sm" type="button" data-dvdel="' + esc(dv.id) + '" aria-label="' + esc(DL.t("app.remove")) + '">×</button></div><div class="card-b stack"><dl class="kv">' + kv + "</dl>" + settingsOf(dv, st && st.caps) + "</div></div>";
     }).join("") || '<p class="muted">' + esc(DL.t("dev.none")) + "</p>";
+  }
+
+  // setDevice writes one field of the form into the device; a switch that is on by default is stored only when off.
+  function setDevice(x, key, el) {
+    var v = el.type === "checkbox" ? el.checked : el.value.trim();
+    if (key === "gain_mode") x.gain = v === "manual" ? (x.gain && x.gain !== "auto" ? x.gain : "28") : "auto";
+    else if (key === "gain") x.gain = v === "" || !isFinite(+v) ? "auto" : String(+v);
+    else if (key === "ppm") x.ppm = Math.round(+v) || 0;
+    else if (key === "sample_rate") x.sample_rate = +v || 0;
+    else if (key === "smart_gain" || key === "ppm_tracking" || key === "iq_correction") { if (v) delete x[key]; else x[key] = false; }
+    else if (key === "serial" || key === "url") { if (v) x[key] = v; else delete x[key]; }
+    else x[key] = v; // bias_tee, allow_time_share
+  }
+
+  function changeDevice(el) {
+    var id = el.getAttribute("data-id"), key = el.getAttribute("data-dvk");
+    if (key === "allow_time_share" && el.checked && !g.confirm(DL.t("dev.timeshare_confirm"))) { el.checked = false; return; }
+    el.blur(); // so the redraw after the save is not held back
+    save(function (c) { edit(c.devices, id, function (x) { setDevice(x, key, el); }); }).then(devicesPage, devicesPage);
+  }
+
+  function measure(id) {
+    var c = calib[id], hz = Math.round(+String(c.freq).replace(",", ".") * 1e6);
+    c.ppm = undefined;
+    if (!(hz > 0)) { c.text = DL.t("ch.bad_freq"); devices(); return; }
+    c.busy = true; c.text = "";
+    devices();
+    DL.api.post("devices/" + encodeURIComponent(id) + "/calibrate", { nominal_hz: hz }).then(function (r) {
+      c.busy = false; c.ppm = r.ppm;
+      c.text = DL.t("dev.cal_result", { err: DL.num(String(r.error_ppm)), snr: DL.num(String(r.snr_db)) });
+      devices();
+    }, function () { c.busy = false; c.text = DL.t("dev.cal_failed"); devices(); });
+  }
+
+  function deviceClicks(e) {
+    var get = function (a) { return e.target.getAttribute(a); };
+    var id = get("data-cal");
+    if (id) { if (calib[id]) delete calib[id]; else calib[id] = { freq: "" }; devices(); return; }
+    if ((id = get("data-calrun"))) { measure(id); return; }
+    if ((id = get("data-caluse"))) {
+      var ppm = calib[id].ppm;
+      delete calib[id];
+      save(function (c) { edit(c.devices, id, function (x) { x.ppm = ppm; }); }).then(devicesPage, devicesPage);
+      return;
+    }
+    id = get("data-dvdel");
+    if (id && g.confirm(DL.t("app.remove_ask", { name: id }))) save(function (c) { c.devices = remove(c.devices, id); }).then(devicesPage, devicesPage);
   }
 
   function newId(prefix, list) {
@@ -402,11 +512,13 @@
     $("devList").addEventListener("change", function (e) {
       var id = e.target.getAttribute("data-dv"), on = e.target.checked;
       if (id) save(function (c) { edit(c.devices, id, function (x) { x.enabled = on; }); }, true).then(devicesPage, devicesPage);
+      else if (e.target.getAttribute("data-dvk")) changeDevice(e.target);
     });
-    $("devList").addEventListener("click", function (e) {
-      var id = e.target.getAttribute("data-dvdel");
-      if (id && g.confirm(DL.t("app.remove_ask", { name: id }))) save(function (c) { c.devices = remove(c.devices, id); }).then(devicesPage, devicesPage);
+    $("devList").addEventListener("input", function (e) {
+      var id = e.target.getAttribute("data-calfreq");
+      if (id && calib[id]) calib[id].freq = e.target.value;
     });
+    $("devList").addEventListener("click", deviceClicks);
     $("remAdd").addEventListener("click", function () { if (live) addRemote(); });
     $("rExample").addEventListener("change", function () { if (live) useExample(); });
     $("rUrl").addEventListener("input", function () {

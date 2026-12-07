@@ -39,9 +39,18 @@ type Splitter struct {
 	wide  *channelizer.Bank
 	wideW Wide
 	n     int
+	// Correct, when set, corrects the byte path: it gives the map of the next batch and is told its moments (see
+	// dsp.IQCorrector.CU8Map and ObserveCU8). Nil only converts.
+	Correct Corrector
 	// raw holds a dongle's bytes until a batch is complete. Filtering a tenth of a second at once keeps the filter
 	// bank in the processor's cache: block by block, as USB delivers them, costs about 40 % more on a small board.
 	raw []byte
+}
+
+// Corrector is the part of dsp.IQCorrector the byte path uses.
+type Corrector interface {
+	CU8Map() (k [5]float32, ok bool)
+	ObserveCU8(m [5]float64, n int)
 }
 
 // resampler brings a channel to exactly Rate.
@@ -241,6 +250,11 @@ func (s *Splitter) PushCU8(raw []byte) bool {
 	if s.bank == nil && s.wide == nil || len(s.own) > 0 {
 		return false
 	}
+	if s.Correct != nil {
+		if _, ok := s.Correct.CU8Map(); !ok {
+			return false // not measured yet: the converted samples seed it
+		}
+	}
 	batch := s.rate / 10 * 2
 	if cap(s.raw) == 0 {
 		s.raw = make([]byte, 0, batch)
@@ -259,11 +273,21 @@ func (s *Splitter) PushCU8(raw []byte) bool {
 // Flush processes the bytes PushCU8 still holds.
 func (s *Splitter) Flush() {
 	if len(s.raw) > 0 {
+		k := cu8Plain
+		if s.Correct != nil {
+			if c, ok := s.Correct.CU8Map(); ok {
+				k = c
+			}
+		}
+		var m [5]float64
 		if s.bank != nil {
-			s.bank.ProcessCU8(s.raw, cu8Plain)
+			m = s.bank.ProcessCU8(s.raw, k)
 		}
 		if s.wide != nil {
-			s.wide.ProcessCU8(s.raw, cu8Plain)
+			m = s.wide.ProcessCU8(s.raw, k)
+		}
+		if s.Correct != nil {
+			s.Correct.ObserveCU8(m, len(s.raw)/2)
 		}
 		s.raw = s.raw[:0]
 	}

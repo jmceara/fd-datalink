@@ -83,6 +83,7 @@ type Engine struct {
 	lastRet time.Time
 
 	spec spectrumHub
+	cal  calHub
 
 	subMu sync.Mutex
 	subs  map[int]chan Event
@@ -140,6 +141,8 @@ type Input struct {
 	last    time.Time
 	samples atomic.Uint64
 	tel     telemetry
+	// onCarrier is the feed's drift tracking, nil when off; set before the first samples.
+	onCarrier func(errPPM float64, d time.Duration)
 }
 
 // Input registers a channel and returns its entry. A second call with the same ID returns an error.
@@ -240,6 +243,9 @@ func (in *Input) onBurst(b vdl2phy.Burst) {
 	if in.info.Station != "" {
 		meta.Origin, meta.Station = message.OriginRemote, in.info.Station
 	}
+	if len(frames) > 0 {
+		in.noteCarrier(b.OffsetHz, vdl2Burst)
+	}
 	for i := range frames {
 		f := &frames[i]
 		d := in.vdec.Decode(f, meta)
@@ -267,6 +273,16 @@ func (in *Input) onBurst(b vdl2phy.Burst) {
 			in.e.frames.Add(1)
 			in.e.Ingest(m)
 		}
+	}
+}
+
+// vdl2Burst is the weight a decoded VDL mode 2 burst has in the drift tracking.
+const vdl2Burst = 100 * time.Millisecond
+
+// noteCarrier hands the carrier error of a decoded transmission to the drift tracking.
+func (in *Input) noteCarrier(offsetHz float64, d time.Duration) {
+	if in.onCarrier != nil && in.info.FreqHz > 0 {
+		in.onCarrier(offsetHz/float64(in.info.FreqHz)*1e6, d)
 	}
 }
 

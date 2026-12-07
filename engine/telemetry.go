@@ -59,7 +59,7 @@ func (in *Input) vdl2Stats() VDL2Stats {
 
 type telemetry struct {
 	until atomic.Int64 // lease end, Unix nanoseconds
-	on    bool         // owned by the feeding goroutine
+	on    int          // tapOff, tapCarrier or tapFull; owned by the feeding goroutine
 
 	mu   sync.Mutex
 	eye  *EyeSnapshot
@@ -69,20 +69,39 @@ type telemetry struct {
 	n      uint64
 }
 
-// retap turns the demodulator's tap on or off as the lease says. It runs on the feeding goroutine.
+// retap turns the demodulator's tap on or off as the lease and the drift tracking say. It runs on the feeding
+// goroutine.
 func (in *Input) retap() {
 	until := in.tel.until.Load()
-	want := until != 0 && in.e.cfg.Now().UnixNano() < until
+	watched := until != 0 && in.e.cfg.Now().UnixNano() < until
+	// drift tracking needs the carrier error of every block, watched or not; lost blocks only while watched
+	want := tapOff
+	switch {
+	case watched:
+		want = tapFull
+	case in.onCarrier != nil:
+		want = tapCarrier
+	}
 	if want == in.tel.on {
 		return
 	}
 	in.tel.on = want
-	if !want {
+	switch want {
+	case tapOff:
 		in.dem.SetTap(nil)
-		return
+	case tapCarrier:
+		in.dem.SetTap(&phy.Tap{Eye: in.onEye})
+	default:
+		in.dem.SetTap(&phy.Tap{Eye: in.onEye, Lost: in.onLost})
 	}
-	in.dem.SetTap(&phy.Tap{Eye: in.onEye, Lost: in.onLost})
 }
+
+// What the demodulator's tap reports.
+const (
+	tapOff = iota
+	tapCarrier
+	tapFull
+)
 
 // at is the time of a sample number.
 func (in *Input) at(sample uint64) time.Time {
@@ -92,6 +111,9 @@ func (in *Input) at(sample uint64) time.Time {
 }
 
 func (in *Input) onEye(e phy.Eye) {
+	if e.HasFreq {
+		in.noteCarrier(e.FreqErrorHz, time.Duration(float64(e.EndSample-e.StartSample)/in.info.SampleRate*float64(time.Second)))
+	}
 	s := &EyeSnapshot{Time: in.at(e.StartSample), Eye: e}
 	in.tel.mu.Lock()
 	in.tel.eye = s

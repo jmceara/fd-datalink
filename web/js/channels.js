@@ -155,7 +155,18 @@
   function lvl(c) { return c ? DL.bars(Math.max(1, Math.min(5, Math.round((c.level_db + 35) / 6)))) : "—"; }
   function lastSeen(c) { return c ? ago(Math.max(0, Math.round((Date.now() - new Date(c.last).getTime()) / 1000))) : "—"; }
 
-  function tableLive(chans, stats, detail) {
+  // dongleSelect chooses the receiver of a channel. Without one, it is only received while a single receiver is on.
+  function dongleSelect(c, devs) {
+    var one = devs.filter(function (x) { return x.enabled; }).length <= 1;
+    var out = '<option value="">' + esc(DL.t(one ? "ch.dev_auto" : "ch.dev_none")) + "</option>";
+    devs.forEach(function (x) { out += '<option value="' + esc(x.id) + '"' + (c.device === x.id ? " selected" : "") + ">" + esc(x.id) + "</option>"; });
+    return '<select data-chdev="' + esc(c.id) + '" aria-label="' + esc(DL.t("ch.device")) + '">' + out + "</select>";
+  }
+
+  function tableLive(chans, stats, detail, devs) {
+    var at = d.activeElement;
+    if (at && $("chTbl").contains(at) && /^(text|select-one)$/.test(at.type)) return; // being edited
+    devs = devs || [];
     var by = {};
     (stats.channels || []).forEach(function (c) { by[c.id] = c; });
     var last = {};
@@ -166,14 +177,15 @@
       if (!all) { good = fixed = lost = 0; }
       var m = modeOf(c), v = s.vdl2, count = '<td class="num">' + esc(DL.count(s.blocks)) + "</td>";
       if (v) count = '<td class="num" title="' + esc(DL.t("ch.vdl2_counts", { a: DL.count(v.acars), x: DL.count(v.xid), n: DL.count(v.atn), l: DL.count(v.link) })) + '">' + esc(DL.count(s.blocks)) + "</td>";
-      return '<tr><td class="num"><b>' + esc(DL.num((c.freq_hz / 1e6).toFixed(3))) + '</b> <span class="muted small">' + esc(c.label || "") + "</span></td>" +
+      return '<tr><td class="num"><b>' + esc(DL.num((c.freq_hz / 1e6).toFixed(3))) + '</b> <input type="text" class="ch-name" maxlength="40" data-label="' + esc(c.id) + '" value="' + esc(c.label || "") + '" placeholder="' + esc(DL.t("ch.name")) + '" aria-label="' + esc(DL.t("ch.name")) + '"></td>' +
+        "<td>" + dongleSelect(c, devs) + "</td>" +
         '<td><select data-mode="' + esc(c.id) + '" aria-label="' + esc(DL.t("ch.mode")) + '"><option value="acars"' + (m === "acars" ? " selected" : "") + ">ACARS</option>" +
         '<option value="vdl2"' + (m === "vdl2" ? " selected" : "") + ">VDL2</option></select></td>" + count +
         '<td><div class="qbar"><i class="a" style="width:' + good + '%"></i><i class="b" style="width:' + fixed + '%"></i><i class="c" style="width:' + lost + '%"></i></div></td>' +
         "<td>" + lvl(last[Math.round(c.freq_hz / 1e3) / 1e3]) + '</td><td class="small muted">' + esc(lastSeen(last[Math.round(c.freq_hz / 1e3) / 1e3])) + "</td>" +
         '<td><label class="toggle"><input type="checkbox" data-ch="' + esc(c.id) + '"' + (c.enabled ? " checked" : "") + ' aria-label="' + esc(DL.t("ch.enable")) + '"><span class="tr"></span></label>' +
         ' <button class="btn sm" type="button" data-del="' + esc(c.id) + '" aria-label="' + esc(DL.t("ch.remove")) + '">×</button></td></tr>';
-    }).join("") || '<tr><td colspan="7" class="muted">' + esc(DL.t("ch.none")) + "</td></tr>";
+    }).join("") || '<tr><td colspan="8" class="muted">' + esc(DL.t("ch.none")) + "</td></tr>";
   }
 
   // modeOf is the link a channel is received in: its mode, else the usual one of its frequency (the odd 25 kHz
@@ -195,7 +207,7 @@
       var cfg = r[0];
       modes = {};
       (cfg.channels || []).forEach(function (c) { modes[c.id] = modeOf(c); });
-      tableLive(cfg.channels || [], r[1], r[2]);
+      tableLive(cfg.channels || [], r[1], r[2], cfg.devices || []);
       choices(cfg.channels || []);
     }, function () { /* the status poll shows the server is away */ }).then(function () {
       if (live && DL.app.tab() === "channels") timer = g.setTimeout(reload, REFRESH_MS);
@@ -237,6 +249,13 @@
       if (!id) return;
       var m = e.target.value;
       change(function (c) { (c.channels || []).forEach(function (x) { if (x.id === id) x.mode = m; }); });
+    });
+    $("chTbl").addEventListener("change", function (e) {
+      var el = e.target, id = el.getAttribute && (el.getAttribute("data-chdev") || el.getAttribute("data-label"));
+      if (!id) return;
+      var key = el.hasAttribute("data-chdev") ? "device" : "label", v = el.value.trim();
+      el.blur();
+      change(function (c) { (c.channels || []).forEach(function (x) { if (x.id === id) { if (v) x[key] = v; else delete x[key]; } }); });
     });
     $("chTbl").addEventListener("click", function (e) {
       var id = e.target.getAttribute && e.target.getAttribute("data-del");

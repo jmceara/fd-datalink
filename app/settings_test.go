@@ -31,9 +31,10 @@ func (d *settingsDev) SetBiasTee(on bool) error {
 	d.calls = append(d.calls, fmt.Sprintf("bias %v", on))
 	return nil
 }
-func (d *settingsDev) SetSampleRate(int) error { return nil }
-func (d *settingsDev) SetCenter(int64) error   { return nil }
-func (d *settingsDev) Close() error            { return nil }
+func (d *settingsDev) Capabilities() driver.Capabilities { return driver.Capabilities{} }
+func (d *settingsDev) SetSampleRate(int) error           { return nil }
+func (d *settingsDev) SetCenter(int64) error             { return nil }
+func (d *settingsDev) Close() error                      { return nil }
 func (d *settingsDev) Start(context.Context, driver.Sink) error {
 	select {
 	case d.started <- d.calls:

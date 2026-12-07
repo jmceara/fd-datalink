@@ -109,6 +109,10 @@ func (c *Config) Clone() *Config {
 	n := *c
 	n.Station.Lat, n.Station.Lon = clonePtr(c.Station.Lat), clonePtr(c.Station.Lon)
 	n.Devices = slices.Clone(c.Devices)
+	for i := range n.Devices {
+		d := &c.Devices[i]
+		n.Devices[i].IQCorrection, n.Devices[i].SmartGain, n.Devices[i].PPMTracking = clonePtr(d.IQCorrection), clonePtr(d.SmartGain), clonePtr(d.PPMTracking)
+	}
 	n.Channels = slices.Clone(c.Channels)
 	for i := range n.Channels {
 		n.Channels[i].Advanced = clonePtr(c.Channels[i].Advanced)

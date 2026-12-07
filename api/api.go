@@ -73,6 +73,9 @@ type Options struct {
 	TestStorage func(ctx context.Context, s config.Storage) error
 	// Devices reports the state of the running receivers; nil lists none.
 	Devices func() []DeviceState
+	// MeasureCarrier measures a known carrier as a running device sees it (frequency in Hz, SNR in dB); nil
+	// leaves the calibration without an answer.
+	MeasureCarrier func(ctx context.Context, device string, nearHz int64) (measuredHz, snrDB float64, err error)
 	// Remotes reports the sessions with remote receivers and RestartRemote opens a new one for an entry that
 	// ended; Suggest asks the public list (only while the configuration turns it on). nil leaves them unanswered.
 	Remotes       func() []RemoteState
@@ -126,6 +129,7 @@ func New(o Options) http.Handler {
 	h.telemetryRoutes()
 	h.mux.HandleFunc("GET /api/config", h.getConfig)
 	h.mux.HandleFunc("PUT /api/config", h.putConfig)
+	h.mux.HandleFunc("POST /api/devices/{id}/calibrate", h.calibrate)
 	h.mux.HandleFunc("GET /api/ws/spectrum", h.wsSpectrum)
 	h.mux.HandleFunc("GET /api/messages", h.messages)
 	h.mux.HandleFunc("GET /api/aircraft", h.aircraft)
@@ -218,6 +222,21 @@ type statusDevice struct {
 	Reason   string        `json:"shared_reason,omitempty"`
 	Fraction float64       `json:"shared_fraction,omitempty"`
 	Periods  []SharePeriod `json:"shared_periods,omitempty"`
+	// Caps is what the open receiver can do; Skipped counts the channels that do not fit its sample rate;
+	// SmartGainDB and PPMApplied are what it runs with now.
+	Caps        *DeviceCaps `json:"caps,omitempty"`
+	Skipped     int         `json:"skipped,omitempty"`
+	SmartGainDB *float64    `json:"smart_gain_db,omitempty"`
+	PPMApplied  *int        `json:"ppm_applied,omitempty"`
+}
+
+// DeviceCaps is what the interface needs to know of an open receiver.
+type DeviceCaps struct {
+	GainsDB       []float64 `json:"gains_db,omitempty"`
+	SampleRates   []int     `json:"sample_rates,omitempty"`
+	BiasTee       bool      `json:"bias_tee"`
+	BiasTeeLocked bool      `json:"bias_tee_locked,omitempty"`
+	PPM           bool      `json:"ppm"`
 }
 
 // DeviceState is what the receiver supervisor knows about one device.
@@ -236,6 +255,11 @@ type DeviceState struct {
 	Fraction float64
 	// Periods are the stretches this run spent time-shared, so the statistics can mark them.
 	Periods []SharePeriod
+	// See statusDevice.
+	Caps        *DeviceCaps
+	Skipped     int
+	SmartGainDB *float64
+	PPMApplied  *int
 }
 
 // SharePeriod is a stretch of time a device was time-shared (End zero: still is).
@@ -297,7 +321,8 @@ func (h *handler) status(w http.ResponseWriter, _ *http.Request) {
 	if !h.o.Demo && h.o.Devices != nil {
 		running := map[string]bool{}
 		for _, d := range h.o.Devices() {
-			s.Engine.Devices = append(s.Engine.Devices, statusDevice{ID: d.ID, State: d.State, CentreHz: d.CentreHz, SampleRate: d.SampleRate, Shared: d.Shared, SharedWith: d.SharedWith, Reason: d.Reason, Fraction: d.Fraction, Periods: d.Periods})
+			s.Engine.Devices = append(s.Engine.Devices, statusDevice{ID: d.ID, State: d.State, CentreHz: d.CentreHz, SampleRate: d.SampleRate, Shared: d.Shared, SharedWith: d.SharedWith, Reason: d.Reason, Fraction: d.Fraction, Periods: d.Periods,
+				Caps: d.Caps, Skipped: d.Skipped, SmartGainDB: d.SmartGainDB, PPMApplied: d.PPMApplied})
 			running[d.ID] = d.State == "running"
 		}
 		for _, c := range h.o.Config.Current().Channels {
