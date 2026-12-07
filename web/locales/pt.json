@@ -558,5 +558,11 @@
   "ch.dev_none": "Nenhum (não recebido)",
   "set.keep_alerts": "Guardar alertas por (dias)",
   "set.db_timeout": "Tempo limite da conexão (s)",
-  "set.db_conns": "Máximo de conexões"
+  "set.db_conns": "Máximo de conexões",
+  "set.erase": "Apagar os registros",
+  "set.erase_help": "Apaga todas as mensagens, alertas (inclusive de emergência), aeronaves e estações de solo guardados aqui. Configurações, receptores, canais e saídas ficam. Não há como desfazer.",
+  "set.erase_btn": "Apagar todos os registros…",
+  "set.erase_ask": "TUDO o que foi registrado será apagado: mensagens, alertas (inclusive de emergência), aeronaves e estações de solo. Só os dados: as configurações ficam. Não há como desfazer. Apagar?",
+  "set.erase_done": "Registros apagados",
+  "set.erase_failed": "Não apagado: o banco recusou"
 }

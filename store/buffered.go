@@ -437,4 +437,18 @@ func (b *Buffered) Stats() (Stats, error) {
 // Prune applies the retention to the database.
 func (b *Buffered) Prune(msgs, alerts time.Time) error { return b.be.Prune(msgs, alerts) }
 
+// Clear deletes every message and alert, in RAM and in the database. When the database refuses, nothing is lost.
+func (b *Buffered) Clear() error {
+	b.flushingMu.Lock() // a flush in progress would write back what is being deleted
+	defer b.flushingMu.Unlock()
+	if err := b.be.Clear(); err != nil {
+		return err
+	}
+	b.mu.Lock()
+	b.recs, b.alerts, b.lastErr = nil, nil, nil
+	b.mu.Unlock()
+	b.dropped.Store(0)
+	return nil
+}
+
 func lower(s string) string { return stringsToLower(s) }

@@ -121,6 +121,8 @@ type Backend interface {
 	KnownRegistrations(regs []string) (int, error)
 	// Prune deletes messages older than msgs and alerts older than alerts (zero keeps all).
 	Prune(msgs, alerts time.Time) error
+	// Clear deletes every message and every alert.
+	Clear() error
 	Close() error
 }
 

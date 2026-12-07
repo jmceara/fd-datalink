@@ -558,5 +558,11 @@
   "ch.dev_none": "None (not received)",
   "set.keep_alerts": "Keep alerts for (days)",
   "set.db_timeout": "Connection timeout (s)",
-  "set.db_conns": "Maximum connections"
+  "set.db_conns": "Maximum connections",
+  "set.erase": "Delete the records",
+  "set.erase_help": "Deletes every message, alert (emergencies included), aircraft and ground station kept here. The settings, receivers, channels and outputs stay. It cannot be undone.",
+  "set.erase_btn": "Delete all records…",
+  "set.erase_ask": "EVERYTHING recorded will be deleted: messages, alerts (emergencies included), aircraft and ground stations. Only the data: the settings stay. This cannot be undone. Delete?",
+  "set.erase_done": "Records deleted",
+  "set.erase_failed": "Not deleted: the database refused"
 }

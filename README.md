@@ -104,6 +104,9 @@ network is not yours. A forgotten password is reset by deleting `web.auth.passwo
 server. A misspelt key is refused, edits made while the program runs are followed (except the listening address),
 and the file is written atomically, readable only by its owner where the system has file modes.
 
+Settings has "Delete all records": every message, alert, aircraft and ground station is erased after a
+confirmation; the configuration stays.
+
 No dongle is used until you add it and switch it on (Devices): detecting one never takes it from another
 program.
 

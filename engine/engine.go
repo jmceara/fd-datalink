@@ -372,6 +372,25 @@ func (e *Engine) Ingest(m message.Message) {
 	}
 }
 
+// Clear deletes every stored message and alert, and what the engine remembers of past traffic (partial messages,
+// copies on hold, ground stations, lost blocks and frames of the channels). The configuration is not touched.
+func (e *Engine) Clear() error {
+	e.mu.Lock()
+	defer e.mu.Unlock() // nothing enters the message layer while it is being emptied
+	if err := e.cfg.Store.Clear(); err != nil {
+		return err
+	}
+	e.reass = message.NewReassembler(e.cfg.Reassembler)
+	e.dedup = message.NewDeduper(e.cfg.Dedup)
+	e.ground = map[string]*GroundStation{}
+	for _, in := range e.inputs {
+		in.tel.mu.Lock()
+		in.tel.eye, in.tel.lost, in.tel.frames = nil, nil, nil
+		in.tel.mu.Unlock()
+	}
+	return nil
+}
+
 // Tick runs the housekeeping once: partial messages that waited too long, copies whose hold is over, the
 // store's flush and the retention. Run calls it on a timer; a test or a file replay calls it itself.
 func (e *Engine) Tick() {

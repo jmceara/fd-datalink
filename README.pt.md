@@ -109,6 +109,9 @@ servidor web. Chave escrita errada é recusada, edições feitas com o programa 
 endereço de escuta), e o arquivo é gravado de forma atômica, legível só pelo dono onde o sistema tem permissões de
 arquivo.
 
+Configurações tem "Apagar todos os registros": mensagens, alertas, aeronaves e estações de solo são apagados após
+uma confirmação; a configuração fica.
+
 O cartão de cada receptor edita o ganho (automático ou um valor fixo em dB), a correção de frequência, a taxa de
 amostragem e a alimentação da antena (bias-tee), além de três chaves ligadas por padrão: **ganho inteligente** (o
 programa move o ganho do sintonizador conforme as amostras), **seguir a deriva de frequência** (a correção acompanha

@@ -558,5 +558,11 @@
   "ch.dev_none": "Ninguno (no se recibe)",
   "set.keep_alerts": "Guardar alertas (días)",
   "set.db_timeout": "Tiempo límite de conexión (s)",
-  "set.db_conns": "Máximo de conexiones"
+  "set.db_conns": "Máximo de conexiones",
+  "set.erase": "Borrar los registros",
+  "set.erase_help": "Borra todos los mensajes, alertas (incluidas las de emergencia), aeronaves y estaciones de tierra guardados aquí. Los ajustes, receptores, canales y salidas se conservan. No se puede deshacer.",
+  "set.erase_btn": "Borrar todos los registros…",
+  "set.erase_ask": "Se borrará TODO lo registrado: mensajes, alertas (incluidas las de emergencia), aeronaves y estaciones de tierra. Solo los datos: los ajustes se conservan. No se puede deshacer. ¿Borrar?",
+  "set.erase_done": "Registros borrados",
+  "set.erase_failed": "No borrado: la base de datos lo rechazó"
 }

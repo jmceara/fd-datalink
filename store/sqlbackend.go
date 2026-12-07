@@ -435,5 +435,23 @@ func (s *SQL) Prune(msgs, alerts time.Time) error {
 	return nil
 }
 
+// Clear implements Backend.
+func (s *SQL) Clear() error {
+	if err := s.ensure(); err != nil {
+		return err
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }() // a no-op after Commit
+	for _, q := range []string{"DELETE FROM messages", "DELETE FROM alerts"} {
+		if _, err := tx.Exec(q); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 // Close implements Backend.
 func (s *SQL) Close() error { return s.db.Close() }

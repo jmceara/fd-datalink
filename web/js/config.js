@@ -140,6 +140,22 @@
     });
   }
 
+  // eraseButton deletes the records after the operator confirms; the page is loaded again so no list shows old rows.
+  function eraseButton() {
+    $("eraseAll").addEventListener("click", function () {
+      if (!live || !g.confirm(DL.t("set.erase_ask"))) return;
+      var out = $("eraseResult"), btn = $("eraseAll");
+      btn.disabled = true;
+      DL.api.post("data/clear", { confirm: true }).then(function () {
+        out.hidden = false; out.className = "pill ok"; out.textContent = DL.t("set.erase_done");
+        g.setTimeout(function () { g.location.reload(); }, 1500);
+      }, function () {
+        btn.disabled = false;
+        out.hidden = false; out.className = "pill bad"; out.textContent = DL.t("set.erase_failed");
+      });
+    });
+  }
+
   // ---- Devices ----------------------------------------------------------------------------------------------------------
 
   var STATE = { running: "dev.s_running", starting: "dev.s_starting", retrying: "dev.s_retrying", stopped: "dev.s_stopped" };
@@ -497,6 +513,7 @@
     var settings = d.querySelector('[data-panel="settings"]');
     settings.addEventListener("change", onField);
     dbButtons();
+    eraseButton();
     $("dvDriver").addEventListener("change", function () { $("dvTimeShareField").hidden = $("dvDriver").value !== "shared"; });
     $("dvAdd").addEventListener("click", function () {
       var driver = $("dvDriver").value, v = $("dvUrl").value.trim();

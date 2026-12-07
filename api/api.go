@@ -142,6 +142,7 @@ func New(o Options) http.Handler {
 	h.mux.HandleFunc("GET /api/outputs", h.outputs)
 	h.mux.HandleFunc("GET /api/frequencies", h.frequencies)
 	h.mux.HandleFunc("POST /api/storage/test", h.storageTest)
+	h.mux.HandleFunc("POST /api/data/clear", h.clearData)
 	h.mux.HandleFunc("GET /api/ws/messages", h.wsMessages)
 	h.mux.HandleFunc("GET /api/remotes", h.remotes)
 	h.mux.HandleFunc("POST /api/remotes/{id}/restart", h.restartRemote)

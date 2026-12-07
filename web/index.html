@@ -309,6 +309,10 @@
       <label class="toggle" for="d3"><input type="checkbox" id="d3" checked><span class="tr"></span><span data-i18n="set.adsb">Link registrations to ADS-B</span></label>
       <label class="toggle" for="d4"><input type="checkbox" id="d4" checked><span class="tr"></span><span data-i18n="set.positions">Share positions with the map</span></label>
     </div></div>
+    <div class="card gap-top" data-live-only><div class="card-h"><h3 data-i18n="set.erase">Delete the records</h3></div><div class="card-b stack">
+      <p class="muted small" data-i18n="set.erase_help">Deletes every message, alert (emergencies included), aircraft and ground station kept here. The settings, receivers, channels and outputs stay. It cannot be undone.</p>
+      <div class="row"><button type="button" class="btn danger" id="eraseAll" data-i18n="set.erase_btn">Delete all records…</button><span class="pill" id="eraseResult" role="status" hidden></span></div>
+    </div></div>
     <div class="card gap-top" id="pwCard" hidden><div class="card-h"><h3 data-i18n="pw.title">Password</h3></div>
       <form class="card-b form-grid-2" id="pwForm">
         <div class="field"><label for="pwCurrent" data-i18n="pw.current">Current password</label><input type="password" id="pwCurrent" maxlength="72" autocomplete="current-password" required></div>
