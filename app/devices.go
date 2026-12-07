@@ -18,6 +18,7 @@ import (
 	"github.com/jmceara/fd-sdr/driver/rtltcp"
 	"github.com/jmceara/fd-sdr/driver/soapy"
 	"github.com/jmceara/fd-sdr/driver/spyserver"
+	"github.com/jmceara/fd-sdr/share"
 )
 
 // Opener opens the receiver a configured device names.
@@ -115,6 +116,9 @@ type Plan struct {
 	Center   int64
 	Rate     int
 	Channels []engine.ChannelInfo
+	// Turns are the centres of a device that takes turns (Channels then holds every channel); nil when it stays
+	// on one window.
+	Turns []int64
 	// Skipped are the channels that do not fit in one sample rate, with the reason.
 	Skipped []string
 }
@@ -148,27 +152,47 @@ func PlanDevice(d config.Device, chans []config.Channel) (Plan, error) {
 	if rate%engine.ChannelRate != 0 {
 		return p, fmt.Errorf("sample rate %d is not a multiple of %d", rate, engine.ChannelRate)
 	}
-	p.Rate = rate
-	p.Center = (lo + hi) / 2
 	half := int64(rate/2) - guardHz - width
-	if hi-lo > 2*half {
-		// the channels do not all fit: carry the largest group that does, in frequency order, and say what is left
-		sorted := append([]config.Channel(nil), chans...)
-		sort.Slice(sorted, func(i, j int) bool { return sorted[i].FreqHz < sorted[j].FreqHz })
+	if half <= 0 {
+		return p, fmt.Errorf("sample rate %d is too low", rate)
+	}
+	freqs := make([]int64, len(chans))
+	for i, c := range chans {
+		freqs[i] = c.FreqHz
+	}
+	// the channels may not all fit: either the receiver takes turns between the windows that hold them, or it
+	// stays on the window with the most channels and what is left out is said
+	groups := share.Group(freqs, half, keepOffHz)
+	turns := len(groups) > 1 && d.AllowTimeShare && canTakeTurns(d.Driver)
+	if turns && d.SampleRate == 0 {
+		rate = planRates[len(planRates)-1]
+		half = int64(rate/2) - guardHz - width
+		groups = share.Group(freqs, half, keepOffHz)
+	}
+	p.Rate = rate
+	best := groups[0]
+	if len(groups) > 1 && !turns {
+		sort.Slice(freqs, func(i, j int) bool { return freqs[i] < freqs[j] })
 		bi, bn := 0, 0
-		for i := range sorted {
+		for i := range freqs {
 			n := 0
-			for j := i; j < len(sorted) && sorted[j].FreqHz-sorted[i].FreqHz <= 2*half; j++ {
+			for j := i; j < len(freqs) && freqs[j]-freqs[i] <= 2*half; j++ {
 				n++
 			}
 			if n > bn {
 				bi, bn = i, n
 			}
 		}
-		p.Center = (sorted[bi].FreqHz + sorted[bi+bn-1].FreqHz) / 2
+		best = share.Group(freqs[bi:bi+bn], half, keepOffHz)[0]
+	}
+	p.Center = best.Center
+	if turns && len(groups) > 1 {
+		for _, g := range groups {
+			p.Turns = append(p.Turns, g.Center)
+		}
 	}
 	for _, c := range chans {
-		if abs(c.FreqHz-p.Center) > half {
+		if p.Turns == nil && abs(c.FreqHz-p.Center) > half {
 			p.Skipped = append(p.Skipped, fmt.Sprintf("%s (%d Hz) does not fit at %d samples/s", c.ID, c.FreqHz, rate))
 			continue
 		}
@@ -178,6 +202,19 @@ func PlanDevice(d config.Device, chans []config.Channel) (Plan, error) {
 		return p, errors.New("no channel fits")
 	}
 	return p, nil
+}
+
+// keepOffHz keeps a channel away from the receiver's own offset (DC) at the centre of its window, which the IQ
+// correction removes together with whatever sits there.
+const keepOffHz = 15000
+
+// canTakeTurns says whether a driver can be retuned while it streams.
+func canTakeTurns(driverName string) bool {
+	switch driverName {
+	case "", "rtlsdr", "airspy", "soapy", "rtltcp":
+		return true
+	}
+	return false
 }
 
 func abs(v int64) int64 {

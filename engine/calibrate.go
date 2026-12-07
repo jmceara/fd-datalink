@@ -111,12 +111,14 @@ func (s *blockSink) startCalibration() {
 		return
 	}
 	s.cal = &calRun{req: req, cap: c}
+	s.calibrating.Store(true)
 }
 
 func (s *blockSink) feedCalibration(x []complex64) {
 	if s.cal.cap.Push(x) {
 		s.cal.req.reply <- calReply{cap: s.cal.cap}
 		s.cal = nil
+		s.calibrating.Store(false)
 	}
 }
 
@@ -124,5 +126,6 @@ func (s *blockSink) endCalibration(err error) {
 	if s.cal != nil {
 		s.cal.req.reply <- calReply{err: err}
 		s.cal = nil
+		s.calibrating.Store(false)
 	}
 }

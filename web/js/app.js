@@ -101,9 +101,17 @@
     var devs = (status.engine && status.engine.devices) || [];
     $("sharedBanner").hidden = !devs.some(function (x) { return x.shared; }); // a dongle shared with the host's voice receiver
     var ts = devs.filter(function (x) { return x.shared === "time-shared"; });
-    var tb = $("timeShareBanner");
-    tb.hidden = !ts.length; // red and permanent while the dongle is taken in turns: the messages are heard only part of the time
-    if (ts.length) tb.textContent = DL.t("share.timeshare", { pct: Math.round(100 * Math.min.apply(null, ts.map(function (x) { return x.shared_fraction || 0; }))), reason: ts[0].shared_reason || "" });
+    var tb = $("timeShareBanner"), notes = [];
+    if (ts.length) {
+      var pct = Math.round(100 * Math.min.apply(null, ts.map(function (x) { return x.shared_fraction || 0; })));
+      notes.push(DL.t("share.timeshare", { pct: pct, reason: ts[0].shared_reason || "" }));
+      if (ts[0].turns > 1) notes.push(DL.t("share.bands", { n: ts[0].turns, each: Math.round(pct / ts[0].turns) }));
+    }
+    devs.forEach(function (x) { // a dongle of its own that takes turns between frequency bands
+      if (!x.shared && x.turns > 1) notes.push(DL.t("share.own", { id: x.id, n: x.turns, each: Math.round(100 / x.turns) }));
+    });
+    tb.hidden = !notes.length; // red and permanent while turns are taken: the messages are heard only part of the time
+    tb.textContent = notes.join(" ");
     var per = [];
     devs.forEach(function (x) { (x.shared_periods || []).forEach(function (p) { per.push(new Date(p.start).toLocaleString() + " → " + (p.end && p.end.indexOf("0001") !== 0 ? new Date(p.end).toLocaleString() : DL.t("share.now"))); }); });
     $("timeSharePeriods").hidden = !per.length;

@@ -205,6 +205,7 @@
     if (/^(rtlsdr|rtltcp)$/.test(dv.driver)) out += toggle(dv, "smart_gain", "dev.smart_gain", "dev.smart_gain_help", dv.smart_gain !== false, false);
     if (!caps || caps.ppm) out += toggle(dv, "ppm_tracking", "dev.ppm_track", "dev.ppm_track_help", dv.ppm_tracking !== false, false);
     if (dv.driver !== "airspy") out += toggle(dv, "iq_correction", "dev.iq", "dev.iq_help", dv.iq_correction !== false, false);
+    if (/^(rtlsdr|airspy|soapy|rtltcp)$/.test(dv.driver)) out += toggle(dv, "allow_time_share", "dev.turns", "dev.turns_help", dv.allow_time_share, false);
     return out + calibrationOf(dv);
   }
 
@@ -233,6 +234,7 @@
       if (st && st.smart_gain_db !== undefined) kv += "<dt>" + esc(DL.t("dev.gain_now")) + '</dt><dd class="mono">' + esc(DL.num(String(st.smart_gain_db))) + " dB</dd>";
       if (st && st.ppm_applied !== undefined && st.ppm_applied !== dv.ppm) kv += "<dt>" + esc(DL.t("dev.ppm_now")) + '</dt><dd class="mono">' + esc(st.ppm_applied) + "</dd>";
       if (st && st.skipped) kv += "<dt>" + esc(DL.t("dev.error")) + '</dt><dd class="lost">' + esc(DL.t("dev.skipped", { n: st.skipped })) + "</dd>";
+      if (st && st.turns > 1) kv += "<dt>" + esc(DL.t("dev.turns_now")) + '</dt><dd class="lost">' + esc(DL.t("dev.turns_value", { n: st.turns, each: Math.round(100 * (st.shared ? st.shared_fraction || 0 : 1) / st.turns) })) + "</dd>";
       if (st && st.error) kv += '<dt>' + esc(DL.t("dev.error")) + '</dt><dd class="lost">' + esc(st.error) + "</dd>";
       var ok = key === "dev.s_running";
       return '<div class="card"><div class="card-h"><h3>' + esc(dv.id) + '</h3><span class="pill' + (ok ? " ok" : "") + '"><span class="dot"></span><span>' + esc(DL.t(key)) + "</span></span>" +
@@ -255,7 +257,7 @@
 
   function changeDevice(el) {
     var id = el.getAttribute("data-id"), key = el.getAttribute("data-dvk");
-    if (key === "allow_time_share" && el.checked && !g.confirm(DL.t("dev.timeshare_confirm"))) { el.checked = false; return; }
+    if (key === "allow_time_share" && el.checked && !g.confirm(DL.t((cfg.devices || []).some(function (x) { return x.id === id && x.driver === "shared"; }) ? "dev.timeshare_confirm" : "dev.turns_confirm"))) { el.checked = false; return; }
     el.blur(); // so the redraw after the save is not held back
     save(function (c) { edit(c.devices, id, function (x) { setDevice(x, key, el); }); }).then(devicesPage, devicesPage);
   }

@@ -180,8 +180,17 @@ Inside a host application that also runs the airband receiver, a device of drive
 dongle the voice receiver already holds, when the channels fit in the window it is tuned to (centre and gain follow
 the voice receiver). It is **not recommended**: a dongle of its own is always better, and the interface shows a
 yellow notice while a share is in use. The standalone program cannot share a dongle (the option does not exist).
-Taking turns (when the channels do not fit) gives ACARS 3 seconds of every 10: a message has to fit whole in them, so
-expect about **1 message in 4**.
+Taking turns (when the channels do not fit) gives the datalink 3 seconds of every 10: a message has to fit whole in
+them, so expect about **1 message in 4**. Channels that need more than one frequency band (ACARS and VDL2) get one
+band per slice: with two bands each is heard about 15% of the time. The interface always says how much.
+
+## Taking turns on the program's own dongle
+
+ACARS (around 131 MHz) and VDL2 (around 136.9 MHz) do not fit in the 2.4 MHz of one RTL-SDR. A dongle per band
+receives everything. With only one, turn on *Take turns between frequency bands* on its card (Devices, or
+`"allow_time_share": true`): it spends 5 seconds on each band in turn, standalone or in a host application. With two
+bands each is heard about **half of the time**, with three a third, and a message cut by a change of band is lost; the
+interface says so in red while it lasts. Without it the dongle stays on the band with the most channels.
 
 ## Documentation
 

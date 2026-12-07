@@ -184,8 +184,17 @@ Dentro de uma aplicação hospedeira que também roda o receptor airband, um dis
 a partir do dongle que o receptor de voz já usa, quando os canais cabem na janela em que ele está sintonizado (centro e
 ganho seguem o receptor de voz). **Não é recomendado**: um dongle próprio é sempre melhor, e a interface mostra um aviso
 amarelo enquanto houver divisão. O programa standalone não divide dongle (a opção não existe).
-No revezamento (quando os canais não cabem) o ACARS fica com 3 segundos de cada 10: a mensagem precisa caber
-inteira neles, então espere cerca de **1 mensagem em 4**.
+Em revezamento (quando os canais não cabem), o datalink recebe 3 segundos a cada 10: a mensagem precisa caber inteira
+neles, então espere cerca de **1 mensagem em 4**. Canais que precisam de mais de uma faixa de frequência (ACARS e VDL2)
+ganham uma faixa por vez: com duas, cada uma é ouvida cerca de 15% do tempo. A interface sempre informa quanto.
+
+## Revezamento no dongle do próprio programa
+
+ACARS (perto de 131 MHz) e VDL2 (perto de 136,9 MHz) não cabem nos 2,4 MHz de um RTL-SDR. Um dongle por faixa recebe
+tudo. Com um só, ligue *Revezar entre faixas de frequência* no cartão dele (Dispositivos, ou
+`"allow_time_share": true`): ele passa 5 segundos em cada faixa, sozinho ou em uma aplicação hospedeira. Com duas faixas
+cada uma é ouvida cerca de **metade do tempo**, com três um terço, e a mensagem cortada por uma troca de faixa se perde;
+a interface avisa em vermelho enquanto durar. Sem isso o dongle fica na faixa com mais canais.
 
 ## Documentação
 

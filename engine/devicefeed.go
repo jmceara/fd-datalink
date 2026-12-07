@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"sync/atomic"
 	"time"
 
 	"github.com/jmceara/fd-datalink/channels"
@@ -46,7 +47,12 @@ type DeviceFeed struct {
 	Rate   int
 	// Channels are the frequencies to decode; the feed assigns Number from the order.
 	Channels []ChannelInfo
-	// OnTuned, when set, is told the center and rate the device really runs at, once, with its first samples.
+	// Turns, with more than one centre, are the windows the device takes turns between, Dwell on each (default
+	// TurnDwell), for channels that do not fit in one: each is heard only that part of the time.
+	Turns []int64
+	Dwell time.Duration
+	// OnTuned, when set, is told the center and rate the device really runs at, with its first samples and again
+	// each time the window changes.
 	OnTuned func(center int64, rate int)
 	// Logf reports events; nil discards them.
 	Logf func(string, ...any)
@@ -59,6 +65,33 @@ type DeviceFeed struct {
 	OnCarrier func(errPPM float64, d time.Duration)
 	// Now stamps blocks whose capture time is unset (default time.Now).
 	Now func() time.Time
+}
+
+// TurnDwell is how long a device that takes turns stays on each window.
+const TurnDwell = 5 * time.Second
+
+// turn retunes the device to the next window every Dwell, until ctx ends. A calibration in progress holds it.
+func (f *DeviceFeed) turn(ctx context.Context, s *blockSink) {
+	dwell := f.Dwell
+	if dwell <= 0 {
+		dwell = TurnDwell
+	}
+	t := time.NewTicker(dwell)
+	defer t.Stop()
+	for i := 1; ; {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		if s.calibrating.Load() {
+			continue
+		}
+		if err := f.Device.SetCenter(f.Turns[i%len(f.Turns)]); err != nil {
+			f.logf("device feed: tuning %d Hz: %v", f.Turns[i%len(f.Turns)], err)
+		}
+		i++
+	}
 }
 
 // Run implements Feed.
@@ -93,6 +126,14 @@ func (f *DeviceFeed) Run(ctx context.Context, e *Engine) error {
 		}
 		<-ctx.Done()
 	}()
+	if len(f.Turns) > 1 {
+		turning, stop := context.WithCancel(ctx)
+		turned := make(chan struct{})
+		go func() { defer close(turned); f.turn(turning, s) }()
+		<-done
+		stop()
+		<-turned // no retune while the device closes
+	}
 	<-done
 	err := f.Device.Close()
 	if s.split != nil {
@@ -105,22 +146,34 @@ func (f *DeviceFeed) Run(ctx context.Context, e *Engine) error {
 }
 
 type blockSink struct {
-	f      *DeviceFeed
-	e      *Engine
+	f *DeviceFeed
+	e *Engine
+	// split is the chain of the window in hand; splits keeps one per window seen, so a receiver that takes turns
+	// (or follows the owner of a shared dongle) goes back to a window without rebuilding the channels.
 	split  *channels.Splitter
-	inputs []*Input
+	splits map[tuned]*channels.Splitter
+	inputs map[int]*Input // by index in the feed's channels
 	setup  bool
-	// center and rate are what the chains were built for; a block from another window (the owner of a shared
-	// dongle retuned) rebuilds them.
+	// center and rate are what split was built for.
+	center      int64
+	rate        int
+	tmp         []complex64
+	tap         *specTap
+	at          time.Time // capture time of the block being processed
+	iq          *dsp.IQCorrector
+	iqRate      int
+	cal         *calRun // a calibration capture in progress
+	calibrating atomic.Bool
+}
+
+// tuned is one window of the receiver.
+type tuned struct {
 	center int64
 	rate   int
-	err    error
-	tmp    []complex64
-	tap    *specTap
-	at     time.Time // capture time of the block being processed
-	iq     *dsp.IQCorrector
-	cal    *calRun // a calibration capture in progress
 }
+
+// maxWindows bounds the chains kept: more than any plan of turns needs.
+const maxWindows = 16
 
 // Push implements driver.Sink; the samples are processed before it returns.
 func (s *blockSink) Push(b *driver.Block) {
@@ -132,22 +185,10 @@ func (s *blockSink) Push(b *driver.Block) {
 	if n == 0 {
 		return
 	}
-	if s.setup && (b.Center != s.center || b.Rate != s.rate) {
-		s.err = nil
-		s.f.logf("device feed: the window changed to %d Hz at %d samples/s: channels rebuilt", b.Center, b.Rate)
-		s.drop()
-		s.setup = false
+	if !s.setup || b.Center != s.center || b.Rate != s.rate {
+		s.retune(b)
 	}
-	if !s.setup {
-		s.setup = true
-		s.center, s.rate = b.Center, b.Rate
-		if err := s.build(b); err != nil {
-			s.err = err
-			s.e.cfg.Logf("device feed: %v", err)
-			return
-		}
-	}
-	if s.err != nil {
+	if s.split == nil {
 		return
 	}
 	if s.f.OnRaw != nil {
@@ -190,44 +231,89 @@ func (s *blockSink) Push(b *driver.Block) {
 	s.split.Push(src)
 }
 
-// build adds one channel to the splitter per configured frequency, from the first block's real center and rate.
-func (s *blockSink) build(b *driver.Block) error {
-	split, err := channels.NewSplitter(b.Rate)
-	if err != nil {
-		return err
+// retune moves to the window of b, building its chain the first time.
+func (s *blockSink) retune(b *driver.Block) {
+	if s.setup {
+		s.endCalibration(ErrNotTuned)
+		if len(s.f.Turns) < 2 {
+			s.f.logf("device feed: the window changed to %d Hz at %d samples/s", b.Center, b.Rate)
+		}
+	}
+	s.setup = true
+	s.center, s.rate = b.Center, b.Rate
+	if s.iq != nil {
+		s.iq.RetuneDC()
+	}
+	key := tuned{b.Center, b.Rate}
+	split, ok := s.splits[key]
+	if !ok {
+		var err error
+		if split, err = s.build(b); err != nil {
+			s.e.cfg.Logf("device feed: %v", err)
+			split = nil
+		}
+		if s.splits == nil || len(s.splits) >= maxWindows {
+			s.splits = map[tuned]*channels.Splitter{}
+		}
+		s.splits[key] = split
 	}
 	s.split = split
-	if s.f.CorrectIQ {
-		if s.iq, err = dsp.NewIQCorrector(float64(b.Rate), iqDCTau, iqImbalanceTau); err != nil {
-			return err
-		}
-		split.Correct = s.iq
+	if split == nil {
+		return
+	}
+	if split.Correct != nil && s.iqRate != b.Rate {
+		s.iq, s.iqRate = split.Correct.(*dsp.IQCorrector), b.Rate
 	}
 	if s.f.OnTuned != nil {
 		s.f.OnTuned(b.Center, b.Rate)
 	}
+}
+
+// build makes the splitter of one window: a chain for every configured frequency inside it.
+func (s *blockSink) build(b *driver.Block) (*channels.Splitter, error) {
+	split, err := channels.NewSplitter(b.Rate)
+	if err != nil {
+		return nil, err
+	}
+	if s.f.CorrectIQ {
+		if s.iq == nil || s.iqRate != b.Rate {
+			if s.iq, err = dsp.NewIQCorrector(float64(b.Rate), iqDCTau, iqImbalanceTau); err != nil {
+				return nil, err
+			}
+			s.iqRate = b.Rate
+		}
+		split.Correct = s.iq
+	}
+	carried := 0
 	for i, ch := range s.f.Channels {
 		off := float64(ch.FreqHz - b.Center)
 		if math.Abs(off) > float64(b.Rate)/2-float64(HalfWidthHz(ch.Mode)) {
-			// A window the owner of a shared dongle chose may leave some channels out: the others still run.
-			s.f.logf("device feed: channel %d Hz is outside the receiver band (center %d, rate %d): not decoded", ch.FreqHz, b.Center, b.Rate)
+			// Outside this window (a turn, or the owner of a shared dongle chose it): the others still run.
+			if len(s.f.Turns) < 2 {
+				s.f.logf("device feed: channel %d Hz is outside the receiver band (center %d, rate %d): not decoded", ch.FreqHz, b.Center, b.Rate)
+			}
 			continue
 		}
-		ci := ch
-		ci.SampleRate = ChannelRate
-		wide := ci.Mode == message.ModeVDL2
-		if wide {
-			ci.SampleRate = vdl2phy.Rate
+		wide := ch.Mode == message.ModeVDL2
+		in := s.inputs[i]
+		if in == nil {
+			ci := ch
+			ci.SampleRate = ChannelRate
+			if wide {
+				ci.SampleRate = vdl2phy.Rate
+			}
+			if ci.Number == 0 {
+				ci.Number = i + 1
+			}
+			if in, err = s.e.Input(ci); err != nil {
+				return nil, err
+			}
+			in.onCarrier = s.f.OnCarrier
+			if s.inputs == nil {
+				s.inputs = map[int]*Input{}
+			}
+			s.inputs[i] = in
 		}
-		if ci.Number == 0 {
-			ci.Number = i + 1
-		}
-		in, err := s.e.Input(ci)
-		if err != nil {
-			return err
-		}
-		in.onCarrier = s.f.OnCarrier
-		s.inputs = append(s.inputs, in)
 		sink := func(x []complex64) { in.IQ(x, s.at) }
 		if wide {
 			err = split.AddWide(off, vdl2phy.Rate, vdl2Filter, sink)
@@ -235,13 +321,14 @@ func (s *blockSink) build(b *driver.Block) error {
 			err = split.Add(off, sink)
 		}
 		if err != nil {
-			return err
+			return nil, err
 		}
+		carried++
 	}
-	if len(s.inputs) == 0 {
-		return fmt.Errorf("no channel lies inside the receiver band (center %d, rate %d)", b.Center, b.Rate)
+	if carried == 0 {
+		return nil, fmt.Errorf("no channel lies inside the receiver band (center %d, rate %d)", b.Center, b.Rate)
 	}
-	return nil
+	return split, nil
 }
 
 // drop removes the channels from the engine.
@@ -250,7 +337,7 @@ func (s *blockSink) drop() {
 	for _, in := range s.inputs {
 		s.e.Remove(in)
 	}
-	s.inputs, s.split = nil, nil
+	s.inputs, s.split, s.splits = nil, nil, nil
 }
 
 func (f *DeviceFeed) logf(format string, args ...any) {

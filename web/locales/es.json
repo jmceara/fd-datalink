@@ -112,7 +112,7 @@
   "dev.centre": "Centro",
   "dev.driver": "Controlador",
   "dev.timeshare": "Permitir turnos (muchos menos mensajes)",
-  "dev.timeshare_confirm": "Turnarse con el receptor de voz significa oír los mensajes solo parte del tiempo: recibirá muchos menos, alrededor de 1 de cada 4. ¿Activarlo?",
+  "dev.timeshare_confirm": "Turnarse con el receptor de voz significa oír los mensajes solo parte del tiempo: alrededor de 1 de cada 4, o menos. Si los canales necesitan más de una banda de frecuencia (ACARS y VDL2), ese tiempo se divide otra vez entre ellas. ¿Activarlo?",
   "set.map_file": "Archivo PMTiles",
   "set.map_file_hint": "Solo para \"Archivo sin conexión\": teselas de imagen (png, jpeg o webp). Los archivos vectoriales no se dibujan.",
   "set.map_pm": "Archivo sin conexión (PMTiles)…",
@@ -551,7 +551,7 @@
   "dev.ppm_now": "PPM ahora",
   "dev.skipped": "{n} canal(es) no caben en esta tasa",
   "dev.shared_settings": "Ganancia, corrección y alimentación de la antena son del receptor dueño del dongle: ajústelos allí.",
-  "dev.timeshare_help": "Solo cuando los canales no caben en la ventana que el dueño ya usa.",
+  "dev.timeshare_help": "Solo cuando los canales no caben en la ventana que el dueño ya usa. Más bandas de frecuencia significan aún menos tiempo para cada una.",
   "ch.device": "Receptor",
   "ch.name": "Nombre",
   "ch.dev_auto": "Automático",
@@ -564,5 +564,12 @@
   "set.erase_btn": "Borrar todos los registros…",
   "set.erase_ask": "Se borrará TODO lo registrado: mensajes, alertas (incluidas las de emergencia), aeronaves y estaciones de tierra. Solo los datos: los ajustes se conservan. No se puede deshacer. ¿Borrar?",
   "set.erase_done": "Registros borrados",
-  "set.erase_failed": "No borrado: la base de datos lo rechazó"
+  "set.erase_failed": "No borrado: la base de datos lo rechazó",
+  "share.bands": "Los canales no caben en una sola banda: {n} bandas se turnan y cada una se escucha solo cerca del {each}% del tiempo.",
+  "share.own": "TURNOS ({id}): los canales no caben en una sola banda, así que {n} bandas comparten el dongle y cada una se escucha solo cerca del {each}% del tiempo. Un dongle por banda recibe todo.",
+  "dev.turns": "Turnarse entre bandas de frecuencia (menos mensajes)",
+  "dev.turns_help": "Para canales que no caben en una sola banda (ACARS y VDL2): el dongle escucha una banda a la vez. Cada banda adicional deja menos tiempo para todas.",
+  "dev.turns_confirm": "Turnarse significa escuchar cada banda solo parte del tiempo: con dos bandas, cerca de la mitad de los mensajes de cada una; con más bandas, aún menos. ¿Activarlo?",
+  "dev.turns_now": "Turnos",
+  "dev.turns_value": "{n} bandas, cada una cerca del {each}% del tiempo"
 }

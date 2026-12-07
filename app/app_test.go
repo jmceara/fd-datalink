@@ -26,7 +26,7 @@ func TestPlanDevice(t *testing.T) {
 		t.Fatalf("%+v %v", p, err)
 	}
 	one, _ := PlanDevice(d, []config.Channel{ch("a", 131_550_000)})
-	if one.Rate != 240000 || one.Center != 131_550_000 {
+	if one.Rate != 240000 || one.Center != 131_535_000 {
 		t.Fatalf("%+v", one)
 	}
 	wide, err := PlanDevice(d, []config.Channel{ch("a", 118_000_000), ch("b", 136_900_000)})

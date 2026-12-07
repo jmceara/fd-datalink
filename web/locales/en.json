@@ -112,7 +112,7 @@
   "dev.centre": "Centre",
   "dev.driver": "Driver",
   "dev.timeshare": "Allow taking turns (far fewer messages)",
-  "dev.timeshare_confirm": "Taking turns with the voice receiver means the messages are heard only part of the time: you will receive far fewer, about 1 in 4. Turn it on?",
+  "dev.timeshare_confirm": "Taking turns with the voice receiver means the messages are heard only part of the time: about 1 in 4 or less. If the channels need more than one frequency band (ACARS and VDL2), that time is split again between them. Turn it on?",
   "set.map_file": "PMTiles file",
   "set.map_file_hint": "Only for \"Offline file\": raster tiles (png, jpeg or webp). Vector archives are not drawn.",
   "set.map_pm": "Offline file (PMTiles)…",
@@ -551,7 +551,7 @@
   "dev.ppm_now": "PPM now",
   "dev.skipped": "{n} channel(s) do not fit this sample rate",
   "dev.shared_settings": "Gain, correction and antenna power belong to the receiver that owns the dongle: set them there.",
-  "dev.timeshare_help": "Only when the channels do not fit in the window the owner already uses.",
+  "dev.timeshare_help": "Only when the channels do not fit in the window the owner already uses. More frequency bands mean even less time for each.",
   "ch.device": "Receiver",
   "ch.name": "Name",
   "ch.dev_auto": "Automatic",
@@ -564,5 +564,12 @@
   "set.erase_btn": "Delete all records…",
   "set.erase_ask": "EVERYTHING recorded will be deleted: messages, alerts (emergencies included), aircraft and ground stations. Only the data: the settings stay. This cannot be undone. Delete?",
   "set.erase_done": "Records deleted",
-  "set.erase_failed": "Not deleted: the database refused"
+  "set.erase_failed": "Not deleted: the database refused",
+  "share.bands": "The channels do not fit in one band: {n} bands take turns, each heard only about {each}% of the time.",
+  "share.own": "TAKING TURNS ({id}): the channels do not fit in one band, so {n} bands share the dongle and each is heard only about {each}% of the time. One dongle per band receives everything.",
+  "dev.turns": "Take turns between frequency bands (fewer messages)",
+  "dev.turns_help": "For channels that do not fit in one band (ACARS and VDL2): the dongle listens to one band at a time. Every extra band leaves less time for each.",
+  "dev.turns_confirm": "Taking turns means each frequency band is heard only part of the time: with two bands, about half of the messages of each; with more bands, even fewer. Turn it on?",
+  "dev.turns_now": "Taking turns",
+  "dev.turns_value": "{n} bands, each about {each}% of the time"
 }

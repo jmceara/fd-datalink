@@ -112,7 +112,7 @@
   "dev.centre": "Centro",
   "dev.driver": "Driver",
   "dev.timeshare": "Permitir revezamento (bem menos mensagens)",
-  "dev.timeshare_confirm": "Revezar com o receptor de voz significa ouvir as mensagens só parte do tempo: você vai receber bem menos, cerca de 1 em cada 4. Ligar?",
+  "dev.timeshare_confirm": "Revezar com o receptor de voz significa ouvir as mensagens só parte do tempo: cerca de 1 em cada 4, ou menos. Se os canais precisarem de mais de uma faixa de frequência (ACARS e VDL2), esse tempo é dividido de novo entre elas. Ligar?",
   "set.map_file": "Arquivo PMTiles",
   "set.map_file_hint": "Só para \"Arquivo offline\": ladrilhos de imagem (png, jpeg ou webp). Arquivos vetoriais não são desenhados.",
   "set.map_pm": "Arquivo offline (PMTiles)…",
@@ -551,7 +551,7 @@
   "dev.ppm_now": "PPM agora",
   "dev.skipped": "{n} canal(is) não cabem nesta taxa",
   "dev.shared_settings": "Ganho, correção e alimentação da antena são do receptor dono do dongle: ajuste lá.",
-  "dev.timeshare_help": "Só quando os canais não cabem na faixa que o dono já usa.",
+  "dev.timeshare_help": "Só quando os canais não cabem na faixa que o dono já usa. Mais faixas de frequência significam ainda menos tempo para cada uma.",
   "ch.device": "Receptor",
   "ch.name": "Nome",
   "ch.dev_auto": "Automático",
@@ -564,5 +564,12 @@
   "set.erase_btn": "Apagar todos os registros…",
   "set.erase_ask": "TUDO o que foi registrado será apagado: mensagens, alertas (inclusive de emergência), aeronaves e estações de solo. Só os dados: as configurações ficam. Não há como desfazer. Apagar?",
   "set.erase_done": "Registros apagados",
-  "set.erase_failed": "Não apagado: o banco recusou"
+  "set.erase_failed": "Não apagado: o banco recusou",
+  "share.bands": "Os canais não cabem em uma só faixa: {n} faixas se revezam, cada uma ouvida só cerca de {each}% do tempo.",
+  "share.own": "REVEZAMENTO ({id}): os canais não cabem em uma só faixa, então {n} faixas dividem o dongle e cada uma é ouvida só cerca de {each}% do tempo. Um dongle por faixa recebe tudo.",
+  "dev.turns": "Revezar entre faixas de frequência (menos mensagens)",
+  "dev.turns_help": "Para canais que não cabem em uma só faixa (ACARS e VDL2): o dongle ouve uma faixa de cada vez. Cada faixa a mais deixa menos tempo para todas.",
+  "dev.turns_confirm": "Revezar significa ouvir cada faixa só parte do tempo: com duas faixas, cerca de metade das mensagens de cada; com mais faixas, menos ainda. Ligar?",
+  "dev.turns_now": "Revezamento",
+  "dev.turns_value": "{n} faixas, cada uma cerca de {each}% do tempo"
 }

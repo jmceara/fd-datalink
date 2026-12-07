@@ -105,6 +105,7 @@ func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []confi
 		}
 		if err == nil {
 			r.applySettings(dev, d)
+			turns := len(plan.Turns)
 			rate := plan.Rate
 			if d.Driver == "spyserver" {
 				rate = 0 // the server's own rates: the one chosen when it was opened stands
@@ -116,13 +117,18 @@ func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []confi
 				caps = capsOf(dev.Capabilities())
 				r.holdTuning(d.ID, tune)
 			}
-			feed := &engine.DeviceFeed{ID: d.ID, Device: dev, Logf: r.o.Logf, Center: plan.Center, Rate: rate, Channels: plan.Channels, Now: r.o.Now,
+			if turns > 1 {
+				r.o.Logf("device %s: the channels do not fit in one window: taking turns between %d", d.ID, turns)
+				r.holdLease(d.ID, nil, true)
+			}
+			feed := &engine.DeviceFeed{ID: d.ID, Device: dev, Logf: r.o.Logf, Center: plan.Center, Rate: rate, Channels: plan.Channels, Turns: plan.Turns, Now: r.o.Now,
 				CorrectIQ: lease == nil && d.IQCorrectionOn(),
 				OnTuned: func(centre int64, rate int) {
-					st := api.DeviceState{State: "running", CentreHz: float64(centre), SampleRate: rate, Caps: caps, Skipped: len(plan.Skipped)}
+					st := api.DeviceState{State: "running", CentreHz: float64(centre), SampleRate: rate, Caps: caps, Skipped: len(plan.Skipped), Turns: turns}
 					if lease != nil {
 						o := lease.Offer()
 						st.Shared, st.SharedWith, st.Reason = o.Mode.String(), o.Device, o.Reason
+						st.Turns = len(o.Centres)
 					}
 					r.setState(d.ID, st)
 				}}
@@ -138,7 +144,7 @@ func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []confi
 				r.holdTuning(d.ID, nil)
 				tune.close()
 			}
-			if lease != nil {
+			if lease != nil || turns > 1 {
 				r.releaseLease(d.ID)
 			}
 			if time.Since(started) > time.Minute {

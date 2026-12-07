@@ -224,6 +224,7 @@ type statusDevice struct {
 	Fraction float64       `json:"shared_fraction,omitempty"`
 	Periods  []SharePeriod `json:"shared_periods,omitempty"`
 	// Caps is what the open receiver can do; Skipped counts the channels that do not fit its sample rate;
+	Turns int `json:"turns,omitempty"`
 	// SmartGainDB and PPMApplied are what it runs with now.
 	Caps        *DeviceCaps `json:"caps,omitempty"`
 	Skipped     int         `json:"skipped,omitempty"`
@@ -257,8 +258,11 @@ type DeviceState struct {
 	// Periods are the stretches this run spent time-shared, so the statistics can mark them.
 	Periods []SharePeriod
 	// See statusDevice.
-	Caps        *DeviceCaps
-	Skipped     int
+	Caps    *DeviceCaps
+	Skipped int
+	// Turns is how many frequency windows the receiver takes turns between (0 or 1: it hears all the time
+	// what it carries).
+	Turns       int
 	SmartGainDB *float64
 	PPMApplied  *int
 }
@@ -323,7 +327,7 @@ func (h *handler) status(w http.ResponseWriter, _ *http.Request) {
 		running := map[string]bool{}
 		for _, d := range h.o.Devices() {
 			s.Engine.Devices = append(s.Engine.Devices, statusDevice{ID: d.ID, State: d.State, CentreHz: d.CentreHz, SampleRate: d.SampleRate, Shared: d.Shared, SharedWith: d.SharedWith, Reason: d.Reason, Fraction: d.Fraction, Periods: d.Periods,
-				Caps: d.Caps, Skipped: d.Skipped, SmartGainDB: d.SmartGainDB, PPMApplied: d.PPMApplied})
+				Caps: d.Caps, Skipped: d.Skipped, Turns: d.Turns, SmartGainDB: d.SmartGainDB, PPMApplied: d.PPMApplied})
 			running[d.ID] = d.State == "running"
 		}
 		for _, c := range h.o.Config.Current().Channels {
