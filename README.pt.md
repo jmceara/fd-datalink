@@ -64,6 +64,12 @@ ocupado (65 %); num Raspberry Pi 4, 0,9 s e 6 s. O acarsdec gasta cerca de 7,4 s
 por hora de IQ para 7 canais, com o canalizador), então este decodificador usa cerca de 10 % disso num canal ocioso e
 27 % num ocupado, sem contar o canalizador compartilhado. Nada é alocado por amostra.
 
+A cadeia inteira (7 canais tirados de 1,92 MS/s por um banco de filtros compartilhado, e decodificados) custa mais ou
+menos o mesmo que o acarsdec num Raspberry Pi 4: **6,1 % de um núcleo** processando gravações com relógio fixo em
+1,5 GHz (acarsdec 6,0 %) e 11,4 % ao vivo de um dongle no relógio padrão (acarsdec 11,9 %). Reproduzindo em ritmo real
+com o relógio fixo custa mais: 8,2 % contra 6,3 %. Usa de 7 a 10 MB de memória (acarsdec 4,5 MB). Num PC de mesa
+(i7-7700K) são 2,5 % de um núcleo.
+
 ## Experimentar
 
 Ele compila ao lado da biblioteca SDR (`../fd-sdr`). Go, versão estável atual; só 64 bits (Linux
@@ -122,6 +128,8 @@ Dentro de uma aplicação hospedeira que também roda o receptor airband, um dis
 a partir do dongle que o receptor de voz já usa, quando os canais cabem na janela em que ele está sintonizado (centro e
 ganho seguem o receptor de voz). **Não é recomendado**: um dongle próprio é sempre melhor, e a interface mostra um aviso
 amarelo enquanto houver divisão. O programa standalone não divide dongle (a opção não existe).
+No revezamento (quando os canais não cabem) o ACARS fica com 3 segundos de cada 10: a mensagem precisa caber
+inteira neles, então espere cerca de **1 mensagem em 4**.
 
 ## Documentação
 

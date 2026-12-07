@@ -112,7 +112,7 @@
   "dev.centre": "Centre",
   "dev.driver": "Driver",
   "dev.timeshare": "Allow taking turns (far fewer messages)",
-  "dev.timeshare_confirm": "Taking turns with the voice receiver means the messages are heard only part of the time: you will receive far fewer. Turn it on?",
+  "dev.timeshare_confirm": "Taking turns with the voice receiver means the messages are heard only part of the time: you will receive far fewer, about 1 in 4. Turn it on?",
   "set.map_file": "PMTiles file",
   "set.map_file_hint": "Only for \"Offline file\": raster tiles (png, jpeg or webp). Vector archives are not drawn.",
   "set.map_pm": "Offline file (PMTiles)…",

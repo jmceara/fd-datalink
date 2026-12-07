@@ -6,16 +6,17 @@ import (
 	"math"
 	"time"
 
+	"github.com/jmceara/fd-datalink/channels"
 	"github.com/jmceara/fd-sdr/driver"
 	"github.com/jmceara/fd-sdr/dsp"
 )
 
 // ChannelRate is the rate every channel is brought to before the physical layer: 12 kHz (5 samples per symbol).
-const ChannelRate = 12000
+const ChannelRate = channels.Rate
 
 // DeviceFeed feeds the engine from one fd-sdr device (a dongle, a recording, a remote receiver). Each channel
-// is mixed to baseband and decimated to ChannelRate on the device's own goroutine; the planner chooses the
-// center so that every channel lies inside the sample rate.
+// is brought to baseband at ChannelRate on the device's own goroutine; the planner chooses the center so that
+// every channel lies inside the sample rate.
 type DeviceFeed struct {
 	// ID names the device in the spectrum leases (Engine.WatchSpectrum); empty keeps the feed out of them.
 	ID     string
@@ -31,17 +32,6 @@ type DeviceFeed struct {
 	Logf func(string, ...any)
 	// Now stamps blocks whose capture time is unset (default time.Now).
 	Now func() time.Time
-}
-
-type chain struct {
-	in        *Input
-	nco       *dsp.NCO
-	fir       *dsp.FIRDecimator
-	res       *dsp.Arbitrary // set when the device's rate is no multiple of ChannelRate
-	mix       []complex64
-	out       []complex64
-	resampled []complex64
-	rate      float64
 }
 
 // Run implements Feed.
@@ -78,6 +68,9 @@ func (f *DeviceFeed) Run(ctx context.Context, e *Engine) error {
 	}()
 	<-done
 	err := f.Device.Close()
+	if s.split != nil {
+		s.split.Flush() // the last samples of a recording
+	}
 	if d, ok := f.Device.(interface{ Err() error }); ok && err == nil && ctx.Err() == nil {
 		err = d.Err()
 	}
@@ -87,7 +80,8 @@ func (f *DeviceFeed) Run(ctx context.Context, e *Engine) error {
 type blockSink struct {
 	f      *DeviceFeed
 	e      *Engine
-	chains []*chain
+	split  *channels.Splitter
+	inputs []*Input
 	setup  bool
 	// center and rate are what the chains were built for; a block from another window (the owner of a shared
 	// dongle retuned) rebuilds them.
@@ -96,6 +90,7 @@ type blockSink struct {
 	err    error
 	tmp    []complex64
 	tap    *specTap
+	at     time.Time // capture time of the block being processed
 }
 
 // Push implements driver.Sink; the samples are processed before it returns.
@@ -126,83 +121,50 @@ func (s *blockSink) Push(b *driver.Block) {
 	if s.err != nil {
 		return
 	}
+	s.at = time.Unix(0, b.CaptureNs)
+	if b.CaptureNs == 0 {
+		s.at = s.f.Now()
+	}
+	watched := s.f.ID != "" && s.e.spec.wanted(s.f.ID)
+	if !watched {
+		s.tap = nil // nobody watches: the memory goes back
+	}
+	// A dongle's bytes go straight into the filter bank when nothing else needs the samples.
+	if b.Format == driver.FormatCU8 && !watched && s.split.PushCU8(b.Samples[:2*n]) {
+		return
+	}
 	if cap(s.tmp) < n {
 		s.tmp = make([]complex64, n)
 	}
 	src := s.tmp[:n]
 	dsp.Convert(src, b.Format, b.Samples)
-	at := time.Unix(0, b.CaptureNs)
-	if b.CaptureNs == 0 {
-		at = s.f.Now()
-	}
-	if s.f.ID != "" && s.e.spec.wanted(s.f.ID) {
+	if watched {
 		if s.tap == nil || s.tap.rate != b.Rate || s.tap.centre != float64(b.Center) {
 			s.tap, _ = newSpecTap(b.Rate, float64(b.Center))
 		}
 		if s.tap != nil {
 			s.tap.process(s.f.ID, src, &s.e.spec, s.f.Now())
 		}
-	} else {
-		s.tap = nil // nobody watches: the memory goes back
 	}
-	for _, c := range s.chains {
-		if cap(c.mix) < n {
-			c.mix = make([]complex64, n)
-			c.out = make([]complex64, n/c.fir.Decimation()+2)
-		}
-		mix := c.mix[:n]
-		c.nco.Process(mix, src)
-		out := c.out[:0:cap(c.out)]
-		out = out[:cap(out)]
-		no, _ := c.fir.Process(out, mix)
-		if c.res != nil && no > 0 {
-			if need := c.res.OutputsFor(no); cap(c.resampled) < need {
-				c.resampled = make([]complex64, need+2)
-			}
-			no, _ = c.res.Process(c.resampled[:cap(c.resampled)], out[:no])
-			out = c.resampled[:cap(c.resampled)]
-		}
-		if no > 0 {
-			c.in.IQ(out[:no], at)
-		}
-	}
+	s.split.Push(src)
 }
 
-// build designs one chain per channel from the first block's real center and rate.
+// build adds one channel to the splitter per configured frequency, from the first block's real center and rate.
 func (s *blockSink) build(b *driver.Block) error {
-	rate := float64(b.Rate)
-	if rate < ChannelRate {
-		return fmt.Errorf("sample rate %d is below %d", b.Rate, ChannelRate)
-	}
-	if s.f.OnTuned != nil {
-		s.f.OnTuned(b.Center, b.Rate)
-	}
-	// A rate that is a multiple of ChannelRate is decimated exactly. Any other (a remote server's) is decimated to
-	// about twice the channel rate and resampled from there.
-	dec, exact := b.Rate/ChannelRate, b.Rate%ChannelRate == 0
-	transition := 3500.0
-	if !exact {
-		dec = max(b.Rate/(2*ChannelRate), 1)
-		transition = min(3500, max(float64(b.Rate)/float64(dec)/2-4500, 1000))
-	}
-	taps, err := dsp.Lowpass(dsp.LowpassSpec{SampleRate: rate, PassbandHz: 4500, TransitionHz: transition, AttenuationDB: 60})
+	split, err := channels.NewSplitter(b.Rate)
 	if err != nil {
 		return err
 	}
+	s.split = split
+	if s.f.OnTuned != nil {
+		s.f.OnTuned(b.Center, b.Rate)
+	}
 	for i, ch := range s.f.Channels {
 		off := float64(ch.FreqHz - b.Center)
-		if math.Abs(off) > rate/2-4000 {
+		if math.Abs(off) > float64(b.Rate)/2-4000 {
 			// A window the owner of a shared dongle chose may leave some channels out: the others still run.
 			s.f.logf("device feed: channel %d Hz is outside the receiver band (center %d, rate %d): not decoded", ch.FreqHz, b.Center, b.Rate)
 			continue
-		}
-		nco, err := dsp.NewNCO(rate, -off)
-		if err != nil {
-			return err
-		}
-		fir, err := dsp.NewFIRDecimator(taps, dec)
-		if err != nil {
-			return err
 		}
 		ci := ch
 		ci.SampleRate = ChannelRate
@@ -213,26 +175,23 @@ func (s *blockSink) build(b *driver.Block) error {
 		if err != nil {
 			return err
 		}
-		c := &chain{in: in, nco: nco, fir: fir, rate: rate}
-		if !exact {
-			if c.res, err = dsp.NewArbitrary(ChannelRate*float64(dec)/rate, dsp.DefaultResamplerSpec); err != nil {
-				return err
-			}
+		s.inputs = append(s.inputs, in)
+		if err := split.Add(off, func(x []complex64) { in.IQ(x, s.at) }); err != nil {
+			return err
 		}
-		s.chains = append(s.chains, c)
 	}
-	if len(s.chains) == 0 {
+	if len(s.inputs) == 0 {
 		return fmt.Errorf("no channel lies inside the receiver band (center %d, rate %d)", b.Center, b.Rate)
 	}
 	return nil
 }
 
-// drop removes the chains from the engine.
+// drop removes the channels from the engine.
 func (s *blockSink) drop() {
-	for _, c := range s.chains {
-		s.e.Remove(c.in)
+	for _, in := range s.inputs {
+		s.e.Remove(in)
 	}
-	s.chains = nil
+	s.inputs, s.split = nil, nil
 }
 
 func (f *DeviceFeed) logf(format string, args ...any) {

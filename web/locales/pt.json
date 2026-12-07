@@ -112,7 +112,7 @@
   "dev.centre": "Centro",
   "dev.driver": "Driver",
   "dev.timeshare": "Permitir revezamento (bem menos mensagens)",
-  "dev.timeshare_confirm": "Revezar com o receptor de voz significa ouvir as mensagens só parte do tempo: você vai receber bem menos. Ligar?",
+  "dev.timeshare_confirm": "Revezar com o receptor de voz significa ouvir as mensagens só parte do tempo: você vai receber bem menos, cerca de 1 em cada 4. Ligar?",
   "set.map_file": "Arquivo PMTiles",
   "set.map_file_hint": "Só para \"Arquivo offline\": ladrilhos de imagem (png, jpeg ou webp). Arquivos vetoriais não são desenhados.",
   "set.map_pm": "Arquivo offline (PMTiles)…",
