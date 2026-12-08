@@ -15,7 +15,7 @@
   var DL = g.DL;
   var esc = DL.esc;
   var W = 800, H = 460, TILE = 256, MINZ = 2, MAXZ = 13, REFRESH_MS = 30000, WINDOW_MS = 2 * 3600 * 1000;
-  var PLANE = "M0 -9 L3 2 L9 5 L9 7 L3 5 L2 10 L4 12 L-4 12 L-2 10 L-3 5 L-9 7 L-9 5 L-3 2 Z";
+  var GLYPH = 32; // marker size in view pixels
   var COLOURS = { acars: "#3ad1c5", adsc: "#a78bfa", atn: "#f2a65a" };
 
   // ---- Web Mercator (the slippy-map scheme): world pixels at zoom z, and the tiles a view needs ------------------------
@@ -53,6 +53,36 @@
     return MINZ;
   }
 
+  // ---- the aircraft glyph --------------------------------------------------------------------------------------------
+
+  // glyph is a top-down airliner in a 48x48 box centred on (0, 0), nose north: a white top-lit body with engine pods and a
+  // stripe in the colour of the data source. The messages carry no emitter category, so one type serves every aircraft.
+  var glyphSeq = 0;
+  function glyph(colour) {
+    var id = "ac" + (++glyphSeq), edge = "#2a2f36";
+    function grad(name, stops) {
+      return '<linearGradient id="' + id + name + '" x1="0" y1="0" x2="1" y2="0">' + stops.map(function (s) {
+        return '<stop offset="' + s[0] + '" stop-color="' + s[1] + '"' + (s[2] ? ' stop-opacity="' + s[2] + '"' : "") + "/>";
+      }).join("") + "</linearGradient>";
+    }
+    function fill(name) { return 'fill="url(#' + id + name + ')"'; }
+    return '<svg x="' + -GLYPH / 2 + '" y="' + -GLYPH / 2 + '" width="' + GLYPH + '" height="' + GLYPH + '" viewBox="0 0 48 48" style="filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.4))"><defs>' +
+      grad("body", [[0, "#c4ccd4"], [0.18, "#f4f7fa"], [0.5, "#ffffff"], [0.82, "#eef2f6"], [1, "#bcc4cd"]]) +
+      grad("wing", [[0, "#b3bcc6"], [0.5, "#fbfdff"], [1, "#aab4be"]]) +
+      grad("liv", [[0, colour, 0.75], [0.5, colour], [1, colour, 0.75]]) +
+      grad("eng", [[0, "#6b7682"], [0.4, "#cfd6dd"], [1, "#5c6671"]]) +
+      '<radialGradient id="' + id + 'spec" cx=".35" cy=".22" r=".7"><stop offset="0" stop-color="#ffffff" stop-opacity=".85"/><stop offset=".5" stop-color="#ffffff" stop-opacity=".15"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient></defs>' +
+      '<g stroke="' + edge + '" stroke-width=".9" stroke-linejoin="round">' +
+      '<path d="M24 19 L46 30 L46 33.5 L24 26.5 L2 33.5 L2 30 Z" ' + fill("wing") + "/>" +
+      '<path d="M24 38 L33 43 L33 45 L24 43 L15 45 L15 43 Z" ' + fill("wing") + "/>" +
+      '<path d="M24 3 C26 3 27.6 6 27.6 11 L27.6 40 C27.6 44 26 46.5 24 46.5 C22 46.5 20.4 44 20.4 40 L20.4 11 C20.4 6 22 3 24 3 Z" ' + fill("body") + "/></g>" +
+      '<rect x="21.4" y="14" width="5.2" height="22" ' + fill("liv") + ' opacity=".9"/>' +
+      '<rect x="13.4" y="26" width="3.9" height="6.6" rx="1.7" ' + fill("eng") + ' stroke="' + edge + '" stroke-width=".5"/>' +
+      '<rect x="30.7" y="26" width="3.9" height="6.6" rx="1.7" ' + fill("eng") + ' stroke="' + edge + '" stroke-width=".5"/>' +
+      '<ellipse cx="24" cy="8.2" rx="2.2" ry="3" fill="#22303c"/>' +
+      '<ellipse cx="22.5" cy="16" rx="3.4" ry="12" ' + fill("spec") + "/></svg>";
+  }
+
   // ---- the drawn demonstration ---------------------------------------------------------------------------------------
 
   function text(x, y, fill, size, s, family) {
@@ -80,7 +110,7 @@
       text(486, 209, "#c8d4ee", 11, m.balloon[1]) + "</g>");
     var colours = { acars: "#3ad1c5", adsc: "#a78bfa", atn: "#f2a65a", adsb: "#8ea0c4" };
     m.aircraft.forEach(function (a) {
-      out.push('<g transform="translate(' + a.x + " " + a.y + ') rotate(40)"><path d="' + PLANE + '" fill="' + colours[a.source] + '"/></g>' +
+      out.push('<g transform="translate(' + a.x + " " + a.y + ') rotate(40)">' + glyph(colours[a.source]) + "</g>" +
         text(a.x + 12, a.y - 8, colours[a.source], 12, a.flight));
     });
     DL.$("mapSvg").innerHTML = out.join("");
@@ -180,8 +210,8 @@
     }
     planes.forEach(function (a) {
       var p = at(a), col = COLOURS[a.source];
-      out.push('<g class="plane" data-reg="' + esc(a.reg) + '" transform="translate(' + p.x + " " + p.y + ')" style="cursor:pointer"><circle r="14" fill="transparent"/><path d="' + PLANE +
-        '" fill="' + col + '" stroke="' + (a.reg === selected ? "#fff" : "none") + '"/></g>' + text(p.x + 12, p.y - 8, col, 12, a.flight || a.reg));
+      out.push('<g class="plane" data-reg="' + esc(a.reg) + '" transform="translate(' + p.x + " " + p.y + ')" style="cursor:pointer"><circle r="' + GLYPH / 2 + '" fill="transparent"' +
+        (a.reg === selected ? ' stroke="#fff" stroke-width="1.5"' : "") + "/>" + glyph(col) + "</g>" + text(p.x + 18, p.y - 8, col, 12, a.flight || a.reg));
     });
     var b = $on("m4") ? balloon() : null;
     if (b) {
