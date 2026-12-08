@@ -237,19 +237,69 @@ func TestUplinkClimbInClear(t *testing.T) {
 	}
 }
 
-// An ADS-C connection is recognised by its association request; its units stay octets and are never read as
-// another application's, even when they would decode as one.
-func TestADSCConnectionIsKeptAsOctets(t *testing.T) {
-	d := NewDecoder()
-	a := d.Decode(aarq(t, QualADS, []byte{0x12, 0x34, 0x56}, 24), true, "A/0102", "", now)
-	if a.App != "ADS-C" || !strings.Contains(a.Err, "not public") || len(a.Raw) != 3 || a.Summary() != "Short Connect / ACSE AARQ / ADS-C" {
-		t.Fatalf("%+v %q", a, a.Summary())
+func adsDateTime(name string) *per.Value {
+	return per.V(name, per.V("date", per.I("year", 2026), per.I("month", 12), per.I("day", 8)),
+		per.V("time", per.I("hours", 12), per.I("minutes", 30), per.I("seconds", 15)))
+}
+
+// adsReportUnit is a periodic report inside its protected PDU, as an aircraft sends it.
+func adsReportUnit(t *testing.T) ([]byte, int) {
+	t.Helper()
+	coordinate := func(name, dir string, deg, min, tenths int64) *per.Value {
+		return per.V(name, per.S("direction", dir), per.I("degrees", deg), per.I("minutes", min), per.I("seconds", tenths))
 	}
-	// A CPDLC position report sent on the same connection is still kept as ADS-C octets.
-	data, n := positionReport(t)
-	a = d.Decode(fullyEncoded(t, data, n), true, "A/0102", "", now)
-	if a.App != "ADS-C" || a.Message != nil || a.Position != nil {
+	report := per.V("", per.V("periodic-report", per.V("report",
+		per.V("position", coordinate("latitude", "north", 48, 7, 300), coordinate("longitude", "east", 11, 30, 0), per.I("level", 3700)),
+		adsDateTime("time"),
+		per.V("fom", per.I("estimated-position-uncertainty", 5), per.I("multiple-navigational-units-operating", 1), per.I("aais-availability", 1)),
+		per.I("contract-number", 7))))
+	inner, n := enc(t, adscReg, "ADSReport", report)
+	pdu := per.V("", adsPMTime(), per.V("adsAircraftPdu", per.V("aDS-report-PDU", per.S("contract-type", "periodic-contract"),
+		per.V("ic-report", per.B("aDSMessage", inner, n), per.B("integrityCheck", []byte{0, 0, 0, 0}, 32)))))
+	return enc(t, adscReg, "ADSAircraftPDUs", pdu)
+}
+
+func adsPMTime() *per.Value {
+	return per.V("timestamp", per.V("date", per.I("year", 2026), per.I("month", 12), per.I("day", 8)),
+		per.V("time", per.I("timeHours", 12), per.I("timeMinutes", 30)))
+}
+
+func TestADSCPeriodicReport(t *testing.T) {
+	d := NewDecoder()
+	data, n := adsReportUnit(t)
+	a := d.Decode(aarq(t, QualADS, data, n), true, "A/0102", "", now)
+	if a.App != "ADS-C" || a.Message == nil || a.Message.Name != "ADSReport" {
+		t.Fatalf("%+v\n%s", a, a.Text())
+	}
+	p := a.Position
+	if p == nil || p.Lat != 48.125 || p.Lon != 11.5 || p.AltFt != 37000 || p.Source != "ADS-C report" {
+		t.Fatalf("position %+v\n%s", p, a.Text())
+	}
+	for _, want := range []string{"ATN ADS-C v2", "48.1250 N", "11.5000 E", "37000 ft", "12:30:15", "0.05 nm"} {
+		if !strings.Contains(a.Text(), want) {
+			t.Errorf("no %q in\n%s", want, a.Text())
+		}
+	}
+	// A CPDLC position report on the same connection is not read as CPDLC.
+	data, n = positionReport(t)
+	if a = d.Decode(fullyEncoded(t, data, n), true, "A/0102", "", now); a.App == "CPDLC" {
 		t.Fatalf("%+v", a)
+	}
+}
+
+func TestHostileADSCNeverPanics(t *testing.T) {
+	d := NewDecoder()
+	data, n := adsReportUnit(t)
+	d.Decode(aarq(t, QualADS, data, n), true, "k", "", now)
+	unit := fullyEncoded(t, data, n)
+	rng := rand.New(rand.NewSource(9))
+	for i := 0; i < 20000; i++ {
+		p := append([]byte(nil), unit[:1+rng.Intn(len(unit))]...)
+		p[rng.Intn(len(p))] ^= byte(1 + rng.Intn(255))
+		if a := d.Decode(p, true, "k", "", now); a != nil {
+			_ = a.Text()
+			_ = a.Summary()
+		}
 	}
 }
 

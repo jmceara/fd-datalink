@@ -177,10 +177,13 @@ What is read, layer by layer:
 | Session (X.225) and presentation (X.226) | the short-form connect, accept and refuse units, and fully encoded data |
 | Association control (X.227 ACSE) | AARQ, AARE, RLRQ, RLRE, ABRT, with the application named by its qualifier |
 | Context Management (CM) | logon, update, contact, forward and end units, every field |
-| CPDLC (ICAO Doc 9705, protected mode and plain) | every uplink and downlink element of message set version 1, named, with its values; the position report goes on the map |
+| CPDLC (ATN, protected mode and plain) | every uplink and downlink element of message set versions 1 and 2, named, with its values; the position report goes on the map. Elements new in version 2 are shown by name only |
+| ADS-C version 2 (ATN Baseline 2) | demand, event and periodic contracts and their reports, acknowledgements, rejections and cancellations, with the projected and extended projected profiles; the reported position goes on the map |
 
 The ATN applications are read with the unaligned Packed Encoding Rules (ITU-T X.691) from type descriptions generated
-from the published ASN.1 modules of ICAO Doc 9705 (`internal/asn1gen`). The application a transport connection
+from the published ASN.1 modules of ICAO Doc 9705 and, for ADS-C and CPDLC version 2, from compiled type tables
+(`internal/asn1gen`; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). In ADS-C reports, speeds, vectors and
+weather values are shown as the numbers sent, without units. The application a transport connection
 carries is learnt from its association request; a unit of a connection seen only later is tried against each
 application and kept only when it reads to its last bit. Each CM, CPDLC or ADS-C unit becomes a message (application
 in `app`, aircraft address in `icao`, flight when the unit names it, position in `position`); so does an XID that

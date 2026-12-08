@@ -33,9 +33,11 @@ func main() {
 	out := flag.String("o", "", "output file (stdout when empty)")
 	src := flag.String("source", "", "a line naming where the module text comes from, written in the file header")
 	docs := flag.Bool("docs", true, "keep the comment above each CHOICE alternative as its text")
+	asn1c := flag.String("asn1c", "", "read the C tables written by asn1c in this folder, instead of module texts")
+	modules := flag.String("modules", "", "with -asn1c: the ASN.1 modules to take, comma separated")
 	flag.Parse()
 	keepDocs = *docs
-	if flag.NArg() == 0 {
+	if flag.NArg() == 0 && *asn1c == "" {
 		fmt.Fprintln(os.Stderr, "asn1gen: no module files")
 		os.Exit(2)
 	}
@@ -52,6 +54,13 @@ func main() {
 			os.Exit(1)
 		}
 		all = append(all, as...)
+	}
+	if *asn1c != "" {
+		var err error
+		if all, err = readASN1C(*asn1c, strings.Split(*modules, ",")); err != nil {
+			fmt.Fprintln(os.Stderr, "asn1gen:", err)
+			os.Exit(1)
+		}
 	}
 	code, err := emit(*pkg, *fn, *src, all)
 	if err != nil {

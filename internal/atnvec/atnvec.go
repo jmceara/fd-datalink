@@ -17,7 +17,7 @@ const (
 	Ground   = 0x10A2C4
 )
 
-// Encode writes v as a value of the named type of the module group ("ulcs", "cm", "cpdlc", "adsc").
+// Encode writes v as a value of the named type of the module group ("ulcs", "cm", "cpdlc", "cpdlc2", "adsc").
 func Encode(module, typ string, v *per.Value) ([]byte, int, error) {
 	r := atn.Registry(module)
 	if r == nil || r.Get(typ) == nil {

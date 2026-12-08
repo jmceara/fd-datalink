@@ -181,10 +181,13 @@ O que é lido, camada por camada:
 | Sessão (X.225) e apresentação (X.226) | as unidades curtas de conexão, aceite e recusa, e os dados totalmente codificados |
 | Controle de associação (X.227 ACSE) | AARQ, AARE, RLRQ, RLRE, ABRT, com a aplicação nomeada pelo qualificador |
 | Context Management (CM) | logon, atualização, contato, encaminhamento e encerramento, todos os campos |
-| CPDLC (ICAO Doc 9705, modo protegido e simples) | todos os elementos de subida e descida do conjunto de mensagens versão 1, com nome e valores; o relatório de posição vai para o mapa |
+| CPDLC (ATN, modo protegido e simples) | todos os elementos de subida e descida dos conjuntos de mensagens versões 1 e 2, com nome e valores; o relatório de posição vai para o mapa. Elementos novos da versão 2 aparecem só pelo nome |
+| ADS-C versão 2 (ATN Baseline 2) | contratos sob demanda, por evento e periódicos e seus relatórios, confirmações, recusas e cancelamentos, com os perfis projetado e projetado estendido; a posição informada vai para o mapa |
 
 As aplicações ATN são lidas com as Packed Encoding Rules não alinhadas (ITU-T X.691) a partir de descrições de tipo
-geradas dos módulos ASN.1 publicados no ICAO Doc 9705 (`internal/asn1gen`). A aplicação que uma conexão de transporte
+geradas dos módulos ASN.1 publicados no ICAO Doc 9705 e, para ADS-C e CPDLC versão 2, de tabelas de tipos compiladas
+(`internal/asn1gen`; ver [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). Nos relatórios ADS-C, velocidades, vetores
+e valores meteorológicos aparecem como os números enviados, sem unidade. A aplicação que uma conexão de transporte
 leva é aprendida no pedido de associação; a unidade de uma conexão vista só depois é tentada contra cada aplicação e
 mantida apenas quando é lida até o último bit. Cada unidade CM, CPDLC ou ADS-C vira uma mensagem (aplicação em `app`,
 endereço da aeronave em `icao`, voo quando a unidade o nomeia, posição em `position`); o mesmo vale para um XID que

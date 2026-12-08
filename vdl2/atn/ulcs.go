@@ -63,8 +63,8 @@ type APDU struct {
 	App      string
 	AppType  string
 	AppValue *per.Value
-	// Message is the CPDLC message a protected unit carries inside its bit string (ATCUplinkMessage or
-	// ATCDownlinkMessage), decoded.
+	// Message is the message a protected unit carries inside its bit string, decoded: a CPDLC ATCUplinkMessage or
+	// ATCDownlinkMessage, or an ADS-C contract, report or answer.
 	Message *per.Value
 	// Flight is an aircraft flight identification the unit carries (a CM logon, a CPDLC forward header).
 	Flight string
@@ -381,12 +381,6 @@ func candidates(fromAir bool) []candidate {
 // app reads an application unit: with the module of the known application first, then every other one, and keeps
 // the first reading that uses the octets exactly.
 func (a *APDU) app(p []byte, fromAir bool, hint int64, acseKind string) {
-	if hint == QualADS && adscReg == nil {
-		// A connection of the ADS-C application: its units are kept as octets (see adsc.go), and never tried
-		// against the other modules, which could read them by chance.
-		a.App, a.Err, a.Raw = "ADS-C", adscNotRead, p
-		return
-	}
 	cs := candidates(fromAir)
 	if hint != qualUnknown {
 		var first, rest []candidate
@@ -398,6 +392,9 @@ func (a *APDU) app(p []byte, fromAir bool, hint int64, acseKind string) {
 			}
 		}
 		cs = append(first, rest...)
+		if hint == QualADS {
+			cs = first // never read an ADS-C unit as another application's, which could work by chance
+		}
 	}
 	for _, c := range cs {
 		if c.reg == nil {
@@ -440,15 +437,20 @@ func innerMessage(c candidate, v *per.Value) (*per.Value, error) {
 	if c.typ == "ProtectedAircraftPDUs" {
 		name = "ATCDownlinkMessage"
 	}
-	m, n, err := per.Decode(cpdlcReg.Get(name), pm.Bits)
-	if err != nil {
-		return nil, err
+	// Version 2 is backwards compatible with version 1 and reads both; version 1 is the fallback.
+	var err error
+	for _, r := range []*per.Registry{cpdlc2Reg, cpdlcReg} {
+		m, n, e := per.Decode(r.Get(name), pm.Bits)
+		if e == nil && n != pm.NBits {
+			e = fmt.Errorf("protected message: %d bits read of %d", n, pm.NBits)
+		}
+		if e == nil {
+			m.Name = name
+			return m, nil
+		}
+		err = e
 	}
-	if n != pm.NBits {
-		return nil, fmt.Errorf("protected message: %d bits read of %d", n, pm.NBits)
-	}
-	m.Name = name
-	return m, nil
+	return nil, err
 }
 
 // findKid searches the tree, depth first, for a value of that name.
@@ -519,14 +521,14 @@ func reportPosition(pr *per.Value) *Position {
 	p := &Position{Lat: round6(lat), Lon: round6(lon), Source: "CPDLC position report"}
 	if lt := findType(pr.Kid("level"), "LevelType"); lt != nil && len(lt.Kids) == 1 {
 		k := lt.Kids[0]
-		switch k.Name {
-		case "levelFeet":
+		switch levelKind(k.Name) {
+		case "feet":
 			p.AltFt, p.HasAlt = int(k.Int)*10, true
-		case "levelFlightLevel":
+		case "flightlevel":
 			p.AltFt, p.HasAlt = int(k.Int)*100, true
-		case "levelMeters":
+		case "meters":
 			p.AltFt, p.HasAlt = int(float64(k.Int)/0.3048+0.5), true
-		case "levelFlightLevelMetric":
+		case "flightlevelmetric":
 			p.AltFt, p.HasAlt = int(float64(k.Int)*10/0.3048+0.5), true
 		}
 	}

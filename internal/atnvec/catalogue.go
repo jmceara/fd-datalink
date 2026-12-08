@@ -53,7 +53,7 @@ func protected(uplink bool, alt string, msg *per.Value) (*per.Value, error) {
 func encodeApp(module, typ string, v *per.Value) ([]byte, int, error) { return Encode(module, typ, v) }
 
 // Catalogue returns the test transmissions: a CM logon and its response, the start of a protected CPDLC dialogue,
-// and CPDLC messages of the data transfer phase in both directions.
+// CPDLC messages of the data transfer phase in both directions, and an ADS-C contract with a report.
 func Catalogue() ([]Vector, error) {
 	var out []Vector
 	add := func(name string, fromAir bool, ref uint16, tsdu []byte, err error, want ...string) error {
@@ -145,7 +145,56 @@ func Catalogue() ([]Vector, error) {
 	if err := addData(add, "CPDLC DM0 wilco", true, 0x0103, wilco, "DM0", "WILCO"); err != nil {
 		return nil, err
 	}
+	if err := addADSC(add); err != nil {
+		return nil, err
+	}
 	return out, nil
+}
+
+// adsPDU wraps an ADS-C message in the protected unit named alt, with the PDU time stamp.
+func adsPDU(fromAir bool, alt, contract, ic, typ string, msg *per.Value) ([]byte, int, error) {
+	inner, n, err := Encode("adsc", typ, msg)
+	if err != nil {
+		return nil, 0, err
+	}
+	outer, field := "ADSGroundPDUs", "adsGroundPdu"
+	if fromAir {
+		outer, field = "ADSAircraftPDUs", "adsAircraftPdu"
+	}
+	stamp := per.V("timestamp", per.V("date", per.I("year", 2026), per.I("month", 12), per.I("day", 8)),
+		per.V("time", per.I("timeHours", 12), per.I("timeMinutes", 30)))
+	return Encode("adsc", outer, per.V("", stamp, per.V(field, per.V(alt, per.S("contract-type", contract),
+		per.V(ic, per.B("aDSMessage", inner, n), per.B("integrityCheck", []byte{0x5A, 0x3C, 0x0F, 0x96}, 32))))))
+}
+
+// addADSC adds a periodic contract request with the projected profile, and a periodic report.
+func addADSC(add func(string, bool, uint16, []byte, error, ...string) error) error {
+	request := per.V("", per.V("periodic-contract", per.I("contract-number", 7),
+		per.V("reporting-rate", per.I("reporting-time-minutes-scale", 5)), per.I("projected-profile-modulus", 1)))
+	b, n, err := adsPDU(false, "aDS-contract-PDU", "periodic-contract", "ic-contract-request", "ADSRequestContract", request)
+	if err != nil {
+		return err
+	}
+	t, err := AARQ(atn.QualADS, b, n)
+	if err := add("ADS-C periodic contract request", false, 0x0009, t, err, "reporting-time-minutes-scale", "projected-profile-modulus"); err != nil {
+		return err
+	}
+
+	coordinate := func(name, dir string, deg, min, tenths int64) *per.Value {
+		return per.V(name, per.S("direction", dir), per.I("degrees", deg), per.I("minutes", min), per.I("seconds", tenths))
+	}
+	report := per.V("", per.V("periodic-report", per.V("report",
+		per.V("position", coordinate("latitude", "north", 48, 7, 300), coordinate("longitude", "east", 11, 30, 0), per.I("level", 3700)),
+		per.V("time", per.V("date", per.I("year", 2026), per.I("month", 12), per.I("day", 8)),
+			per.V("time", per.I("hours", 12), per.I("minutes", 30), per.I("seconds", 15))),
+		per.V("fom", per.I("estimated-position-uncertainty", 5), per.I("multiple-navigational-units-operating", 1), per.I("aais-availability", 1)),
+		per.I("contract-number", 7))))
+	b, n, err = adsPDU(true, "aDS-report-PDU", "periodic-contract", "ic-report", "ADSReport", report)
+	if err != nil {
+		return err
+	}
+	t, err = Data(b, n)
+	return add("ADS-C periodic report", true, 0x0104, t, err, "48.1250 N", "11.5000 E", "37000 ft")
 }
 
 // addData encodes a CPDLC message, protects it and wraps it as presentation data.
