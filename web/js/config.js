@@ -363,7 +363,7 @@
       return;
     }
     id = get("data-dvdel");
-    if (id && g.confirm(DL.t("app.remove_ask", { name: id }))) save(function (c) { c.devices = remove(c.devices, id); }).then(devicesPage, devicesPage);
+    if (id && g.confirm(DL.t("app.remove_ask", { name: id }))) save(function (c) { removeDevice(c, id); }).then(devicesPage, devicesPage);
   }
 
   function newId(prefix, list) {
@@ -564,6 +564,13 @@
   // ---- wiring -----------------------------------------------------------------------------------------------------------
 
   function remove(list, id) { return (list || []).filter(function (x) { return x.id !== id; }); }
+  // removeDevice takes a receiver out and frees the channels pinned to it (the planner chooses for them again): a
+  // channel that names a receiver the file no longer has is refused.
+  function removeDevice(c, id) {
+    c.devices = remove(c.devices, id);
+    (c.channels || []).forEach(function (ch) { if (ch.device === id) delete ch.device; });
+  }
+  DL.removeDevice = removeDevice;
   function edit(list, id, fn) { (list || []).forEach(function (x) { if (x.id === id) fn(x); }); }
 
   function refresh() {

@@ -110,6 +110,11 @@ DL.deviceForm.set(rtl, "direct_sampling", pick("q"));
 eq(rtl.direct_sampling, "q", "direct sampling stored");
 DL.deviceForm.set(rtl, "direct_sampling", pick(""));
 eq("direct_sampling" in rtl, false, "automatic is not stored");
+
+// removing a receiver frees the channels pinned to it, and only those
+const two = { devices: [{ id: "a" }, { id: "b" }], channels: [{ id: "x", device: "a" }, { id: "y", device: "b" }, { id: "z" }] };
+DL.removeDevice(two, "a");
+eq(two, { devices: [{ id: "b" }], channels: [{ id: "x" }, { id: "y", device: "b" }, { id: "z" }] }, "receiver removed");
 console.log("ok");
 `
 
