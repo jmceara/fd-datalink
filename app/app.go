@@ -81,6 +81,8 @@ type Options struct {
 	// Shared lets a device of driver "shared" use a dongle the host application's other receiver holds. nil (the
 	// standalone program) means the option does not exist: separate programs cannot share a dongle.
 	Shared share.Provider
+	// External are dongles another program of the host holds (by serial): the receiver never opens them.
+	External []device.ExternalClaim
 	// Feeds are additional sources of baseband that run for the life of the receiver (a host's shared dongle).
 	Feeds []engine.Feed
 	// Aircraft is the host's aircraft data (type, operator, owner by address); nil reads the BaseStation file the
@@ -182,6 +184,7 @@ func New(o Options) (*Receiver, error) {
 		sources, probe = nativeSources(), device.USBProbe
 	}
 	r.mgr = device.New(device.Options{Sources: sources, Probe: probe})
+	r.mgr.SetExternal(o.External)
 	if r.o.Opener == nil {
 		r.o.Opener = managerOpener(r.mgr)
 	}
@@ -424,4 +427,19 @@ func (r *Receiver) Close() error {
 		r.closeCounters()
 	})
 	return err
+}
+
+// SetExternal replaces the dongles another program of the host holds. Call it again whenever they change.
+func (r *Receiver) SetExternal(claims []device.ExternalClaim) { r.mgr.SetExternal(claims) }
+
+// ConfiguredDongles lists the local dongles (driver and serial) the configuration uses, so a host can keep another
+// receiver from offering them.
+func (r *Receiver) ConfiguredDongles() []device.ExternalClaim {
+	var out []device.ExternalClaim
+	for _, d := range r.cfg.Current().Devices {
+		if d.Enabled && d.Serial != "" {
+			out = append(out, device.ExternalClaim{Driver: d.Driver, Serial: d.Serial, Index: -1})
+		}
+	}
+	return out
 }
