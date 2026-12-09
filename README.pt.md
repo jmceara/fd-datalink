@@ -102,6 +102,13 @@ usa o driver próprio (`airspyhf`); ele não tem ganho geral (`gain` fica `auto`
 Tudo isso se edita na aba **Dispositivos**, que oferece só o que o receptor faz. Com o receptor aberto, a taxa de
 amostragem é planejada entre as que ele informa.
 
+**O HFDL está a caminho.** A camada física (`hfdl/phy`) encontra e decodifica as rajadas dos oito modos (300 a 1800
+bit/s, slot simples e duplo) em todos os canais de um fluxo largo ao mesmo tempo, com um equalizador adaptativo para
+os ecos e o desvanecimento do HF. Em 25 minutos de gravações reais de três faixas (RTL-SDR e Airspy HF+), todo quadro
+que o dumphfdl decodificou saiu idêntico, e 67 quadros passaram na sequência de verificação contra 58 dele; rajadas
+sintéticas dos oito modos decodificam iguais nos dois. Os canais ainda não escolhem HFDL: a camada de enlace vem a
+seguir.
+
 ## Preparando o computador
 
 `fd-datalink setup -check` mostra o que um RTL-SDR local precisa; `sudo fd-datalink setup` instala no Linux

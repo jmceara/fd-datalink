@@ -98,6 +98,12 @@ driver (`airspyhf`); it has no overall gain (`gain` stays `auto`) and its front 
 All of it is edited in the **Devices** tab, which offers only what the receiver can do. Once the receiver is open, the
 sample rate is planned among the rates it reports.
 
+**HFDL is on its way.** Its physical layer (`hfdl/phy`) finds and decodes the bursts of all eight modes (300 to 1800
+bit/s, single and double slot) on every channel of a wideband stream at once, with an adaptive equaliser for the
+echoes and fading of HF. On 25 minutes of real recordings of three bands (RTL-SDR and Airspy HF+), every frame
+dumphfdl decoded came out identical, and 67 frames passed their check sequence against its 58; synthetic bursts of all
+eight modes decode identically in both. Channels cannot select HFDL yet: the link layer comes next.
+
 ## Preparing the computer
 
 `fd-datalink setup -check` reports what a local RTL-SDR needs; `sudo fd-datalink setup` installs it on
