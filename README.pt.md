@@ -197,8 +197,13 @@ leva cada canal; com mais de um receptor ligado, um canal sem receptor escolhido
 Nenhum dongle é usado antes de você adicioná-lo e ligá-lo (Dispositivos): detectar um nunca o tira de outro
 programa.
 
-Dispositivos lista os receptores encontrados no computador, cada um com o número de série e um botão "Usar";
-"Procurar de novo" acha o que acabou de ser conectado. Um dongle que abre mas não entrega amostras por 10 segundos
+Dispositivos lista os receptores encontrados no computador como cartões, cada um com o seu estado (em uso aqui,
+com o receptor de voz da aplicação hospedeira, compartilhado, com outro programa, desconectado, livre) e a única
+ação que oferece: "Usar no Datalink", "Liberar" ou "Compartilhar com o receptor de voz…". Nada é digitado: um dongle
+configurado é trocado por outro do mesmo tipo numa lista, e "Atualizar" acha o que acabou de ser conectado. Só um
+receptor alcançado por endereço (rtl_tcp, SpyServer, servidor SDR++, uma gravação IQ) pede um, depois de escolhido o
+tipo. Compartilhar o dongle do receptor de voz abre um diálogo que primeiro recomenda um dongle livre pelo nome, com
+o seu próprio botão "Usar este". Um dongle que abre mas não entrega amostras por 10 segundos
 aparece com erro e é aberto de novo; se continuar mudo, desconecte e conecte outra vez.
 
 ## Saídas

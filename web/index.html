@@ -8,6 +8,7 @@
 <script src="js/i18n.js" defer></script>
 <script src="js/api.js" defer></script>
 <script src="js/app.js" defer></script>
+<script src="js/devices.js" defer></script>
 <script src="js/plotview.js" defer></script>
 <script src="js/spectrum.js" defer></script>
 <script src="js/waterfall.js" defer></script>
@@ -242,17 +243,20 @@
 
   <!-- devices -->
   <section data-panel="devices" data-needs-data data-live hidden>
-    <div class="row filters" data-live-only>
-      <div class="field"><label for="dvDriver" data-i18n="dev.driver">Driver</label><select id="dvDriver"><option value="rtlsdr">RTL-SDR</option><option value="airspy">Airspy</option><option value="airspyhf">Airspy HF+</option><option value="soapy">SoapySDR</option><option value="rtltcp">rtl_tcp</option><option value="spyserver">SpyServer</option><option value="iqfile">IQ file</option><option value="shared" id="dvShared" disabled hidden data-i18n="dev.driver_shared">Shared with the voice receiver</option></select></div>
-      <div class="field grow"><label for="dvUrl" data-i18n="dev.address">Address or serial</label><input type="text" id="dvUrl" class="mono"></div>
-      <div class="field" id="dvTimeShareField" hidden><label><input type="checkbox" id="dvTimeShare"> <span data-i18n="dev.timeshare">Allow taking turns (far fewer messages)</span></label></div>
-      <button class="btn sm primary end" type="button" id="dvAdd" data-i18n="app.add">+ Add</button>
-    </div>
     <div class="card" data-live-only>
-      <div class="card-h"><h3 data-i18n="dev.found">Found on this computer</h3><span class="sp"></span><button class="btn sm" type="button" id="dvScan" data-i18n="dev.rescan">Scan again</button></div>
-      <div class="card-b"><div class="tbl-wrap"><table>
-        <thead><tr><th data-i18n="dev.model">Model</th><th data-i18n="dev.serial">Serial number</th><th data-i18n="dev.driver">Driver</th><th data-i18n="rem.state">State</th><th></th></tr></thead>
-        <tbody id="dvFound"></tbody></table></div></div>
+      <div class="card-h"><h3 data-i18n="dev.found">Found on this computer</h3><span class="pill" id="dvCount"></span><span class="sp"></span><span class="small muted" id="dvLast"></span><button class="btn sm" type="button" id="dvScan"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 11-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg> <span id="dvScanText" data-i18n="dev.rescan">Refresh</span></button></div>
+      <div class="card-b">
+        <p class="muted small" data-i18n="dev.found_help">Every receiver plugged into this computer is listed with its state: pick one with Use. Nothing is typed.</p>
+        <div class="dev-grid" id="dvFound"></div>
+      </div>
+    </div>
+    <div class="card gap-top" data-live-only>
+      <div class="card-h"><h3 data-i18n="dev.add_title">Receiver without a dongle here</h3></div>
+      <div class="card-b"><div class="row filters">
+        <div class="field"><label for="dvDriver" data-i18n="dev.type">Type</label><select id="dvDriver"><option value="" data-i18n="dev.type_pick">Choose the type…</option><option value="rtltcp">rtl_tcp</option><option value="spyserver">SpyServer</option><option value="sdrpp">SDR++ server</option><option value="iqfile" data-i18n="dev.type_file">IQ recording (file)</option><option value="shared" id="dvShared" disabled hidden data-i18n="dev.driver_shared">Shared with the voice receiver</option></select></div>
+        <div class="field grow" id="dvUrlField" hidden><label for="dvUrl" data-i18n="dev.address">Address</label><input type="text" id="dvUrl" class="mono"></div>
+        <button class="btn sm primary end" type="button" id="dvAdd" disabled data-i18n="app.add">+ Add</button>
+      </div><p class="muted small" id="dvTypeHint" data-i18n="dev.type_hint">The address field appears after choosing a type. Dongles plugged into this computer are listed above.</p></div>
     </div>
     <div class="dev gap-top" id="devList">
       <div class="card"><div class="card-h"><h3>Dongle 1</h3><span class="pill ok"><span class="dot"></span><span data-i18n="dev.shared">Shared</span></span></div><div class="card-b"><dl class="kv"><dt data-i18n="dev.model">Model</dt><dd>RTL-SDR Blog V4 · serial 00000101</dd><dt data-i18n="dev.owner">Owner</dt><dd data-i18n="dev.owner_voice">A voice receiver (the datalink uses channels of the same dongle)</dd><dt data-i18n="dev.centre">Centre</dt><dd class="mono">131.050 MHz · 2.4 MS/s</dd><dt data-i18n="dev.gain">Gain</dt><dd data-i18n="dev.gain_auto">Automatic</dd><dt class="adv">PPM</dt><dd class="adv mono">+0.4</dd></dl></div></div>
@@ -406,5 +410,10 @@
   </section>
 </main>
 <div class="toast" id="toast" role="status" hidden></div>
+<dialog class="modal" id="askDlg" aria-labelledby="askTitle">
+  <div class="card-h"><h3 id="askTitle"></h3></div>
+  <div class="card-b" id="askBody"></div>
+  <div class="foot"><button type="button" class="btn sm" id="askNo" data-i18n="app.cancel">Cancel</button><button type="button" class="btn sm" id="askAlt" hidden></button><button type="button" class="btn sm primary" id="askYes" data-i18n="app.ok">OK</button></div>
+</dialog>
 </body>
 </html>

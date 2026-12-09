@@ -184,8 +184,13 @@ confirmation; the configuration stays.
 No dongle is used until you add it and switch it on (Devices): detecting one never takes it from another
 program.
 
-Devices lists the receivers found on the computer, each with its serial number and a "Use" button; "Scan again"
-looks for one just plugged in. A dongle that opens but delivers no samples for 10 seconds is reported as an error
+Devices lists the receivers found on the computer as cards, each with its state (in use here, held by the voice
+receiver of the host application, shared, held by another program, unplugged, free) and the one thing it offers:
+"Use for Datalink", "Release" or "Share with the voice receiver…". Nothing is typed: a configured dongle is switched
+to another one of the same type from a list, and "Refresh" looks for one just plugged in. Only a receiver reached by
+an address (rtl_tcp, SpyServer, SDR++ server, an IQ recording) asks for one, after its type is chosen. Sharing the
+voice receiver's dongle opens a dialog that first recommends a free dongle by name, with its own "Use it instead"
+button. A dongle that opens but delivers no samples for 10 seconds is reported as an error
 and opened again; if it stays mute, unplug it and plug it back.
 
 Each receiver's card edits its gain (automatic or a fixed dB), frequency correction, sample rate and antenna power

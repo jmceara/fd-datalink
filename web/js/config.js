@@ -223,8 +223,9 @@
     if (NO_SETTINGS[dv.driver]) {
       return hint("dev.shared_settings") + toggle(dv, "allow_time_share", "dev.timeshare", "dev.timeshare_help", dv.allow_time_share, false);
     }
-    var file = dv.driver === "iqfile", remote = /^(rtltcp|spyserver|sdrpp)$/.test(dv.driver), where = file || remote ? "url" : "serial";
-    var out = field(dv, where, file || remote ? "dev.url" : "dev.serial", '<input type="text" class="mono"' + attrs(dv, where) + ' value="' + esc(dv[where] || "") + '">', file || remote ? "" : "dev.serial_help");
+    var file = dv.driver === "iqfile";
+    // only a receiver reached by an address has its place typed; a dongle is chosen among the ones found
+    var out = DL.devices.isRemote(dv.driver) ? field(dv, "url", "dev.url", '<input type="text" class="mono"' + attrs(dv, "url") + ' value="' + esc(dv.url || "") + '">', "") : unitField(dv);
     if (file) return out;
     var hfplus = dv.driver === "airspyhf", rtl = /^(rtlsdr|rtltcp)$/.test(dv.driver), gains = caps && caps.gains_db || [];
     var grid = hfplus ? hfPlusFields(dv) : gainFields(dv);
@@ -246,6 +247,17 @@
     if (!/^airspy(hf)?$/.test(dv.driver)) out += toggle(dv, "iq_correction", "dev.iq", "dev.iq_help", dv.iq_correction !== false, false);
     if (/^(rtlsdr|airspy|airspyhf|soapy|rtltcp)$/.test(dv.driver)) out += toggle(dv, "allow_time_share", "dev.turns", "dev.turns_help", dv.allow_time_share, false);
     return out + calibrationOf(dv);
+  }
+
+  // unitField: which dongle the entry uses, among the ones found of its driver that are free (never typed).
+  function unitField(dv) {
+    var list = DL.devices.choices(dv, found, cfg ? cfg.devices : []);
+    var opts = list.map(function (u) {
+      var text = u.name + (u.serial && u.serial !== u.name ? " · " + u.serial : "") + (u.absent ? " (" + DL.t("dev.unit_absent") + ")" : "");
+      return '<option value="' + esc(u.key) + '"' + (u.current ? " selected" : "") + ">" + esc(text) + "</option>";
+    }).join("");
+    if (!list.length) opts = '<option value="">' + esc(DL.t("dev.unit_none")) + "</option>";
+    return field(dv, "unit", "dev.unit", "<select" + attrs(dv, "unit") + (list.length > 1 ? "" : " disabled") + ">" + opts + "</select>", "dev.unit_help");
   }
 
   function calibrationOf(dv) {
@@ -285,12 +297,7 @@
   // ---- Receivers found on this computer --------------------------------------------------------------------------------
 
   var found = [];
-
-  // sameUnit: the entry names this unit (the receiver's own rule: serial, then id, key or url).
-  function sameUnit(x, u) {
-    if (x.driver && u.driver && x.driver !== u.driver) return false;
-    return !!(x.serial && u.serial === x.serial) || u.id === x.id || u.key === x.id || !!(x.url && u.id === x.url);
-  }
+  var PLACE = { rtltcp: "192.0.2.20:1234", spyserver: "spy.example:5555", sdrpp: "192.0.2.40:5259", iqfile: "recordings/capture.cu8?realtime&loop" };
 
   // entryFor is the configuration of a found unit (antenna power off). One without a serial, and any SoapySDR
   // one, keeps its driver id in url: that id is not a valid entry name.
@@ -302,20 +309,54 @@
   }
   DL.foundEntry = entryFor;
 
+  // foundList draws a card per receiver found, with its state and the one thing it offers (use, release, share).
+  var ACT = {
+    use: ["data-use", "key", "btn sm primary", "dev.use_for"], release: ["data-release", "entry", "btn sm danger", "dev.release"],
+    share: ["data-share", "key", "btn sm", "dev.share"], unshare: ["data-unshare", "entry", "btn sm", "dev.unshare"]
+  };
   function foundList() {
+    var list = cfg.devices || [], shareable = !!(DL.app.status() || {}).shared_available;
+    $("dvCount").textContent = DL.t("dev.count", { n: found.length });
     $("dvFound").innerHTML = found.map(function (u) {
-      var used = (cfg.devices || []).filter(function (x) { return sameUnit(x, u); })[0];
-      var state = u.state === "lost" ? DL.t("dev.found_lost") : u.external || u.state === "busy" ? DL.t("dev.found_busy", { owner: u.owner || "?" }) :
-        used ? DL.t("dev.found_in", { id: used.id }) : DL.t("dev.found_free");
-      var act = used || u.state === "lost" || u.external ? "" : u.duplicate ? '<span class="lost small">' + esc(DL.t("dev.found_dup")) + "</span>" :
-        '<button class="btn sm primary" type="button" data-use="' + esc(u.key) + '">' + esc(DL.t("dev.found_use")) + "</button>";
-      return "<tr><td>" + esc(u.name || u.tuner || u.id) + '</td><td class="mono">' + esc(u.serial || "—") + "</td><td>" + esc(u.driver) + "</td><td>" + esc(state) + "</td><td>" + act + "</td></tr>";
-    }).join("") || '<tr><td colspan="5" class="muted">' + esc(DL.t("dev.found_none")) + "</td></tr>";
+      var v = DL.devices.view(u, list, shareable), p = { id: v.entry, owner: u.owner || "?", name: v.name }, a = ACT[v.act];
+      var kv = "<dt>" + esc(DL.t("dev.serial")) + '</dt><dd class="mono">' + esc(u.serial || "—") + "</dd><dt>" + esc(DL.t("dev.driver")) + "</dt><dd>" + esc(u.driver) + "</dd>";
+      var foot = a ? '<button class="' + a[2] + '" type="button" ' + a[0] + '="' + esc(a[1] === "key" ? u.key : v.entry) + '">' + esc(DL.t(a[3])) + "</button>" : '<span class="small muted">' + esc(DL.t("dev.not_available")) + "</span>";
+      return '<div class="card dev-card ' + v.kind + '"><div class="dev-top"><div style="min-width:0;flex:1"><div class="dev-name">' + esc(v.name) + '</div><div class="dev-sub">' + esc(u.driver) + "</div></div>" +
+        '<span class="pill ' + v.cls + '"><span class="dot"></span><span>' + esc(DL.t(v.pill, p)) + '</span></span></div><div class="dev-body"><dl class="kv">' + kv + '</dl><p class="small muted">' + esc(DL.t(v.text, p)) + "</p></div>" +
+        '<div class="dev-foot">' + foot + "</div></div>";
+    }).join("") || '<p class="muted">' + esc(DL.t("dev.found_none")) + "</p>";
+  }
+
+  // shareAsk: sharing the voice receiver's dongle costs messages, so the dialog first names a free dongle to use
+  // instead (with its own button), and only then offers to share.
+  function shareAsk() {
+    var rec = DL.devices.recommend(found, cfg.devices || []), name = rec ? DL.devices.name(rec) : "";
+    var html = rec ? '<div class="rec-box"><b>' + esc(DL.t("dev.rec_title", { name: name, serial: rec.serial || "—" })) + '</b><br><span class="small muted">' + esc(DL.t("dev.rec_text")) + "</span></div>" :
+      '<p class="small muted">' + esc(DL.t("dev.rec_none")) + "</p>";
+    html += "<p>" + esc(DL.t("dev.share_text")) + '</p><label class="small"><input type="checkbox" id="askTurns"> ' + esc(DL.t("dev.timeshare")) + "</label>";
+    return DL.ask({ title: DL.t("dev.share_title"), body: { html: html }, yes: DL.t("dev.share_yes"), alt: rec ? DL.t("dev.rec_use", { name: name }) : "" }).then(function (a) {
+      var turns = !!($("askTurns") && $("askTurns").checked);
+      if (a === "alt" && rec) return useFound(rec.key);
+      if (a !== "yes") return null;
+      return save(function (c) {
+        var o = { id: newId("shared", c.devices || []), driver: "shared", enabled: true, sample_rate: 0, gain: "auto", ppm: 0, bias_tee: false };
+        if (turns) o.allow_time_share = true;
+        c.devices = (c.devices || []).concat([o]);
+      }).then(devicesPage, devicesPage);
+    });
+  }
+
+  // releaseAsk takes an entry out of this receiver after the operator confirms it by name.
+  function releaseAsk(id, unshare) {
+    return DL.ask({ title: DL.t(unshare ? "dev.unshare_title" : "dev.release_title"), body: DL.t(unshare ? "dev.unshare_text" : "dev.release_text", { id: id }),
+      yes: DL.t(unshare ? "dev.unshare" : "dev.release"), danger: true }).then(function (a) {
+      if (a === "yes") return save(function (c) { removeDevice(c, id); }).then(devicesPage, devicesPage);
+    });
   }
 
   function useFound(key) {
     var u = found.filter(function (x) { return x.key === key; })[0];
-    if (u) save(function (c) { c.devices = (c.devices || []).concat([entryFor(u, c.devices || [])]); }).then(devicesPage, devicesPage);
+    if (u) return save(function (c) { c.devices = (c.devices || []).concat([entryFor(u, c.devices || [])]); }).then(devicesPage, devicesPage);
   }
 
   // setDevice writes one field of the form into the device; a switch that is on by default is stored only when off.
@@ -328,7 +369,8 @@
     else if (key === "smart_gain" || key === "ppm_tracking" || key === "iq_correction") { if (v) delete x[key]; else x[key] = false; }
     else if (key.indexOf("hf_") === 0) setHFPlus(x, key, v);
     else if (key.indexOf("sp_") === 0) setSoapy(x, key, v);
-    else if (key === "serial" || key === "url" || key === "direct_sampling") { if (v) x[key] = v; else delete x[key]; }
+    else if (key === "unit") { var u = found.filter(function (f) { return f.key === v; })[0]; if (u) DL.devices.pick(x, u); }
+    else if (key === "url" || key === "direct_sampling") { if (v) x[key] = v; else delete x[key]; }
     else x[key] = v; // bias_tee, allow_time_share
   }
 
@@ -393,7 +435,7 @@
       return;
     }
     id = get("data-dvdel");
-    if (id && g.confirm(DL.t("app.remove_ask", { name: id }))) save(function (c) { removeDevice(c, id); }).then(devicesPage, devicesPage);
+    if (id) releaseAsk(id, false);
   }
 
   function newId(prefix, list) {
@@ -662,17 +704,23 @@
     settings.addEventListener("change", onField);
     dbButtons();
     eraseButton();
-    $("dvDriver").addEventListener("change", function () { $("dvTimeShareField").hidden = $("dvDriver").value !== "shared"; });
+    // the type comes first; only a receiver reached by an address then asks for it (a dongle is picked above)
+    function addRow() {
+      var driver = $("dvDriver").value, remote = DL.devices.isRemote(driver);
+      $("dvUrlField").hidden = !remote;
+      $("dvUrl").placeholder = PLACE[driver] || "";
+      $("dvTypeHint").hidden = !!driver;
+      $("dvAdd").disabled = !driver || (remote && !$("dvUrl").value.trim());
+    }
+    $("dvDriver").addEventListener("change", addRow);
+    $("dvUrl").addEventListener("input", addRow);
     $("dvAdd").addEventListener("click", function () {
       var driver = $("dvDriver").value, v = $("dvUrl").value.trim();
-      var turns = driver === "shared" && $("dvTimeShare").checked;
-      if (turns && !g.confirm(DL.t("dev.timeshare_confirm"))) return; // taking turns costs messages: never by accident
+      if (driver === "shared") { shareAsk().then(function () { $("dvDriver").value = ""; addRow(); }); return; }
+      if (!DL.devices.isRemote(driver) || !v) return;
       save(function (c) {
-        var o = { id: newId(driver === "rtlsdr" ? "dongle" : driver, c.devices || []), driver: driver, enabled: true, sample_rate: 0, gain: "auto", ppm: 0, bias_tee: false };
-        if (/^(rtltcp|spyserver|iqfile)$/.test(driver)) o.url = v; else if (v && driver !== "shared") o.serial = v;
-        if (turns) o.allow_time_share = true;
-        c.devices = (c.devices || []).concat([o]);
-      }).then(function () { $("dvUrl").value = ""; devicesPage(); }, null);
+        c.devices = (c.devices || []).concat([{ id: newId(driver, c.devices || []), driver: driver, url: v, enabled: true, sample_rate: 0, gain: "auto", ppm: 0, bias_tee: false }]);
+      }).then(function () { $("dvUrl").value = ""; $("dvDriver").value = ""; addRow(); devicesPage(); }, null);
     });
     $("devList").addEventListener("change", function (e) {
       var id = e.target.getAttribute("data-dv"), on = e.target.checked;
@@ -685,11 +733,24 @@
     });
     $("devList").addEventListener("click", deviceClicks);
     $("dvFound").addEventListener("click", function (e) {
-      var key = e.target.getAttribute("data-use");
-      if (key) useFound(key);
+      var b = e.target.closest ? e.target.closest("button") : e.target, v;
+      if (!b) return;
+      if ((v = b.getAttribute("data-use"))) useFound(v);
+      else if (b.getAttribute("data-share")) shareAsk();
+      else if ((v = b.getAttribute("data-release"))) releaseAsk(v, false);
+      else if ((v = b.getAttribute("data-unshare"))) releaseAsk(v, true);
     });
     $("dvScan").addEventListener("click", function () {
-      DL.api.post("devices/rescan", {}).then(function () { g.setTimeout(devicesPage, 1500); }, function () { /* the status poll shows it */ });
+      var btn = $("dvScan"), done = function () {
+        btn.disabled = false;
+        $("dvScanText").textContent = DL.t("dev.rescan");
+        $("dvLast").textContent = DL.t("dev.last_scan", { time: new Date().toLocaleTimeString() });
+        devicesPage();
+      };
+      btn.disabled = true;
+      $("dvScanText").textContent = DL.t("dev.scanning");
+      // the manager answers at once and lists again in the background: the next read shows what it found
+      DL.api.post("devices/rescan", {}).then(function () { g.setTimeout(done, 1500); }, done);
     });
     $("remAdd").addEventListener("click", function () { if (live) addRemote(); });
     $("rExample").addEventListener("change", function () { if (live) useExample(); });

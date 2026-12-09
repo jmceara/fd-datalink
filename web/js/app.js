@@ -116,7 +116,6 @@
     devs.forEach(function (x) { (x.shared_periods || []).forEach(function (p) { per.push(new Date(p.start).toLocaleString() + " → " + (p.end && p.end.indexOf("0001") !== 0 ? new Date(p.end).toLocaleString() : DL.t("share.now"))); }); });
     $("timeSharePeriods").hidden = !per.length;
     $("timeSharePeriods").textContent = per.length ? DL.t("share.periods", { list: per.join("; ") }) : "";
-    $("dvTimeShareField").hidden = $("dvDriver").value !== "shared";
     $("dvShared").disabled = $("dvShared").hidden = !status.shared_available; // only a host that can share offers it
     all("[data-demo-only]").forEach(function (el) { el.hidden = !status.demo; }); // what has no live source
     all("[data-live-only]").forEach(function (el) { el.hidden = !!status.demo || !status.live; }); // what the demonstration has no use for

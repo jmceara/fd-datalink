@@ -34,7 +34,7 @@ vm.createContext(win);
 win.window = win;
 DL.lsGet = () => null;
 win.acGlyphKind = () => "airliner"; win.acGlyphRotates = () => true; win.acGlyphSVG = (k, s) => "<svg data-k='" + k + "' width='" + s + "'></svg>";
-for (const f of ["pager.js", "filters.js", "messages.js", "map.js", "config.js"]) vm.runInContext(fs.readFileSync(path.join(dir, f), "utf8"), win, { filename: f });
+for (const f of ["pager.js", "filters.js", "messages.js", "map.js", "devices.js", "config.js"]) vm.runInContext(fs.readFileSync(path.join(dir, f), "utf8"), win, { filename: f });
 const eq = (a, b, what) => { if (JSON.stringify(a) !== JSON.stringify(b)) { console.error(what + ": " + JSON.stringify(a) + " != " + JSON.stringify(b)); process.exit(1); } };
 
 eq(DL.pagerPages(1, 1), [1], "one page");
@@ -146,7 +146,7 @@ func TestMessageLogicWithoutABrowser(t *testing.T) {
 		t.Skip("node is not installed")
 	}
 	dir := t.TempDir()
-	for _, name := range []string{"pager.js", "filters.js", "messages.js", "map.js", "config.js"} {
+	for _, name := range []string{"pager.js", "filters.js", "messages.js", "map.js", "devices.js", "config.js"} {
 		b, err := os.ReadFile(filepath.Join("js", name))
 		if err != nil {
 			t.Fatal(err)

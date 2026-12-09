@@ -418,3 +418,19 @@ dialog.modal .foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 14
   .msg .dir{grid-area:dir}.msg .t{grid-area:t;align-self:start}.msg .body{grid-area:body}
   .msg .q{grid-area:q;flex-direction:row;flex-wrap:wrap;justify-content:flex-start;align-items:center}
 }
+/* Devices: the receivers found on this computer, one card each, with the state and the one action it offers */
+.dev-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:12px}
+.dev-card{display:flex;flex-direction:column;min-width:0}
+.dev-card.mine{border-color:color-mix(in srgb,var(--accent) 65%,var(--border))}
+.dev-card.shared{border-color:color-mix(in srgb,var(--warn) 70%,var(--border))}
+.dev-card.busy,.dev-card.lost{opacity:.8}
+.dev-top{display:flex;gap:10px;align-items:flex-start;padding:12px 14px}
+.dev-name{font-weight:700;font-size:14px;overflow-wrap:anywhere}
+.dev-sub{font-size:12px;color:var(--text2)}
+.dev-body{padding:0 14px 10px;flex:1}
+.dev-body p{margin:8px 0 0}
+.dev-foot{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:10px 14px;border-top:1px solid var(--border)}
+.pill.acc{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
+.pill.vio{color:#a78bfa;border-color:color-mix(in srgb,#a78bfa 45%,transparent)}
+.rec-box{border:1px solid color-mix(in srgb,var(--success) 50%,var(--border));background:color-mix(in srgb,var(--success) 10%,transparent);border-radius:var(--radius);padding:9px 12px;margin-bottom:10px;font-size:13px}
+dialog.modal .card-b{font-size:13px}
