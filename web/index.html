@@ -415,5 +415,16 @@
   <div class="card-b" id="askBody"></div>
   <div class="foot"><button type="button" class="btn sm" id="askNo" data-i18n="app.cancel">Cancel</button><button type="button" class="btn sm" id="askAlt" hidden></button><button type="button" class="btn sm primary" id="askYes" data-i18n="app.ok">OK</button></div>
 </dialog>
+<dialog class="modal" id="chEditDlg" aria-labelledby="ceTitle">
+  <div class="card-h"><h3 id="ceTitle" data-i18n="ch.edit_title">Edit channel</h3></div>
+  <div class="card-b stack">
+    <div class="field"><label for="ceFreq" data-i18n="ch.freq">Frequency</label><input type="text" id="ceFreq" inputmode="decimal" autocomplete="off"><span class="hint" data-i18n="ch.edit_freq_hint">In MHz (HFDL also in kHz).</span></div>
+    <div class="field"><label for="ceMode" data-i18n="ch.mode">Mode</label><select id="ceMode"></select></div>
+    <label class="toggle" for="ceOn"><input type="checkbox" id="ceOn"><span class="tr"></span><span data-i18n="ch.enable">Channel on</span></label>
+    <div class="field"><label for="ceDev" data-i18n="ch.device">Receiver</label><select id="ceDev"></select></div>
+    <div class="parse err" id="ceErr" role="alert"></div>
+  </div>
+  <div class="foot"><button type="button" class="btn sm" id="ceCancel" data-i18n="app.cancel">Cancel</button><button type="button" class="btn sm primary" id="ceSave" data-i18n="flt.save">Save</button></div>
+</dialog>
 </body>
 </html>

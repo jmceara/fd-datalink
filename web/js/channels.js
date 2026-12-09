@@ -10,13 +10,22 @@
     return s < 90 ? DL.t("ch.ago_s", { n: s }) : DL.t("ch.ago_min", { n: Math.round(s / 60) });
   }
 
+  // actions are the pencil and the bin of a channel, on every row; the bin never deletes by itself: it asks first.
+  function actions(id, name, demo) {
+    var da = demo ? " data-demo-action" : "";
+    return '<span class="ch-act"><button class="btn sm icon" type="button" data-edit="' + esc(id) + '"' + da + ' title="' + esc(DL.t("ch.edit")) + '" aria-label="' + esc(DL.t("ch.edit_named", { name: name })) + '">' +
+      '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>' +
+      '<button class="btn sm icon" type="button" data-del="' + esc(id) + '"' + da + ' title="' + esc(DL.t("ch.remove")) + '" aria-label="' + esc(DL.t("ch.delete_named", { name: name })) + '">' +
+      '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg></button></span>';
+  }
+
   function table(data) {
     $("chTbl").innerHTML = data.channels.map(function (c) {
       var q = c.quality;
       return '<tr><td class="num"><b>' + esc(DL.num(c.freq)) + '</b> <span class="muted small">' + esc(c.network) + '</span></td><td class="small">' + esc(c.mode || "ACARS") + '</td><td class="num">' + c.per_hour + "</td>" +
         '<td><div class="qbar"><i class="a" style="width:' + q[0] + '%"></i><i class="b" style="width:' + q[1] + '%"></i><i class="c" style="width:' + q[2] + '%"></i></div></td>' +
         "<td>" + DL.bars(c.level) + '</td><td class="small muted">' + esc(ago(c.last_s)) + "</td>" +
-        '<td><label class="toggle"><input type="checkbox" checked aria-label="' + esc(DL.t("ch.enable")) + '"><span class="tr"></span></label></td></tr>';
+        '<td><label class="toggle"><input type="checkbox" checked aria-label="' + esc(DL.t("ch.enable")) + '"><span class="tr"></span></label> ' + actions("demo-" + c.freq, DL.num(c.freq), true) + "</td></tr>";
     }).join("");
   }
 
@@ -184,7 +193,7 @@
         '<td><div class="qbar"><i class="a" style="width:' + good + '%"></i><i class="b" style="width:' + fixed + '%"></i><i class="c" style="width:' + lost + '%"></i></div></td>' +
         "<td>" + lvl(last[Math.round(c.freq_hz / 1e3) / 1e3]) + '</td><td class="small muted">' + esc(lastSeen(last[Math.round(c.freq_hz / 1e3) / 1e3])) + "</td>" +
         '<td><label class="toggle"><input type="checkbox" data-ch="' + esc(c.id) + '"' + (c.enabled ? " checked" : "") + ' aria-label="' + esc(DL.t("ch.enable")) + '"><span class="tr"></span></label>' +
-        ' <button class="btn sm" type="button" data-del="' + esc(c.id) + '" aria-label="' + esc(DL.t("ch.remove")) + '">×</button></td></tr>';
+        " " + actions(c.id, DL.num((c.freq_hz / 1e6).toFixed(3))) + "</td></tr>";
     }).join("") || '<tr><td colspan="8" class="muted">' + esc(DL.t("ch.none")) + "</td></tr>";
     $("chNoHF").hidden = !chans.some(function (c) { return c.enabled && modeOf(c) === "hfdl"; }) || hasHF(devs);
   }
@@ -203,7 +212,7 @@
     return devs.some(function (dv) { return dv.enabled && HF_DRIVERS.indexOf(dv.driver) >= 0; }) ||
       (remotesCfg || []).some(function (r) { return r.enabled !== false && r.mode === "hfdl"; });
   }
-  var remotesCfg = [];
+  var remotesCfg = [], cfgChans = [], cfgDevs = [];
 
   function isHF(hz) { return hz >= 2e6 && hz <= 30e6; }
 
@@ -227,6 +236,8 @@
       modes = {};
       remotesCfg = cfg.remotes || [];
       (cfg.channels || []).forEach(function (c) { modes[c.id] = modeOf(c); });
+      cfgChans = cfg.channels || [];
+      cfgDevs = cfg.devices || [];
       tableLive(cfg.channels || [], r[1], r[2], cfg.devices || []);
       choices(cfg.channels || []);
     }, function () { /* the status poll shows the server is away */ }).then(function () {
@@ -240,17 +251,75 @@
 
   // addChannel adds a channel at the frequency (MHz as typed) and turns it on: ACARS in VHF, HFDL in HF (2 to 30 MHz;
   // a number above 1000 is read as kHz, the way HFDL frequencies are listed).
-  function addChannel(mhz) {
+  // parseFreq reads a typed frequency: {hz, hf}, or null when it is outside the VHF airband and the HF range.
+  function parseFreq(mhz) {
     var v = +String(mhz).replace(",", ".");
     if (v > 1000 && v < 30000) v /= 1000;
     var hz = Math.round(v * 1e6), hf = isHF(hz);
-    if (!hf && !(hz > 117e6 && hz < 137e6)) { DL.toast(DL.t("ch.bad_freq")); return Promise.resolve(); }
+    if (!hf && !(hz > 117e6 && hz < 137e6)) return null;
+    return { hz: hz, hf: hf };
+  }
+
+  function addChannel(mhz) {
+    var p = parseFreq(mhz);
+    if (!p) { DL.toast(DL.t("ch.bad_freq")); return Promise.resolve(); }
+    var hz = p.hz, hf = p.hf;
     return change(function (c) {
       var id = "ch-" + Math.round(hz / 1000);
       if ((c.channels || []).some(function (x) { return x.freq_hz === hz; })) return false;
       var ch = { id: id, freq_hz: hz, enabled: true };
       if (hf) ch.mode = "hfdl";
       c.channels = (c.channels || []).concat([ch]);
+    });
+  }
+
+  // askRemove is the bin: the dialog names the channel, and only its "Delete" answer changes the configuration.
+  // Resolves true when the channel was deleted. list is the configured channels (default: the last ones loaded).
+  function askRemove(id, list) {
+    var c = (list || cfgChans).filter(function (x) { return x.id === id; })[0];
+    if (!c) return Promise.resolve(false);
+    var name = (c.label ? c.label + " " : "") + DL.num((c.freq_hz / 1e6).toFixed(3)) + " MHz";
+    return DL.ask({ title: DL.t("ch.del_title", { name: name }), body: DL.t("ch.del_text", { name: name }), yes: DL.t("ch.del_yes"), danger: true }).then(function (a) {
+      if (a !== "yes") return false;
+      return change(function (cf) { cf.channels = (cf.channels || []).filter(function (x) { return x.id !== id; }); }).then(function () { return true; });
+    });
+  }
+
+  // edit opens the dialog of a channel: frequency, mode, on/off and the receiver chosen from the list.
+  function edit(id) {
+    var c = cfgChans.filter(function (x) { return x.id === id; })[0], dlg = $("chEditDlg");
+    if (!c || !dlg || !dlg.showModal) return;
+    $("ceFreq").value = DL.num((c.freq_hz / 1e6).toFixed(3));
+    $("ceErr").textContent = "";
+    modeFill(c.freq_hz, modeOf(c));
+    $("ceOn").checked = c.enabled !== false;
+    var one = cfgDevs.filter(function (x) { return x.enabled; }).length <= 1;
+    $("ceDev").innerHTML = '<option value="">' + esc(DL.t(one ? "ch.dev_auto" : "ch.dev_none")) + "</option>" + cfgDevs.map(function (x) {
+      return '<option value="' + esc(x.id) + '"' + (c.device === x.id ? " selected" : "") + ">" + esc(x.id) + "</option>";
+    }).join("");
+    dlg.setAttribute("data-id", id);
+    dlg.showModal();
+    $("ceFreq").focus();
+  }
+
+  function modeFill(hz, m) {
+    var opts = isHF(hz) ? [["hfdl", "HFDL"]] : [["acars", "ACARS"], ["vdl2", "VDL2"]];
+    $("ceMode").innerHTML = opts.map(function (o) { return '<option value="' + o[0] + '"' + (m === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("");
+  }
+
+  function editSave() {
+    var dlg = $("chEditDlg"), id = dlg.getAttribute("data-id"), p = parseFreq($("ceFreq").value);
+    if (!p) { $("ceErr").textContent = DL.t("ch.bad_freq"); return; }
+    var mode = p.hf ? "hfdl" : $("ceMode").value, on = $("ceOn").checked, dev = $("ceDev").value;
+    if ((cfgChans || []).some(function (x) { return x.id !== id && x.freq_hz === p.hz; })) { $("ceErr").textContent = DL.t("ch.dup_freq"); return; }
+    dlg.close();
+    change(function (cf) {
+      (cf.channels || []).forEach(function (x) {
+        if (x.id !== id) return;
+        x.freq_hz = p.hz; x.enabled = on;
+        if (p.hf || mode !== "acars") x.mode = mode; else delete x.mode;
+        if (dev) x.device = dev; else delete x.device;
+      });
     });
   }
 
@@ -283,10 +352,16 @@
       change(function (c) { (c.channels || []).forEach(function (x) { if (x.id === id) { if (v) x[key] = v; else delete x[key]; } }); });
     });
     $("chTbl").addEventListener("click", function (e) {
-      var id = e.target.getAttribute && e.target.getAttribute("data-del");
-      if (!id || !g.confirm(DL.t("ch.remove_ask"))) return;
-      change(function (c) { c.channels = (c.channels || []).filter(function (x) { return x.id !== id; }); });
+      var b = e.target.closest && e.target.closest("button[data-del],button[data-edit]");
+      if (!b || b.hasAttribute("data-demo-action")) return;
+      if (b.hasAttribute("data-del")) askRemove(b.getAttribute("data-del"));
+      else edit(b.getAttribute("data-edit"));
     });
+    if ($("ceSave")) {
+      $("ceSave").addEventListener("click", editSave);
+      $("ceCancel").addEventListener("click", function () { $("chEditDlg").close(); });
+      $("ceFreq").addEventListener("input", function () { var p = parseFreq($("ceFreq").value); if (p) modeFill(p.hz, $("ceMode").value); });
+    }
     $("eyeCh").addEventListener("change", function () { traces = []; drawn = ""; $("lostTbl").innerHTML = ""; $("vdlFrames").innerHTML = ""; eye(); telemetry(); });
     $("lostTbl").addEventListener("click", function (e) {
       var n = e.target.getAttribute && e.target.getAttribute("data-iq");
@@ -302,7 +377,7 @@
   DL.app.onTab(function (t) {
     if (live && t === "channels") { reload(); telemetry(); } else { g.clearTimeout(timer); g.clearTimeout(telTimer); }
   });
-  DL.channels = { add: addChannel };
+  DL.channels = { add: addChannel, edit: edit, askRemove: askRemove };
 
   DL.app.onData(function (data) {
     table(data);

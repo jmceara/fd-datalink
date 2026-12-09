@@ -434,3 +434,5 @@ dialog.modal .foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 14
 .pill.vio{color:#a78bfa;border-color:color-mix(in srgb,#a78bfa 45%,transparent)}
 .rec-box{border:1px solid color-mix(in srgb,var(--success) 50%,var(--border));background:color-mix(in srgb,var(--success) 10%,transparent);border-radius:var(--radius);padding:9px 12px;margin-bottom:10px;font-size:13px}
 dialog.modal .card-b{font-size:13px}
+.ch-act{display:inline-flex;gap:4px;vertical-align:middle}
+.ch-act .btn.icon{padding:4px 6px;line-height:0}
