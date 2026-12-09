@@ -74,4 +74,5 @@
 
   // count writes an integer with the thousands separator of the language of the page.
   DL.count = function (n) { return (+n).toLocaleString(DL.i18n.lang()); };
+  (g.AB = g.AB || {}).count = DL.count; // the plot kit's period filter writes its numbers with it
 })(window);

@@ -108,12 +108,15 @@
 
   function setupPeriod() {
     if (period) return;
-    period = DL.period.mount($("cntPeriod"), {
+    // the period filter is the plot kit's (AB.period); its heat calendar wants [{time, n}]
+    period = g.AB.period.mount($("cntPeriod"), {
       key: "dl-stats-period",
       start: function () { return cnt && cnt.start ? new Date(cnt.start) : null; },
       series: function (from, to, step) {
         if (!live()) return Promise.resolve([]);
-        return DL.api.get(DL.counters.path({ from: from, to: to }, step)).then(function (c) { return c.series || []; });
+        return DL.api.get(DL.counters.path({ from: from, to: to }, step)).then(function (c) {
+          return (c.series || []).map(function (x) { return { time: x.time, n: x.messages }; });
+        });
       },
       onChange: loadCounters
     });
