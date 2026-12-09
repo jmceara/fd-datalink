@@ -32,7 +32,9 @@ DL.app = { onData() {}, onStatus() {}, onTab() {}, locked: () => false, tab: () 
 win.document.addEventListener = () => {};
 vm.createContext(win);
 win.window = win;
-for (const f of ["pager.js", "messages.js", "map.js", "config.js"]) vm.runInContext(fs.readFileSync(path.join(dir, f), "utf8"), win, { filename: f });
+DL.lsGet = () => null;
+win.acGlyphKind = () => "airliner"; win.acGlyphRotates = () => true; win.acGlyphSVG = (k, s) => "<svg data-k='" + k + "' width='" + s + "'></svg>";
+for (const f of ["pager.js", "filters.js", "messages.js", "map.js", "config.js"]) vm.runInContext(fs.readFileSync(path.join(dir, f), "utf8"), win, { filename: f });
 const eq = (a, b, what) => { if (JSON.stringify(a) !== JSON.stringify(b)) { console.error(what + ": " + JSON.stringify(a) + " != " + JSON.stringify(b)); process.exit(1); } };
 
 eq(DL.pagerPages(1, 1), [1], "one page");
@@ -41,17 +43,17 @@ eq(DL.pagerPages(65, 3), [1, 2, 3, 4, 0, 65], "third of 65");
 eq(DL.pagerPages(65, 65), [1, 0, 64, 65], "last of 65");
 eq(DL.pagerPages(5, 3), [1, 2, 3, 4, 5], "all shown");
 
-const none = { q: "", cat: "", hide: false, dir: "all" };
-eq(DL.messages.query(0, 20, none), "messages?limit=20&offset=0&lang=pt", "plain query");
-eq(DL.messages.query(40, 50, { q: "PR AB&C", cat: "", hide: true, dir: "up" }),
+const st = (q) => { const s = DL.filters.blank(); Object.assign(s.q, q); return s; };
+eq(DL.messages.query(0, 20, st({ hideSq: false })), "messages?limit=20&offset=0&lang=pt", "plain query");
+eq(DL.messages.query(40, 50, st({ text: "PR AB&C", dir: "up" })),
   "messages?limit=50&offset=40&lang=pt&filter_text=PR%20AB%26C&filter_not_category=link&filter_direction=uplink", "filtered query");
-eq(DL.messages.query(0, 100, { q: "", cat: "weather", hide: true, dir: "dn" }),
+eq(DL.messages.query(0, 100, st({ cat: "weather", dir: "dn" })),
   "messages?limit=100&offset=0&lang=pt&filter_category=weather&filter_direction=downlink", "category wins over hide");
 
 const m = DL.messages.fromAPI({ id: 5, time: "2026-12-06T14:00:00Z", direction: "downlink", registration: "PR-AAA", flight: "G31", label: "H1",
   freq_mhz: 131.55, level_db: -15, corrected: 2, category: "position", text: "x", station: "", country: { iso: "BR", name: "Brasil" },
   position: { lat: -23.43, lon: -46.47, alt_ft: 35000 }, weather: [] });
-eq([m.dir, m.cls, m.level, m.freq, m.operator, m.remote], ["dn", "pos", 4, "131.550", "Brasil", false], "fromAPI");
+eq([m.dir, m.cls, m.level, m.freq, m.operator, m.remote, m.country, m.levelDb, m.ts], ["dn", "pos", 4, "131.550", "Brasil", false, "BR", -15, Date.parse("2026-12-06T14:00:00Z")], "fromAPI");
 eq(m.decoded[0][0], "position", "position decoded first");
 eq(m.decoded[1], ["alt", "35000 ft"], "altitude");
 
@@ -77,6 +79,26 @@ const wrap = DL.map.tilesFor(-300, 0, 800, 100, 2);
 eq(wrap[0].x, 2, "x wraps around the world");
 eq(DL.map.fitZoom([{ lat: -23.4, lon: -46.4 }, { lat: -22.9, lon: -43.2 }]) > 5, true, "a close pair zooms in");
 eq(DL.map.fitZoom([{ lat: -60, lon: -170 }, { lat: 60, lon: 170 }]), 2, "the whole world stays at the minimum");
+
+// the map: marker size follows the zoom as on the host's map, the course points from the older position to the newer
+eq([DL.map.iconScale(2), DL.map.iconScale(4), DL.map.iconScale(8), DL.map.iconScale(12), DL.map.iconScale(16)], [20, 22, 33, 44, 44], "icon scale");
+eq(Math.round(DL.map.bearing({ lat: 0, lon: 0 }, { lat: 1, lon: 0 })), 0, "north");
+eq(Math.round(DL.map.bearing({ lat: 0, lon: 0 }, { lat: 0, lon: 1 })), 90, "east");
+eq(DL.map.bearing({ lat: 1, lon: 1 }, { lat: 1, lon: 1 }), null, "no course without movement");
+const mk = DL.map.markerHTML({ reg: "PR-XBA", flight: "LA3301", source: "adsc", track: 45 }, 10, 20, 30, false);
+eq([mk.includes('class="ac-marker"'), mk.includes("rotate(45deg)"), mk.includes("data-k='airliner'"), mk.includes('class="ac-label"'), mk.includes("--ring:#a78bfa")], [true, true, true, true, true], "marker");
+// the card: hover shows, leaving hides, a click pins, a second click or a click outside closes, hover never steals a pinned card
+const c0 = { reg: "", pinned: false }, card = DL.map.card;
+eq(card(c0, "enter", "A"), { reg: "A", pinned: false }, "hover");
+eq(card({ reg: "A", pinned: false }, "leave", "A"), c0, "leave");
+eq(card({ reg: "A", pinned: false }, "click", "A"), { reg: "A", pinned: true }, "click pins");
+eq(card({ reg: "A", pinned: true }, "leave", "A"), { reg: "A", pinned: true }, "pinned stays");
+eq(card({ reg: "A", pinned: true }, "enter", "B"), { reg: "A", pinned: true }, "hover does not steal");
+eq(card({ reg: "A", pinned: true }, "click", "B"), { reg: "B", pinned: true }, "click another");
+eq(card({ reg: "A", pinned: true }, "click", "A"), c0, "click again closes");
+eq(card({ reg: "A", pinned: true }, "outside", ""), c0, "outside closes");
+const pop = DL.map.popupHTML({ reg: "PR-XBA", flight: "LA3301", alt: 35000, level: -14.2, country: { iso: "BR", name: "Brasil" }, source: "adsc", label: "H1", clock: "14:00:00", mode: "acars", freq: "131.550", count: 3 }, true);
+eq([pop.includes("<b>LA3301</b>"), pop.includes("map.p_pinned"), pop.includes(DL.count(35000) + " ft"), pop.includes("-14.2 dB"), pop.includes('class="flag">BR'), pop.includes("map.l_adsc"), pop.includes("ACARS 131.550")], [true, true, true, true, true, true, true], "card lines");
 
 // the configuration pages: key paths and the OpenWebRX link
 const doc = { a: { b: 1 } };
@@ -124,7 +146,7 @@ func TestMessageLogicWithoutABrowser(t *testing.T) {
 		t.Skip("node is not installed")
 	}
 	dir := t.TempDir()
-	for _, name := range []string{"pager.js", "messages.js", "map.js", "config.js"} {
+	for _, name := range []string{"pager.js", "filters.js", "messages.js", "map.js", "config.js"} {
 		b, err := os.ReadFile(filepath.Join("js", name))
 		if err != nil {
 			t.Fatal(err)

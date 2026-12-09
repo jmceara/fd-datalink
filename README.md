@@ -38,6 +38,21 @@ The map can also work with no internet: choose "Offline file (PMTiles)" in Setti
 `map.file` = the archive, relative to the configuration file). The archive must hold raster tiles (png, jpeg or
 webp); vector archives are refused. No map data comes with the program: check the licence of the data you use.
 
+The Messages page takes the whole width of the window. Quick filters cover the common fields (search, mode,
+direction, type, label, channel, CRC, time, with position, hide squitters) and the advanced filter builds compound
+conditions: groups of conditions joined by AND or OR, groups joined by AND or OR, over registration, flight, label,
+text, type, mode, direction, channel, CRC state, position, signal, blocks, ICAO address, country and remote receiver.
+The server applies them (`GET /api/messages?filter=` with the conditions as JSON, next to the simple `filter_*`
+parameters), so paging stays right. Filters can be saved by name, in this browser only: nothing is sent to the
+receiver and a saved filter never becomes an alert. A click on the registration, label or channel of a message adds
+it to the filters.
+
+On the Map, aircraft are drawn as coloured top-down silhouettes rotated by the course flown, with the callsign under
+them and a ring in the colour of the position source; the drawings are embedded in the program. Pointing at an
+aircraft shows its card (altitude, signal, country, registration and type, position source, last message); a click
+keeps it open, which is how it works on a touch screen, and a click on the same aircraft or anywhere outside closes
+it. The legend floats over the map and can be hidden.
+
 In advanced mode the Channels page shows how well a channel is received: the eye diagram of its last block, the
 carrier frequency error in Hz and ppm, and the blocks whose check did not close, each downloadable as IQ (cf32,
 12 kHz). The demodulator records this only while the page asks for it (`GET /api/channels/{id}/eye`, `/lost` and

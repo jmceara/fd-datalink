@@ -243,6 +243,11 @@ func (h *handler) messageQuery(r *http.Request) (store.Query, bool) {
 	case "downlink":
 		q.Direction = message.DirDownlink
 	}
+	f, err := store.ParseFilter(v.Get("filter"))
+	if err != nil {
+		return q, false
+	}
+	q.Filter = f
 	q.Offset, q.Limit = paging(r)
 	return q, true
 }
@@ -251,7 +256,11 @@ func (h *handler) messages(w http.ResponseWriter, r *http.Request) {
 	if !h.needStore(w) {
 		return
 	}
-	q, _ := h.messageQuery(r)
+	q, ok := h.messageQuery(r)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "bad_filter", "the filter cannot be read")
+		return
+	}
 	pg, err := h.o.Store.Query(q)
 	if err != nil {
 		h.storeError(w, err)

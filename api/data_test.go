@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -116,6 +117,27 @@ func TestMessageFiltersAndDecodedParts(t *testing.T) {
 	}
 	if s, _ := get[list[messageJSON]](t, h, "/api/messages?since="+d0.Add(25*time.Second).Format(time.RFC3339)); s.Total != 5 {
 		t.Fatalf("since: %d", s.Total)
+	}
+}
+
+// The compound filter of the interface (quick filters and the filter builder) travels as JSON in one parameter and
+// is applied by the store, so paging stays right; a tree the store cannot run is a 400 and never an unfiltered page.
+func TestMessagesTakeTheCompoundFilter(t *testing.T) {
+	h, _, _ := live(t, 30, nil)
+	tree := `{"logic":"or","items":[{"field":"reg","op":"eq","value":"pr-aaa"},{"field":"text","op":"contains","value":"hello"}]}`
+	p, code := get[list[messageJSON]](t, h, "/api/messages?limit=5&filter="+url.QueryEscape(tree))
+	if code != 200 || p.Total != 20 || p.Count != 5 {
+		t.Fatalf("%d %+v", code, p)
+	}
+	both := `{"items":[{"field":"freq","op":"eqn","value":"131.550"},{"field":"mode","op":"eq","value":"acars"},{"field":"dir","op":"neq","value":"up"}]}`
+	if b, _ := get[list[messageJSON]](t, h, "/api/messages?filter_registration=PT-BBB&filter="+url.QueryEscape(both)); b.Total != 10 {
+		t.Fatalf("with the simple filters: %d", b.Total)
+	}
+	for _, bad := range []string{`{`, `{"field":"secret","op":"eq","value":"x"}`, `{"field":"level","op":"gt","value":"x"}`} {
+		rec := call(t, h, "GET", "/api/messages?filter="+url.QueryEscape(bad), "")
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "bad_filter") {
+			t.Errorf("%s = %d %s", bad, rec.Code, rec.Body)
+		}
 	}
 }
 

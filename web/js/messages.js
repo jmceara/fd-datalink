@@ -4,20 +4,24 @@
  * new example message arrives every few seconds). Otherwise every page is asked of the server: GET /api/messages with
  * limit, offset and the filters (nothing is cut in the browser), and GET /api/ws/messages pushes the finished
  * messages: on page 1 they join the list, on any other page they are only counted ("N new") so the list never moves
- * under the reader's hand. */
+ * under the reader's hand.
+ *
+ * Filters: the quick filters (one row of fields), the filter builder (groups of conditions, as the Flights tab of the host
+ * application) and the filters saved in this browser; the engine is js/filters.js. */
 (function (g) {
   "use strict";
   var DL = g.DL, d = g.document;
   var NEW_EVERY_MS = 4000, TYPING_MS = 300, STATS_MS = 10000;
 
   // what the demonstration data calls a category -> the API's
+  var F = DL.filters;
   var DEMO_CAT = { pos: "position", wx: "weather", text: "company", sys: "engine" };
   var CLS = { position: "pos", atc: "atc", link: "sq" };
 
   var src = null;        // "demo" or "live"
   var demoAll = [], labels = {};
   var rows = [], total = 0, offset = 0, pg = null;
-  var dir = "all", sel = null, paused = false, fresh = 0, loadSeq = 0, typing = 0;
+  var st = null, sel = null, paused = false, fresh = 0, loadSeq = 0, typing = 0;
   var pushHooks = [];
   var clock = 0, seq = 0, nextId = 1, socket = null, retry = 0, retryTimer = 0, statsTimer = 0;
 
@@ -72,7 +76,8 @@
     // the aircraft data (a host's, or a BaseStation file) names the type, the operator and the owner
     var ac = a.aircraft || {};
     return {
-      id: a.id, time: clockOf(a.time), dir: a.direction === "uplink" ? "up" : "dn", reg: a.registration || ac.registration || a.icao || "", flight: a.flight,
+      id: a.id, time: clockOf(a.time), ts: Date.parse(a.time), mode: a.mode, addr: a.icao || "", country: a.country ? a.country.iso || "" : "",
+      levelDb: a.level_db, blocks: a.blocks, dir: a.direction === "uplink" ? "up" : "dn", reg: a.registration || ac.registration || a.icao || "", flight: a.flight,
       operator: ac.operator || (a.country ? a.country.name : ""), type: ac.type_code || ac.type || "", owner: ac.owner || "",
       label: a.label || a.app || "", sublabel: a.sublabel, freq: a.freq_mhz.toFixed(3), pretty: a.pretty || "",
       level: bars(a.level_db), fixed: a.corrected, icao: "", cat: cat, cls: CLS[cat] || "", text: a.text,
@@ -83,20 +88,26 @@
 
   function fromDemo(m) {
     var cat = DEMO_CAT[m.cat] || m.cat || "other";
-    return Object.assign({}, m, { cat: cat, cls: labels[m.label] || "", weather: [], api: null });
+    return Object.assign({}, m, { cat: cat, cls: labels[m.label] || "", weather: [], api: null, mode: m.mode || "acars", levelDb: m.level, blocks: m.blocks || 1 });
   }
 
   // ---- list ------------------------------------------------------------------------------------------------------
 
+  // row is one message in four columns: time | direction | two lines of text (who, label and type; registration and the
+  // text on one line) | badges. Every text cell shrinks and ends in an ellipsis, so nothing overlaps at any width.
   function row(m) {
-    var who = m.flight || (m.cat === "link" ? DL.t("msg.ground") : "");
+    var who = m.flight || m.reg || (m.cat === "link" ? DL.t("msg.ground") : "—");
+    var sub = [m.flight ? m.reg : "", m.type, m.operator].filter(Boolean).join(" · ");
+    var mode = m.mode && m.mode !== "unknown" ? String(m.mode).toUpperCase() + " " : "";
     return '<div class="msg' + (m === sel ? " sel" : "") + (m.fresh ? " new" : "") + '" data-id="' + m.id + '" tabindex="0">' +
       '<span class="t">' + esc(m.time) + '</span><span class="dir ' + m.dir + '">' + (m.dir === "dn" ? "↓" : "↑") + "</span>" +
-      '<span class="who"><b>' + esc(m.reg || "—") + "</b><span>" + esc(who) + (m.operator ? " · " + esc(m.operator) : "") + "</span></span>" +
-      '<span class="body"><span class="lbl">' + tag(m) + " " + esc(m.desc || name(m.label)) + ' <span class="mono">· ' + esc(DL.num(m.freq)) + "</span></span>" +
-      '<span class="txt">' + (m.text ? esc(m.text) : '<span class="muted">' + esc(DL.t("msg.no_text")) + "</span>") + "</span></span>" +
-      '<span class="q">' + DL.bars(m.level) + (m.fixed ? '<span class="chip fix">' + esc(DL.t("msg.fixed", { n: m.fixed })) + "</span>" : "") +
-      (m.icao ? '<span class="chip adsb">ADS-B</span>' : "") + (m.remote ? '<span class="chip" title="' + esc(m.site || "") + '">' + esc(DL.t("msg.remote")) + (m.site ? " · " + esc(m.site) : "") + "</span>" : "") + "</span></div>";
+      '<span class="body"><span class="l1"><b>' + esc(who) + "</b>" + tag(m) + '<span class="ty">' + esc(m.desc || name(m.label)) + "</span>" +
+      (m.position ? '<span class="chip pos">' + esc(DL.t("msg.pos")) + "</span>" : "") + "</span>" +
+      '<span class="l2">' + (sub ? '<span class="rg">' + esc(sub) + "</span>" : "") + '<span class="x">' + (m.text ? esc(m.text) : '<i class="muted">' + esc(DL.t("msg.no_text")) + "</i>") + "</span></span></span>" +
+      '<span class="q"><span class="chip">' + esc(mode + DL.num(m.freq)) + "</span>" +
+      (m.fixed ? '<span class="chip fix">' + esc(DL.t("msg.fixed", { n: m.fixed })) + "</span>" : '<span class="chip ok">' + esc(DL.t("msg.crc_ok")) + "</span>") +
+      '<span class="qx">' + DL.bars(m.level) + (m.icao ? '<span class="chip adsb">ADS-B</span>' : "") +
+      (m.remote ? '<span class="chip" title="' + esc(m.site || "") + '">' + esc(DL.t("msg.remote")) + "</span>" : "") + "</span></span></div>";
   }
 
   function renderList() {
@@ -106,6 +117,18 @@
     bar.hidden = !fresh;
     if (fresh) bar.textContent = DL.t("msg.newbar", { n: DL.count(fresh) });
     pg.set(total, offset);
+    renderRes();
+  }
+
+  // ---- the result bar: count and active filters ------------------------------------------------------------------
+
+  function renderRes() {
+    var c = F.chips(st);
+    $("msgRes").innerHTML = '<span class="count">' + esc(DL.count(total)) + '</span><span class="muted">' + esc(DL.t("flt.messages")) + "</span>" +
+      (c.length ? '<span class="chips">' + c.map(function (x) {
+        return '<span class="chip on">' + esc(x[1]) + '<button type="button" data-unchip="' + esc(x[0]) + '" aria-label="' + esc(DL.t("flt.remove")) + '">×</button></span>';
+      }).join("") + '</span><button class="btn sm" type="button" data-unchip="*">' + esc(DL.t("flt.clear_all")) + "</button>"
+        : '<span class="muted small">' + esc(DL.t("flt.none")) + "</span>");
   }
 
   // ---- the detail --------------------------------------------------------------------------------------------------
@@ -200,8 +223,9 @@
       : '<span class="chip ok">' + esc(DL.t("msg.crc_ok")) + "</span>") + (m.api && m.api.incomplete ? ' <span class="chip fix">' + esc(DL.t("msg.incomplete")) + "</span>" : "");
     var facts = '<div class="sec"><h4>' + esc(DL.t("det.message")) + '</h4><dl class="kv">' +
       kv("det.direction", esc(DL.t(m.dir === "dn" ? "det.down" : "det.up"))) +
-      kv("det.label", tag(m) + " " + esc(m.desc || name(m.label)) + (m.sublabel ? " · " + esc(DL.t("det.sublabel", { s: m.sublabel })) : "")) +
-      kv("det.channel", '<span class="mono">' + esc(DL.num(m.freq)) + " MHz · " + esc(m.time) + "</span>") +
+      (m.reg ? kv("det.registration", clickval("text", m.reg, esc(m.reg))) : "") +
+      kv("det.label", clickval("label", m.label, tag(m)) + " " + esc(m.desc || name(m.label)) + (m.sublabel ? " · " + esc(DL.t("det.sublabel", { s: m.sublabel })) : "")) +
+      kv("det.channel", clickval("ch", m.freq, '<span class="mono">' + esc(DL.num(m.freq)) + " MHz</span>") + ' <span class="mono">· ' + esc(m.time) + "</span>") +
       kv("det.reception", reception) +
       kv("det.technical", '<span class="mono small">' + esc(technical(m)) + "</span>", true) + "</dl></div>";
     var decoded = "";
@@ -222,10 +246,16 @@
     }
     // an embedded XML document or JSON value is shown laid out for reading; the copy button keeps the text as received
     var raw = '<div class="sec"><h4>' + esc(DL.t("det.raw")) + '</h4><pre class="raw">' + esc(m.pretty || m.text || DL.t("msg.empty_body")) + "</pre></div>";
-    $("detail").innerHTML = head + '<div class="card-b">' + who + facts + decoded + weather + place + raw + "</div>";
+    $("detail").innerHTML = head + '<div class="card-b">' + who + facts + decoded + weather + place + raw +
+      '<p class="small muted gap-top">' + esc(DL.t("flt.click_hint")) + "</p></div>";
     $("copyBtn").addEventListener("click", function () {
       if (g.navigator.clipboard) g.navigator.clipboard.writeText(JSON.stringify(m.api || m)).then(function () { DL.toast(DL.t("det.copied")); }, function () {});
     });
+  }
+
+  // clickval is a value of the detail that adds itself to the quick filters when clicked.
+  function clickval(k, v, html) {
+    return v ? '<span class="clickval" role="button" tabindex="0" data-qset="' + k + '" data-v="' + esc(v) + '" title="' + esc(DL.t("flt.click_title")) + '">' + html + "</span>" : html;
   }
 
   function pick(e) {
@@ -239,40 +269,155 @@
 
   // ---- filters ----------------------------------------------------------------------------------------------------
 
-  function filters() {
-    return { q: $("q").value.trim(), cat: $("cat").value, hide: $("hideSq").checked, dir: dir };
-  }
-
   // matches says whether a message passes the filters (the demonstration list and the pushed messages use it; the server
   // applies the same filters to the pages it sends).
-  function matches(m, f) {
-    if (f.hide && m.cat === "link") return false;
-    if (f.dir !== "all" && m.dir !== f.dir) return false;
-    if (f.cat && m.cat !== f.cat) return false;
-    return !f.q || (m.reg + " " + m.flight + " " + m.text).toUpperCase().indexOf(f.q.toUpperCase()) >= 0;
+  function matches(m, f) { return F.matches(m, f || st); }
+
+  function query(off, lim, f) { return F.query(off, lim, f || st, DL.i18n.lang()); }
+
+  // changed keeps the filter for the next visit and asks for page 1.
+  function changed() {
+    F.storeCurrent(st);
+    syncInputs();
+    reload();
   }
 
-  function query(off, lim, f) {
-    var p = ["limit=" + lim, "offset=" + off, "lang=" + DL.i18n.lang()];
-    if (f.q) p.push("filter_text=" + encodeURIComponent(f.q));
-    if (f.cat) p.push("filter_category=" + f.cat);
-    else if (f.hide) p.push("filter_not_category=link");
-    if (f.dir !== "all") p.push("filter_direction=" + (f.dir === "up" ? "uplink" : "downlink"));
-    return "messages?" + p.join("&");
+  // syncInputs writes the filter into the fields (after a saved filter is loaded, a chip removed, a value clicked).
+  function syncInputs() {
+    var q = st.q;
+    $("q").value = q.text;
+    $("cat").value = q.cat;
+    $("fLabel").value = q.label;
+    channelOptions();
+    $("fCh").value = q.ch;
+    $("fCrc").value = q.crc;
+    $("fTime").value = q.time;
+    $("fFrom").value = q.tFrom;
+    $("fTo").value = q.tTo;
+    DL.all("[data-trange]").forEach(function (el) { el.hidden = q.time !== "custom"; });
+    $("fPos").checked = q.pos;
+    $("hideSq").checked = q.hideSq;
+    DL.all("[data-dir]").forEach(function (x) { x.setAttribute("aria-pressed", String(x.getAttribute("data-dir") === q.dir)); });
+    DL.all("[data-mode]").forEach(function (x) { x.setAttribute("aria-pressed", String(q.modes.indexOf(x.getAttribute("data-mode")) >= 0)); });
+    $("advBtn").setAttribute("aria-pressed", String(st.adv));
+    $("advOn").hidden = !(st.adv && F.builderActive(st.builder));
+    renderBuilder();
+  }
+
+  // ---- channel choices: the channels of the configuration (or of the demonstration) -----------------------------
+
+  var channels = [];
+  function channelOptions() {
+    var sel = $("fCh"), list = channels.slice();
+    if (st.q.ch && list.indexOf(st.q.ch) < 0) list.push(st.q.ch);
+    var html = '<option value="">' + esc(DL.t("flt.all_ch")) + "</option>" + list.map(function (f) { return '<option value="' + esc(f) + '">' + esc(DL.num(f)) + " MHz</option>"; }).join("");
+    if (sel.innerHTML !== html) sel.innerHTML = html;
+  }
+  function loadChannels() {
+    DL.api.get("config").then(function (c) {
+      channels = (c.channels || []).map(function (x) { return (x.freq_hz / 1e6).toFixed(3); }).filter(function (f, i, a) { return a.indexOf(f) === i; }).sort();
+      channelOptions();
+      $("fCh").value = st.q.ch;
+    }, function () { /* no list: the current value stays */ });
+  }
+
+  // ---- the filter builder ----------------------------------------------------------------------------------------
+
+  function opts(list, cur) {
+    return list.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(cur) ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("");
+  }
+  function logicSel(path, cur) {
+    return '<select class="sel sm" data-b="' + path + '" aria-label="' + esc(DL.t("flt.logic")) + '">' + opts([["and", DL.t("flt.and")], ["or", DL.t("flt.or")]], cur) + "</select>";
+  }
+
+  function condRow(c, gi, ci, gr) {
+    var f = F.fdef(c.field), p = "c." + gi + "." + ci, h = '<div class="adv-cond"><span class="logic-pill">' + esc(ci === 0 ? DL.t("flt.if") : DL.t(gr.logic === "or" ? "flt.or" : "flt.and")) + "</span>" +
+      '<select class="f" data-b="' + p + '.field" aria-label="' + esc(DL.t("flt.field")) + '">' + opts(F.FIELDS.map(function (x) { return [x.key, F.fieldName(x.key)]; }), c.field) + "</select>" +
+      '<select class="o" data-b="' + p + '.op" aria-label="' + esc(DL.t("flt.operator")) + '">' + opts(F.OPS[f.type].map(function (o) { return [o, F.opName(o)]; }), c.op) + "</select>";
+    if (F.NOVALUE.indexOf(c.op) >= 0) h += '<span class="v muted small"><i>' + esc(DL.t("flt.no_value")) + "</i></span>";
+    else if (c.op === "between") {
+      h += '<span class="v between"><input type="number" step="any" data-b="' + p + '.min" value="' + esc(c.min) + '" placeholder="' + esc(DL.t("flt.min")) + '" aria-label="' + esc(DL.t("flt.min")) + '">' +
+        '<input type="number" step="any" data-b="' + p + '.max" value="' + esc(c.max) + '" placeholder="' + esc(DL.t("flt.max")) + '" aria-label="' + esc(DL.t("flt.max")) + '"></span>';
+    } else if (f.type === "enum") {
+      h += '<select class="v" data-b="' + p + '.value" aria-label="' + esc(DL.t("flt.value")) + '"><option value="">' + esc(DL.t("flt.choose")) + "</option>" +
+        opts(f.values.map(function (v) { return [v, F.valueName(c.field, v)]; }), c.value) + "</select>";
+    } else {
+      h += '<input class="v" type="' + (f.type === "num" ? "number" : "text") + '"' + (f.type === "num" ? ' step="any"' : "") + ' data-b="' + p + '.value" value="' + esc(c.value) +
+        '" placeholder="' + esc(DL.t("flt.value")) + '" aria-label="' + esc(DL.t("flt.value")) + '">';
+    }
+    return h + (gr.conds.length > 1 ? '<button class="btn sm danger" type="button" data-bact="delcond" data-g="' + gi + '" data-c="' + ci + '" aria-label="' + esc(DL.t("flt.remove")) + '">×</button>' : "") + "</div>";
+  }
+
+  function renderBuilder() {
+    var box = $("advBar");
+    box.hidden = !st.adv;
+    if (!st.adv) { box.innerHTML = ""; return; }
+    var b = st.builder, h = "";
+    if (b.groups.length > 1) h += '<div class="row small adv-head"><span class="muted">' + esc(DL.t("flt.groups_by")) + "</span>" + logicSel("logic", b.logic) + "</div>";
+    b.groups.forEach(function (gr, gi) {
+      h += '<div class="adv-filter-group"><div class="row small adv-head"><span class="muted">' + esc(DL.t("flt.group", { n: gi + 1 })) + "</span>" + logicSel("g." + gi + ".logic", gr.logic) +
+        '<span class="sp"></span>' + (b.groups.length > 1 ? '<button class="btn sm danger" type="button" data-bact="delgroup" data-g="' + gi + '">' + esc(DL.t("flt.del_group")) + "</button>" : "") + "</div>";
+      gr.conds.forEach(function (c, ci) { h += condRow(c, gi, ci, gr); });
+      h += '<button class="btn sm" type="button" data-bact="addcond" data-g="' + gi + '">' + esc(DL.t("flt.add_cond")) + "</button></div>";
+    });
+    h += '<div class="row"><button class="btn sm" type="button" data-bact="addgroup">' + esc(DL.t("flt.add_group")) + "</button>" +
+      (F.builderActive(b) ? '<button class="btn sm" type="button" data-bact="clear">' + esc(DL.t("flt.clear")) + "</button>" : "") +
+      '<span class="sp"></span><span class="small muted">' + esc(DL.t("flt.builder_note")) + "</span></div>";
+    box.innerHTML = h;
+  }
+
+  // builderSet writes one value of the builder; a new field or operator redraws the row (other inputs, other choices).
+  function builderSet(path, v) {
+    var parts = path.split("."), b = st.builder;
+    if (parts[0] === "logic") { b.logic = v; return true; }
+    var gr = b.groups[+parts[1]];
+    if (!gr) return false;
+    if (parts[0] === "g") { gr.logic = v; return true; }
+    var c = gr.conds[+parts[2]], k = parts[3];
+    if (!c) return false;
+    if (k === "field") { gr.conds[+parts[2]] = F.blankCond(v); return true; }
+    c[k] = v;
+    if (k === "op") { c.value = c.min = c.max = ""; return true; }
+    return false;
+  }
+
+  function builderAction(act, gi, ci) {
+    var b = st.builder;
+    if (act === "addcond") b.groups[gi].conds.push(F.blankCond());
+    else if (act === "delcond") b.groups[gi].conds.splice(ci, 1);
+    else if (act === "addgroup") b.groups.push(F.blankGroup());
+    else if (act === "delgroup") b.groups.splice(gi, 1);
+    else if (act === "clear") st.builder = F.blankBuilder();
+  }
+
+  // ---- saved filters ---------------------------------------------------------------------------------------------
+
+  function renderSaved() {
+    var list = F.savedList();
+    $("savedCount").textContent = String(list.length);
+    $("savedList").innerHTML = list.length ? list.map(function (x, i) {
+      return '<div class="row saved-it"><button class="it" type="button" data-sload="' + i + '">' + esc(x.name) + '</button><button class="btn sm danger" type="button" data-sdel="' + i + '" aria-label="' + esc(DL.t("flt.saved_del", { n: x.name })) + '">×</button></div>';
+    }).join("") : '<div class="small muted saved-none">' + esc(DL.t("flt.saved_none")) + "</div>";
+  }
+
+  function savedOpen(on) {
+    $("savedPop").hidden = !on;
+    $("savedBtn").setAttribute("aria-expanded", String(on));
+    if (on) renderSaved();
   }
 
   // load shows the page at off; an answer that arrives after a newer request is dropped.
   function load(off) {
     var n = ++loadSeq, lim = pg.limit();
     if (src === "demo") {
-      var all = demoAll.filter(function (m) { return matches(m, filters()); });
+      var all = demoAll.filter(function (m) { return matches(m); });
       total = all.length;
       offset = Math.min(off, Math.max(0, Math.floor((total - 1) / lim) * lim));
       rows = all.slice(offset, offset + lim);
       finish();
       return Promise.resolve();
     }
-    return DL.api.get(query(off, lim, filters())).then(function (r) {
+    return DL.api.get(query(off, lim)).then(function (r) {
       if (n !== loadSeq) return;
       total = r.total;
       offset = r.offset;
@@ -313,7 +458,7 @@
   function onPush(a) {
     var m = fromAPI(a);
     pushHooks.forEach(function (fn) { fn(m); });
-    if (!matches(m, filters())) return;
+    if (!matches(m)) return;
     total++;
     if (offset === 0 && !paused) {
       rows.unshift(m);
@@ -364,7 +509,7 @@
     var m = Object.assign({}, samples[seq++ % samples.length], { id: nextId++, time: hhmmss(clock), fresh: true });
     demoAll.unshift(m);
     if (demoAll.length > 200) demoAll.pop();
-    if (offset === 0) load(0); else { if (matches(m, filters())) fresh++; renderList(); }
+    if (offset === 0) load(0); else { if (matches(m)) fresh++; renderList(); }
   }
 
   function startDemo(data) {
@@ -372,6 +517,8 @@
     src = "demo";
     labels = data.labels;
     demoAll = data.messages.map(function (m) { return fromDemo(Object.assign({}, m, { id: nextId++ })); });
+    channels = demoAll.map(function (m) { return m.freq; }).filter(function (f, i, a) { return f && a.indexOf(f) === i; }).sort();
+    channelOptions();
     clock = seconds(demoAll[0].time);
     var k = data.kpis;
     kpis([["kpi.today", DL.count(k.today)], ["kpi.hour", DL.count(k.hour)], ["kpi.aircraft", DL.count(k.aircraft)],
@@ -383,22 +530,93 @@
   function startLive() {
     if (src) return;
     src = "live";
+    loadChannels();
     load(0);
     pollStats();
     open();
   }
 
   d.addEventListener("DOMContentLoaded", function () {
+    st = F.loadCurrent();
     pg = DL.pager($("msgPager"), { key: "msgs", onChange: function (off) { fresh = 0; load(off); } });
-    $("q").addEventListener("input", function () { g.clearTimeout(typing); typing = g.setTimeout(reload, TYPING_MS); });
-    ["cat", "hideSq"].forEach(function (id) { $(id).addEventListener("input", reload); });
+    syncInputs();
+    function later(fn) { g.clearTimeout(typing); typing = g.setTimeout(fn, TYPING_MS); }
+    $("q").addEventListener("input", function () { st.q.text = $("q").value.trim(); later(function () { F.storeCurrent(st); reload(); }); });
+    $("fLabel").addEventListener("input", function () { st.q.label = $("fLabel").value.trim(); later(function () { F.storeCurrent(st); reload(); }); });
+    [["cat", "cat"], ["fCh", "ch"], ["fCrc", "crc"], ["fTime", "time"], ["fFrom", "tFrom"], ["fTo", "tTo"]].forEach(function (x) {
+      $(x[0]).addEventListener("change", function () { st.q[x[1]] = $(x[0]).value; changed(); });
+    });
+    [["fPos", "pos"], ["hideSq", "hideSq"]].forEach(function (x) {
+      $(x[0]).addEventListener("change", function () { st.q[x[1]] = $(x[0]).checked; changed(); });
+    });
     DL.all("[data-dir]").forEach(function (b) {
+      b.addEventListener("click", function () { st.q.dir = b.getAttribute("data-dir"); changed(); });
+    });
+    DL.all("[data-mode]").forEach(function (b) {
       b.addEventListener("click", function () {
-        dir = b.getAttribute("data-dir");
-        DL.all("[data-dir]").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
-        reload();
+        var m = b.getAttribute("data-mode"), i = st.q.modes.indexOf(m);
+        if (i >= 0) st.q.modes.splice(i, 1); else st.q.modes.push(m);
+        changed();
       });
     });
+    $("advBtn").addEventListener("click", function () { st.adv = !st.adv; changed(); });
+    // the builder: a structural change or a new field/operator redraws it; typing a value only reloads the list
+    $("advBar").addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("[data-bact]") : null;
+      if (!b) return;
+      builderAction(b.getAttribute("data-bact"), +b.getAttribute("data-g"), +b.getAttribute("data-c"));
+      changed();
+    });
+    $("advBar").addEventListener("change", function (e) {
+      var path = e.target.getAttribute("data-b");
+      if (!path || e.target.tagName === "INPUT") return;
+      builderSet(path, e.target.value);
+      changed();
+    });
+    $("advBar").addEventListener("input", function (e) {
+      var path = e.target.getAttribute("data-b");
+      if (!path || e.target.tagName !== "INPUT") return;
+      builderSet(path, e.target.value);
+      $("advOn").hidden = !F.builderActive(st.builder);
+      later(function () { F.storeCurrent(st); reload(); });
+    });
+    // saved filters: this browser only
+    $("savedBtn").addEventListener("click", function (e) { e.stopPropagation(); savedOpen($("savedPop").hidden); });
+    $("savedPop").addEventListener("click", function (e) {
+      e.stopPropagation();
+      var t = e.target, ld = t.getAttribute("data-sload"), dl = t.getAttribute("data-sdel");
+      if (ld != null) {
+        var x = F.savedList()[+ld];
+        if (x) { st = F.normalize(F.clone(x.filter)); savedOpen(false); changed(); DL.toast(DL.t("flt.saved_loaded", { n: x.name })); }
+      } else if (dl != null) {
+        F.drop(+dl);
+        renderSaved();
+      }
+    });
+    $("savedForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var name = $("savedName").value;
+      if (!F.save(name, st)) { $("savedName").focus(); return; }
+      $("savedName").value = "";
+      renderSaved();
+      DL.toast(DL.t("flt.saved_ok", { n: name.trim() }));
+    });
+    d.addEventListener("click", function (e) { if (!$("savedPop").hidden && !(e.target.closest && e.target.closest(".saved-menu"))) savedOpen(false); });
+    // chips of the result bar and values of the detail
+    $("msgRes").addEventListener("click", function (e) {
+      var k = e.target.getAttribute("data-unchip");
+      if (!k) return;
+      if (k === "*") { var adv = st.adv; st = F.blank(); st.adv = adv; st.q.hideSq = false; } else F.remove(st, k);
+      changed();
+    });
+    function qset(e) {
+      var el = e.target.closest ? e.target.closest("[data-qset]") : null;
+      if (!el) return;
+      st.q[el.getAttribute("data-qset")] = el.getAttribute("data-v");
+      changed();
+    }
+    $("detail").addEventListener("click", qset);
+    $("detail").addEventListener("keydown", function (e) { if (e.key === "Enter") qset(e); });
     $("soundBtn").addEventListener("click", function () {
       $("soundBtn").setAttribute("aria-pressed", String($("soundBtn").getAttribute("aria-pressed") !== "true"));
     });

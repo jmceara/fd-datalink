@@ -41,6 +41,21 @@ O mapa também funciona sem internet: escolha "Arquivo offline (PMTiles)" nas Co
 (png, jpeg ou webp); arquivos vetoriais são recusados. Nenhum dado de mapa acompanha o programa: confira a licença
 dos dados que usar.
 
+A tela Mensagens ocupa toda a largura da janela. Filtros rápidos cobrem os campos comuns (busca, modo, sentido,
+tipo, label, canal, CRC, horário, com posição, ocultar squitters) e o filtro avançado monta condições compostas:
+grupos de condições unidas por E ou OU, grupos unidos por E ou OU, sobre matrícula, voo, label, texto, tipo, modo,
+sentido, canal, estado do CRC, posição, sinal, blocos, endereço ICAO, país e receptor remoto. Quem aplica é o
+servidor (`GET /api/messages?filter=` com as condições em JSON, ao lado dos parâmetros simples `filter_*`), então a
+paginação continua certa. Filtros podem ser salvos com um nome, só neste navegador: nada é enviado ao receptor e um
+filtro salvo nunca vira alerta. Um clique na matrícula, no label ou no canal de uma mensagem a acrescenta aos
+filtros.
+
+No Mapa, as aeronaves são silhuetas coloridas vistas de cima, giradas pelo rumo percorrido, com o indicativo embaixo
+e um anel na cor da origem da posição; os desenhos vêm embutidos no programa. Apontar para uma aeronave mostra o
+cartão dela (altitude, sinal, país, matrícula e tipo, origem da posição, última mensagem); um clique o mantém aberto,
+que é como funciona numa tela de toque, e um clique na mesma aeronave ou em qualquer lugar fora o fecha. A legenda
+flutua sobre o mapa e pode ser ocultada.
+
 No modo avançado a tela Canais mostra como um canal está sendo recebido: o diagrama de olho do último bloco, o
 erro de frequência da portadora em Hz e ppm, e os blocos que não fecharam a verificação, cada um baixável como IQ
 (cf32, 12 kHz). O demodulador só registra isso enquanto a página pede (`GET /api/channels/{id}/eye`, `/lost` e

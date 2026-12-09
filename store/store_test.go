@@ -116,6 +116,8 @@ func TestPageIsTheSameInRAMAndOnDisk(t *testing.T) {
 		{Search: "MESSAGE 1", Sort: "freq"},
 		{Registration: "pr-003"},
 		{Since: t0.Add(10 * time.Second), Until: t0.Add(20 * time.Second)},
+		{Filter: &Filter{Logic: "or", Items: []Filter{{Field: "freq", Op: "eqn", Value: "131.75"}, {Field: "reg", Op: "starts", Value: "pr-00"}}}, Limit: 9},
+		{Category: "atc", Filter: &Filter{Field: "level", Op: "lt", Value: "-12"}, Sort: "level"},
 	}
 	build := func(split int) *Buffered {
 		be := openDisk(t)

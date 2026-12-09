@@ -13,8 +13,10 @@
 <script src="js/waterfall.js" defer></script>
 <script src="js/plothost.js" defer></script>
 <script src="js/pager.js" defer></script>
+<script src="js/filters.js" defer></script>
 <script src="js/messages.js" defer></script>
 <script src="js/aircraft.js" defer></script>
+<script src="js/glyphs.js" defer></script>
 <script src="js/map.js" defer></script>
 <script src="js/channels.js" defer></script>
 <script src="js/period.js" defer></script>
@@ -92,14 +94,35 @@
   <!-- messages -->
   <section data-panel="msgs" data-needs-data data-live hidden>
     <div class="kpis" id="kpis"></div>
+    <div class="qf">
+      <div class="field grow"><label for="q" data-i18n="flt.search">Search</label><input type="text" id="q" placeholder="Search registration, flight, label or text…" data-i18n-placeholder="msg.search"></div>
+      <div class="field"><span class="lbl-like" data-i18n="flt.f.mode">Mode</span><div class="seg2" role="group" aria-label="Mode" data-i18n-aria="flt.f.mode"><button type="button" data-mode="acars" aria-pressed="false">ACARS</button><button type="button" data-mode="vdl2" aria-pressed="false">VDL2</button><button type="button" data-mode="hfdl" aria-pressed="false">HFDL</button></div></div>
+      <div class="field"><span class="lbl-like" data-i18n="flt.f.dir">Direction</span><div class="seg2" role="group" aria-label="Direction" data-i18n-aria="msg.dir_aria"><button type="button" data-dir="all" aria-pressed="true" data-i18n="msg.all">All</button><button type="button" data-dir="dn" aria-pressed="false" data-i18n="flt.dn_short">↓ From</button><button type="button" data-dir="up" aria-pressed="false" data-i18n="flt.up_short">↑ To</button></div></div>
+      <div class="field"><label for="cat" data-i18n="flt.f.category">Type</label><select id="cat"><option value="" data-i18n="cat.all">All types</option><option value="position" data-i18n="cat.pos">Position</option><option value="weather" data-i18n="cat.wx">Weather</option><option value="atc" data-i18n="cat.atc">Clearances / ATC</option><option value="oooi" data-i18n="cat.oooi">OOOI times</option><option value="company" data-i18n="cat.text">Text / company</option><option value="engine" data-i18n="cat.sys">Engine and systems</option><option value="load" data-i18n="cat.load">Load and fuel</option><option value="link" data-i18n="cat.link">Link control</option><option value="other" data-i18n="cat.other">Other</option></select></div>
+      <div class="field narrow"><label for="fLabel" data-i18n="flt.f.label">Label</label><input type="text" id="fLabel" class="mono" maxlength="8" placeholder="H1" autocomplete="off" spellcheck="false"></div>
+      <div class="field"><label for="fCh" data-i18n="flt.f.freq">Channel</label><select id="fCh"><option value="" data-i18n="flt.all_ch">All channels</option></select></div>
+      <div class="field"><label for="fCrc" data-i18n="flt.crc">CRC</label><select id="fCrc"><option value="" data-i18n="flt.any">Any</option><option value="ok" data-i18n="flt.crc_ok">Correct</option><option value="fixed" data-i18n="flt.crc_fixed">Corrected</option></select></div>
+      <div class="field"><label for="fTime" data-i18n="flt.time">Time</label><select id="fTime"><option value="all" data-i18n="flt.t_all">Everything kept</option><option value="15m" data-i18n="flt.t_15m">Last 15 min</option><option value="1h" data-i18n="flt.t_1h">Last hour</option><option value="custom" data-i18n="flt.t_custom">Time range…</option></select></div>
+      <div class="field narrow" data-trange hidden><label for="fFrom" data-i18n="flt.from">From</label><input type="time" id="fFrom"></div>
+      <div class="field narrow" data-trange hidden><label for="fTo" data-i18n="flt.to">To</label><input type="time" id="fTo"></div>
+    </div>
     <div class="row filters">
-      <div class="field grow"><input type="text" id="q" placeholder="Search registration, flight, label or text…" data-i18n-placeholder="msg.search" aria-label="Search" data-i18n-aria="msg.search_aria"></div>
-      <div class="seg2" role="group" aria-label="Direction" data-i18n-aria="msg.dir_aria"><button type="button" data-dir="all" aria-pressed="true" data-i18n="msg.all">All</button><button type="button" data-dir="dn" aria-pressed="false" data-i18n="msg.down">↓ From aircraft</button><button type="button" data-dir="up" aria-pressed="false" data-i18n="msg.up">↑ To aircraft</button></div>
-      <select id="cat" class="sel" aria-label="Type" data-i18n-aria="msg.type_aria"><option value="" data-i18n="cat.all">All types</option><option value="position" data-i18n="cat.pos">Position</option><option value="weather" data-i18n="cat.wx">Weather</option><option value="atc" data-i18n="cat.atc">Clearances / ATC</option><option value="oooi" data-i18n="cat.oooi">OOOI times</option><option value="company" data-i18n="cat.text">Text / company</option><option value="engine" data-i18n="cat.sys">Engine and systems</option><option value="load" data-i18n="cat.load">Load and fuel</option><option value="link" data-i18n="cat.link">Link control</option><option value="other" data-i18n="cat.other">Other</option></select>
+      <label class="toggle" for="fPos"><input type="checkbox" id="fPos"><span class="tr"></span><span data-i18n="flt.with_pos">With position</span></label>
       <label class="toggle" for="hideSq"><input type="checkbox" id="hideSq" checked><span class="tr"></span><span data-i18n="msg.hide_sq">Hide squitters and empty ones</span></label>
+      <span class="sp"></span>
+      <button class="btn sm" type="button" id="advBtn" aria-pressed="false" aria-controls="advBar"><span data-i18n="flt.advanced">Advanced filter</span> <span class="new-tag" id="advOn" hidden data-i18n="flt.on">ON</span></button>
+      <div class="saved-menu"><button class="btn sm" type="button" id="savedBtn" aria-expanded="false" aria-controls="savedPop"><span data-i18n="flt.saved">Saved filters</span> (<span id="savedCount">0</span>) ▾</button>
+        <div class="pop" id="savedPop" hidden>
+          <div class="small muted pop-h" data-i18n="flt.saved_here">Saved in this browser only: nothing is sent to the receiver.</div>
+          <div id="savedList"></div>
+          <form class="row saved-form" id="savedForm"><input type="text" id="savedName" maxlength="60" placeholder="Name of the current filter" data-i18n-placeholder="flt.saved_name" aria-label="Name of the current filter" data-i18n-aria="flt.saved_name"><button class="btn sm primary" type="submit" data-i18n="flt.save">Save</button></form>
+        </div>
+      </div>
       <button class="btn sm" type="button" id="soundBtn" aria-pressed="false" title="Sound on alerts" data-i18n-title="msg.sound_title" data-i18n="msg.sound">🔔 Sound</button>
       <button class="btn sm" type="button" id="pauseBtn" aria-pressed="false" data-i18n="msg.pause">⏸ Pause</button>
     </div>
+    <div class="adv-filter-bar" id="advBar" hidden></div>
+    <div class="resbar" id="msgRes" role="status"></div>
     <div class="split">
       <div class="card"><div class="newbar" id="newBar" role="status" hidden></div><div class="msgs" id="msgList" aria-live="polite"></div><div class="pager" id="msgPager"></div></div>
       <div class="card detail" id="detail"></div>
@@ -122,25 +145,27 @@
 
   <!-- map -->
   <section data-panel="map" data-needs-data data-live hidden>
-    <div class="split map-split">
-      <div class="mapbox"><svg viewBox="0 0 800 460" id="mapSvg" role="img" aria-label="Map of positions and ground stations" data-i18n-aria="map.aria"></svg>
-        <div class="map-ctl" id="mapCtl" hidden><button class="btn sm" type="button" id="mapIn" aria-label="Zoom in" data-i18n-aria="map.zoom_in">+</button><button class="btn sm" type="button" id="mapOut" aria-label="Zoom out" data-i18n-aria="map.zoom_out">−</button><button class="btn sm" type="button" id="mapFit" data-i18n="map.fit">Fit</button></div>
-        <div class="map-attr" id="mapAttr" hidden></div></div>
-      <div class="card"><div class="card-b legend">
-        <b data-i18n="map.legend">Legend</b>
-        <span><i class="sw" style="background:#3ad1c5"></i><span data-i18n="map.l_acars">Position by ACARS (FMS report)</span></span>
-        <span><i class="sw" style="background:#a78bfa"></i><span data-i18n="map.l_adsc">Position by ADS-C (ARINC 622)</span></span>
-        <span><i class="sw" style="background:#f2a65a"></i><span data-i18n="map.l_atn">Position by ATN (CPDLC, ADS-C) or VDL2 XID</span></span>
-        <span data-demo-only><i class="sw" style="background:#8ea0c4"></i><span data-i18n="map.l_adsb">ADS-B aircraft with messages</span></span>
-        <span><i class="sw sq" style="background:#f59e0b"></i><span data-i18n="map.l_ground">Ground station (squitter)</span></span>
-        <span><i class="sw" style="background:#fff;border:1px solid #888"></i><span data-i18n="map.l_here">This station</span></span>
-        <hr>
-        <label class="toggle" for="m1"><input type="checkbox" id="m1" checked><span class="tr"></span><span data-i18n="map.t_routes">Predicted routes (ADS-C)</span></label>
-        <label class="toggle" for="m2"><input type="checkbox" id="m2" checked><span class="tr"></span><span data-i18n="map.t_ground">Ground stations</span></label>
-        <label class="toggle" for="m3" data-demo-only><input type="checkbox" id="m3"><span class="tr"></span><span data-i18n="map.t_noadsb">Only without ADS-B</span></label>
-        <label class="toggle" for="m4"><input type="checkbox" id="m4" checked><span class="tr"></span><span data-i18n="map.t_balloon">Balloon with the last message (20 s)</span></label>
-      </div></div>
-    </div>
+    <div class="mapbox map-full"><svg viewBox="0 0 800 460" id="mapSvg" role="img" aria-label="Map of positions and ground stations" data-i18n-aria="map.aria"></svg>
+      <div class="ac-layer" id="mapMarks"></div>
+      <div class="ac-pop" id="acPop" role="status" hidden></div>
+      <div class="map-ctl" id="mapCtl" hidden><button class="btn sm" type="button" id="mapIn" aria-label="Zoom in" data-i18n-aria="map.zoom_in">+</button><button class="btn sm" type="button" id="mapOut" aria-label="Zoom out" data-i18n-aria="map.zoom_out">−</button><button class="btn sm" type="button" id="mapFit" data-i18n="map.fit">Fit</button></div>
+      <div class="map-legend" id="mapLegend">
+        <div class="lh"><b data-i18n="map.legend">Legend</b><span class="sp"></span><button class="btn sm" type="button" id="mapLegendBtn" aria-controls="mapLegendBody" aria-expanded="true" data-i18n="map.hide">Hide</button></div>
+        <div class="lb legend" id="mapLegendBody">
+          <span><i class="sw" style="background:#3ad1c5"></i><span data-i18n="map.l_acars">Position by ACARS (FMS report)</span></span>
+          <span><i class="sw" style="background:#a78bfa"></i><span data-i18n="map.l_adsc">Position by ADS-C (ARINC 622)</span></span>
+          <span><i class="sw" style="background:#f2a65a"></i><span data-i18n="map.l_atn">Position by ATN (CPDLC, ADS-C) or VDL2 XID</span></span>
+          <span data-demo-only><i class="sw" style="background:#8ea0c4"></i><span data-i18n="map.l_adsb">ADS-B aircraft with messages</span></span>
+          <span><i class="sw sq" style="background:#f59e0b"></i><span data-i18n="map.l_ground">Ground station (squitter)</span></span>
+          <span><i class="sw" style="background:#fff;border:1px solid #888"></i><span data-i18n="map.l_here">This station</span></span>
+          <span class="small muted" data-i18n="map.l_glyph">Aircraft: ring colour = position source. Point at an aircraft for its card; a click keeps it open.</span>
+          <hr>
+          <label class="toggle" for="m1"><input type="checkbox" id="m1" checked><span class="tr"></span><span data-i18n="map.t_routes">Predicted routes (ADS-C)</span></label>
+          <label class="toggle" for="m2"><input type="checkbox" id="m2" checked><span class="tr"></span><span data-i18n="map.t_ground">Ground stations</span></label>
+          <label class="toggle" for="m3" data-demo-only><input type="checkbox" id="m3"><span class="tr"></span><span data-i18n="map.t_noadsb">Only without ADS-B</span></label>
+        </div>
+      </div>
+      <div class="map-attr" id="mapAttr" hidden></div></div>
   </section>
 
   <!-- channels: visible without data too, so the plots are part of the page from the start -->

@@ -150,6 +150,9 @@ func (s *SQL) where(q Query, p *ph) string {
 		a := likeArg(q.Search)
 		w = append(w, "(LOWER(body) LIKE "+p.add(a)+" ESCAPE '!' OR LOWER(reg) LIKE "+p.add(a)+" ESCAPE '!' OR LOWER(flight) LIKE "+p.add(a)+" ESCAPE '!')")
 	}
+	if f := q.Filter.sql(p); f != "" {
+		w = append(w, f)
+	}
 	if len(w) == 0 {
 		return ""
 	}

@@ -7,6 +7,11 @@
  * each registration in GET /api/messages (the ones that carry a position), ground stations GET /api/stations, and the station comes
  * from /api/status.
  *
+ * Aircraft are HTML markers over the SVG: the shared glyph (js/glyphs.js, the same drawings as the host application's map),
+ * rotated by the track and scaled with the zoom, with the callsign pill under it and a ring in the colour of the position
+ * source. The frosted card shows while the pointer is over an aircraft and stays pinned after a click (a touch screen has no
+ * hover); a click on the same aircraft, or anywhere outside the card, closes it.
+ *
  * Hosted, with the host's map and no tile address, the page asks the host for the whole view: the same-origin parent may
  * define fdHostBasemap(lat, lon, zoom, width, height), answering a promise of {url, attribution} (an image of that view
  * in Web Mercator, 256-pixel tiles) or of null when it has none. */
@@ -15,8 +20,9 @@
   var DL = g.DL;
   var esc = DL.esc;
   var W = 800, H = 460, TILE = 256, MINZ = 2, MAXZ = 13, REFRESH_MS = 30000, WINDOW_MS = 2 * 3600 * 1000;
-  var GLYPH = 32; // marker size in view pixels
+  var DEMO_W = 800, DEMO_H = 460, DEMO_GLYPH = 30;
   var COLOURS = { acars: "#3ad1c5", adsc: "#a78bfa", atn: "#f2a65a" };
+  var SOURCE = { acars: "map.l_acars", adsc: "map.l_adsc", atn: "map.l_atn" };
 
   // ---- Web Mercator (the slippy-map scheme): world pixels at zoom z, and the tiles a view needs ------------------------
 
@@ -53,34 +59,49 @@
     return MINZ;
   }
 
-  // ---- the aircraft glyph --------------------------------------------------------------------------------------------
+  // ---- the aircraft marker and its card ------------------------------------------------------------------------------
 
-  // glyph is a top-down airliner in a 48x48 box centred on (0, 0), nose north: a white top-lit body with engine pods and a
-  // stripe in the colour of the data source. The messages carry no emitter category, so one type serves every aircraft.
-  var glyphSeq = 0;
-  function glyph(colour) {
-    var id = "ac" + (++glyphSeq), edge = "#2a2f36";
-    function grad(name, stops) {
-      return '<linearGradient id="' + id + name + '" x1="0" y1="0" x2="1" y2="0">' + stops.map(function (s) {
-        return '<stop offset="' + s[0] + '" stop-color="' + s[1] + '"' + (s[2] ? ' stop-opacity="' + s[2] + '"' : "") + "/>";
-      }).join("") + "</linearGradient>";
-    }
-    function fill(name) { return 'fill="url(#' + id + name + ')"'; }
-    return '<svg x="' + -GLYPH / 2 + '" y="' + -GLYPH / 2 + '" width="' + GLYPH + '" height="' + GLYPH + '" viewBox="0 0 48 48" style="filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.4))"><defs>' +
-      grad("body", [[0, "#c4ccd4"], [0.18, "#f4f7fa"], [0.5, "#ffffff"], [0.82, "#eef2f6"], [1, "#bcc4cd"]]) +
-      grad("wing", [[0, "#b3bcc6"], [0.5, "#fbfdff"], [1, "#aab4be"]]) +
-      grad("liv", [[0, colour, 0.75], [0.5, colour], [1, colour, 0.75]]) +
-      grad("eng", [[0, "#6b7682"], [0.4, "#cfd6dd"], [1, "#5c6671"]]) +
-      '<radialGradient id="' + id + 'spec" cx=".35" cy=".22" r=".7"><stop offset="0" stop-color="#ffffff" stop-opacity=".85"/><stop offset=".5" stop-color="#ffffff" stop-opacity=".15"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient></defs>' +
-      '<g stroke="' + edge + '" stroke-width=".9" stroke-linejoin="round">' +
-      '<path d="M24 19 L46 30 L46 33.5 L24 26.5 L2 33.5 L2 30 Z" ' + fill("wing") + "/>" +
-      '<path d="M24 38 L33 43 L33 45 L24 43 L15 45 L15 43 Z" ' + fill("wing") + "/>" +
-      '<path d="M24 3 C26 3 27.6 6 27.6 11 L27.6 40 C27.6 44 26 46.5 24 46.5 C22 46.5 20.4 44 20.4 40 L20.4 11 C20.4 6 22 3 24 3 Z" ' + fill("body") + "/></g>" +
-      '<rect x="21.4" y="14" width="5.2" height="22" ' + fill("liv") + ' opacity=".9"/>' +
-      '<rect x="13.4" y="26" width="3.9" height="6.6" rx="1.7" ' + fill("eng") + ' stroke="' + edge + '" stroke-width=".5"/>' +
-      '<rect x="30.7" y="26" width="3.9" height="6.6" rx="1.7" ' + fill("eng") + ' stroke="' + edge + '" stroke-width=".5"/>' +
-      '<ellipse cx="24" cy="8.2" rx="2.2" ry="3" fill="#22303c"/>' +
-      '<ellipse cx="22.5" cy="16" rx="3.4" ry="12" ' + fill("spec") + "/></svg>";
+  // iconScale is the glyph size for a zoom level: 22 px at zoom 4 growing to 44 px at zoom 12, as on the host's map.
+  function iconScale(z) {
+    return Math.max(20, Math.min(44, Math.round(22 + (z - 4) * (22 / 8))));
+  }
+
+  // bearing is the initial course from a to b in degrees (0 = north), null when the two are the same place.
+  function bearing(a, b) {
+    if (!a || !b || (a.lat === b.lat && a.lon === b.lon)) return null;
+    var r = Math.PI / 180, y = Math.sin((b.lon - a.lon) * r) * Math.cos(b.lat * r);
+    var x = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lon - a.lon) * r);
+    return (Math.atan2(y, x) / r + 360) % 360;
+  }
+
+  // markerHTML is one aircraft: the glyph (rotated by the track), the callsign pill under it and the source ring.
+  function markerHTML(a, x, y, s, on) {
+    var kind = g.acGlyphKind({ icao: a.icao || "" }), rot = g.acGlyphRotates(kind) ? (a.track || 0) : 0;
+    var label = String(a.flight || a.reg || "").trim(), fs = Math.max(9, Math.round(s * 0.42));
+    return '<div class="ac-marker' + (on ? " sel" : "") + '" data-reg="' + esc(a.reg) + '" style="left:' + x.toFixed(1) + "px;top:" + y.toFixed(1) + "px;width:" + s + "px;height:" + s +
+      "px;--ring:" + (COLOURS[a.source] || COLOURS.acars) + '"><span class="ac-ring"></span><span class="ac-glyph" style="width:' + s + "px;height:" + s + "px;transform:rotate(" + rot.toFixed(0) + 'deg)">' +
+      g.acGlyphSVG(kind, s, null) + "</span>" + (label ? '<span class="ac-label" style="font-size:' + fs + "px;top:" + (s + 1) + 'px">' + esc(label) + "</span>" : "") + "</div>";
+  }
+
+  // popupHTML is the card: the lines of the host's aircraft card (name, altitude and speed, squawk and signal, country),
+  // then what the datalink knows (registration and type, position source, last message, messages in the window).
+  function popupHTML(a, pinned) {
+    var dash = "—", alt = a.alt != null ? DL.count(a.alt) + " ft" : dash, sig = a.level != null ? DL.num(a.level.toFixed(1)) + " dB" : dash;
+    var h = (pinned ? '<span class="pin-tag">' + esc(DL.t("map.p_pinned")) + "</span>" : "") + "<b>" + esc(a.flight || a.reg) + "</b><br>" +
+      esc(DL.t("map.p_alt")) + ": " + alt + " | " + esc(DL.t("map.p_gs")) + ": " + dash + "<br>" +
+      esc(DL.t("map.p_squawk")) + ": " + dash + " | " + esc(DL.t("map.p_signal")) + ": " + sig;
+    if (a.country && a.country.name) h += '<br><span class="flag">' + esc(a.country.iso || "") + "</span>" + esc(a.country.name);
+    h += "<hr>" + esc([a.reg, a.type].filter(Boolean).join(" · ")) + "<br>" + esc(DL.t(SOURCE[a.source] || SOURCE.acars)) +
+      "<br>" + esc(DL.t("map.p_last")) + ": " + esc([a.label, a.clock].filter(Boolean).join(" · ")) +
+      (a.mode ? " (" + esc(String(a.mode).toUpperCase()) + (a.freq ? " " + esc(DL.num(a.freq)) : "") + ")" : "") +
+      "<br>" + esc(DL.t("map.p_msgs")) + ": " + DL.count(a.count || 1);
+    if (a.text) h += '<div class="pop-txt mono">' + esc(String(a.text).replace(/\s+/g, " ").slice(0, 80)) + "</div>";
+    return h;
+  }
+
+  function demoGlyph(x, y, rot) {
+    var k = DEMO_GLYPH / 2;
+    return '<g transform="translate(' + x + " " + y + ") rotate(" + rot + ") translate(" + -k + " " + -k + ')">' + g.acGlyphSVG("airliner", DEMO_GLYPH, null) + "</g>";
   }
 
   // ---- the drawn demonstration ---------------------------------------------------------------------------------------
@@ -89,10 +110,12 @@
     return '<text x="' + x + '" y="' + y + '" fill="' + fill + '" font-size="' + size + '" font-family="' + (family || "monospace") + '">' + esc(s) + "</text>";
   }
 
-  function background() {
-    var out = ['<rect width="800" height="460" fill="#070b16"/>'], i;
-    for (i = 0; i < 800; i += 80) out.push('<line x1="' + i + '" y1="0" x2="' + i + '" y2="460" stroke="#111a2c"/>');
-    for (i = 0; i < 460; i += 80) out.push('<line x1="0" y1="' + i + '" x2="800" y2="' + i + '" stroke="#111a2c"/>');
+  function background(w, h) {
+    w = w || DEMO_W;
+    h = h || DEMO_H;
+    var out = ['<rect width="' + w + '" height="' + h + '" fill="#070b16"/>'], i;
+    for (i = 0; i < w; i += 80) out.push('<line x1="' + i + '" y1="0" x2="' + i + '" y2="' + h + '" stroke="#111a2c"/>');
+    for (i = 0; i < h; i += 80) out.push('<line x1="0" y1="' + i + '" x2="' + w + '" y2="' + i + '" stroke="#111a2c"/>');
     return out;
   }
 
@@ -110,15 +133,18 @@
       text(486, 209, "#c8d4ee", 11, m.balloon[1]) + "</g>");
     var colours = { acars: "#3ad1c5", adsc: "#a78bfa", atn: "#f2a65a", adsb: "#8ea0c4" };
     m.aircraft.forEach(function (a) {
-      out.push('<g transform="translate(' + a.x + " " + a.y + ') rotate(40)">' + glyph(colours[a.source]) + "</g>" +
-        text(a.x + 12, a.y - 8, colours[a.source], 12, a.flight));
+      out.push('<circle cx="' + a.x + '" cy="' + a.y + '" r="' + (DEMO_GLYPH / 2 + 2) + '" fill="none" stroke="' + colours[a.source] + '" stroke-opacity=".7"/>' +
+        demoGlyph(a.x, a.y, 40) + text(a.x + 18, a.y - 10, colours[a.source], 12, a.flight));
     });
-    DL.$("mapSvg").innerHTML = out.join("");
+    var svg = DL.$("mapSvg");
+    svg.setAttribute("viewBox", "0 0 " + DEMO_W + " " + DEMO_H);
+    svg.innerHTML = out.join("");
   }
 
   // ---- the live map --------------------------------------------------------------------------------------------------
 
   var live = false, view = { lat: 0, lon: 0, z: MINZ }, planes = [], ground = [], here = null, selected = "", tiles = {}, tileOrder = [];
+  var pop = { reg: "", pinned: false };
   var mapInfo = { tiles: false }, fitted = false, timer = 0, drawQueued = false;
 
   // the source is part of the address, so the browser never shows a tile it kept from another one
@@ -171,9 +197,16 @@
     }).catch(function () { /* the drawn background stays */ }).then(function () { hosted.busy = false; queueDraw(); });
   }
 
+  // measure follows the size of the map box: the map fills the width of the page and a height of its own.
+  function measure() {
+    var box = DL.$("mapSvg").parentNode, r = box && box.getBoundingClientRect ? box.getBoundingClientRect() : null;
+    if (r && r.width > 0 && r.height > 0) { W = Math.round(r.width); H = Math.round(r.height); }
+  }
+
   function draw() {
     if (!live) return;
-    var c = project(view.lat, view.lon, view.z), ox = c.x - W / 2, oy = c.y - H / 2, out = background();
+    measure();
+    var c = project(view.lat, view.lon, view.z), ox = c.x - W / 2, oy = c.y - H / 2, out = background(W, H);
     function at(p) { var q = project(p.lat, p.lon, view.z); return { x: q.x - ox, y: q.y - oy }; }
     if (mapInfo.source === "host" && !mapInfo.tiles) {
       hostImage();
@@ -208,30 +241,57 @@
         out.push('<polyline points="' + pts.map(function (p) { return p.x + "," + p.y; }).join(" ") + '" fill="none" stroke="' + COLOURS.adsc + '" stroke-width="1.5" stroke-dasharray="5 4" opacity=".8"/>');
       });
     }
+    var svg = DL.$("mapSvg");
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.innerHTML = out.join("");
+    var size = iconScale(view.z), marks = [], spot = null;
     planes.forEach(function (a) {
-      var p = at(a), col = COLOURS[a.source];
-      out.push('<g class="plane" data-reg="' + esc(a.reg) + '" transform="translate(' + p.x + " " + p.y + ')" style="cursor:pointer"><circle r="' + GLYPH / 2 + '" fill="transparent"' +
-        (a.reg === selected ? ' stroke="#fff" stroke-width="1.5"' : "") + "/>" + glyph(col) + "</g>" + text(p.x + 18, p.y - 8, col, 12, a.flight || a.reg));
+      var p = at(a);
+      if (p.x < -60 || p.y < -60 || p.x > W + 60 || p.y > H + 60) return;
+      marks.push(markerHTML(a, p.x, p.y, size, a.reg === selected || a.reg === pop.reg));
+      if (a.reg === pop.reg) spot = { a: a, p: p };
     });
-    var b = $on("m4") ? balloon() : null;
-    if (b) {
-      var q = at(b), bx = Math.min(W - 212, Math.max(4, q.x + 14)), by = Math.min(H - 48, Math.max(4, q.y - 44));
-      out.push('<g><rect x="' + bx + '" y="' + by + '" width="208" height="40" rx="6" fill="#0b1222" stroke="#3a4a70"/>' + text(bx + 8, by + 16, "#7fe3ee", 11, b.line1) +
-        text(bx + 8, by + 31, "#c8d4ee", 11, b.line2) + "</g>");
+    DL.$("mapMarks").innerHTML = marks.join("");
+    placeCard(spot, size);
+  }
+
+  // placeCard shows the card next to its aircraft, inside the map; it closes when the aircraft left the view or the list.
+  function placeCard(spot, size) {
+    var el = DL.$("acPop");
+    if (!spot) { el.hidden = true; pop = { reg: "", pinned: false }; return; }
+    el.innerHTML = popupHTML(spot.a, pop.pinned);
+    el.classList.toggle("pinned", pop.pinned);
+    el.hidden = false;
+    var w = el.offsetWidth || 240, h = el.offsetHeight || 120, x = spot.p.x + size / 2 + 10, y = spot.p.y - 12;
+    if (x + w > W - 6) x = spot.p.x - size / 2 - 10 - w;
+    el.style.left = Math.max(6, x) + "px";
+    el.style.top = Math.max(6, Math.min(H - h - 6, y)) + "px";
+  }
+
+  // card is the hover and click behaviour of the card, kept apart from the page so it can be tested without a browser:
+  // hover shows it unless another aircraft's card is pinned, leaving hides an unpinned card, a click pins it and a second
+  // click on the same aircraft (or a click outside) closes it.
+  function card(state, ev, reg) {
+    switch (ev) {
+      case "enter": return state.pinned ? state : { reg: reg, pinned: false };
+      case "leave": return state.pinned || state.reg !== reg ? state : { reg: "", pinned: false };
+      case "click": return state.pinned && state.reg === reg ? { reg: "", pinned: false } : { reg: reg, pinned: true };
+      case "outside": return { reg: "", pinned: false };
     }
-    DL.$("mapSvg").innerHTML = out.join("");
+    return state;
+  }
+
+  function cardEvent(ev, reg) {
+    var next = card(pop, ev, reg);
+    if (next.reg === pop.reg && next.pinned === pop.pinned) return;
+    pop = next;
+    if (live) draw();
   }
 
   function $on(id) { var el = DL.$(id); return !el || el.checked; }
 
-  function balloon() {
-    var a = null;
-    planes.forEach(function (p) { if (p.reg === selected || (!selected && (!a || p.time > a.time))) a = p; });
-    if (!a) return null;
-    return { lat: a.lat, lon: a.lon, line1: (a.flight || a.reg) + " · " + a.label + " · " + a.clock, line2: (a.text || "").replace(/\s+/g, " ").slice(0, 30) };
-  }
-
   function fit() {
+    measure();
     var pts = planes.concat($on("m2") ? ground : []).concat(here ? [here] : []);
     if (!pts.length) { view = { lat: 0, lon: 0, z: MINZ }; return; }
     var la = 0, lo = 0;
@@ -266,15 +326,28 @@
     if (!live || DL.app.locked()) return;
     var since = new Date(Date.now() - WINDOW_MS).toISOString();
     Promise.all([DL.api.get("messages?limit=500&since=" + encodeURIComponent(since) + "&lang=" + DL.i18n.lang()), DL.api.get("stations?limit=200")]).then(function (r) {
-      var seen = {};
+      var seen = {}, count = {};
       planes = [];
       r[0].items.forEach(function (m) { // newest first: the first of each aircraft is its latest position
         // an ATN or XID message names the aircraft by its address, an ACARS one by its registration
         var reg = m.registration || m.icao;
-        if (!m.position || !reg || seen[reg]) return;
-        seen[reg] = true;
-        planes.push({ reg: reg, flight: m.flight, lat: m.position.lat, lon: m.position.lon, label: m.label || m.app, text: m.text, time: m.time, clock: clock(m.time),
-          source: m.app ? "atn" : m.arinc622 ? "adsc" : "acars", route: predicted(m) });
+        if (!reg) return;
+        count[reg] = (count[reg] || 0) + 1;
+        if (!m.position) return;
+        var a = seen[reg];
+        if (a) { // an older position gives the course flown since
+          if (a.track == null) a.track = bearing(m.position, a);
+          return;
+        }
+        var ac = m.aircraft || {};
+        a = seen[reg] = { reg: reg, icao: m.icao || "", flight: m.flight, lat: m.position.lat, lon: m.position.lon, alt: m.position.alt_ft, label: m.label || m.app,
+          text: m.text, time: m.time, clock: clock(m.time), level: m.level_db, mode: m.mode, freq: m.freq_mhz ? m.freq_mhz.toFixed(3) : "", country: m.country || null,
+          type: ac.type_code || ac.type || "", source: m.app ? "atn" : m.arinc622 ? "adsc" : "acars", route: predicted(m), track: null };
+        planes.push(a);
+      });
+      planes.forEach(function (a) {
+        a.count = count[a.reg];
+        if (a.track == null && a.route.length) a.track = bearing(a, a.route[0]);
       });
       ground = r[1].items.filter(function (s) { return s.lat != null && s.lon != null; });
       if (!fitted) { fit(); fitted = true; }
@@ -329,29 +402,53 @@
   function $(id) { return DL.$(id); }
 
   g.document.addEventListener("DOMContentLoaded", function () {
-    var svg = $("mapSvg"), drag = null;
+    var svg = $("mapSvg"), box = svg.parentNode, marks = $("mapMarks"), drag = null, moved = false;
     $("mapIn").addEventListener("click", function () { zoom(1); });
     $("mapOut").addEventListener("click", function () { zoom(-1); });
     $("mapFit").addEventListener("click", function () { fit(); draw(); });
-    ["m2", "m4"].forEach(function (id) { $(id).addEventListener("change", function () { if (live) draw(); }); });
-    svg.addEventListener("wheel", function (e) { if (!live) return; e.preventDefault(); zoom(e.deltaY < 0 ? 1 : -1); }, { passive: false });
+    ["m1", "m2"].forEach(function (id) { $(id).addEventListener("change", function () { if (live) draw(); }); });
+    var legend = $("mapLegend");
+    function legendOpen(on) {
+      legend.classList.toggle("closed", !on);
+      $("mapLegendBtn").textContent = DL.t(on ? "map.hide" : "map.legend");
+      $("mapLegendBtn").setAttribute("aria-expanded", String(on));
+    }
+    legendOpen(DL.lsGet("dl-map-legend") !== "0");
+    $("mapLegendBtn").addEventListener("click", function () {
+      var on = legend.classList.contains("closed");
+      DL.lsSet("dl-map-legend", on ? "1" : "0");
+      legendOpen(on);
+    });
+    box.addEventListener("wheel", function (e) { if (!live || e.target.closest(".map-legend,.ac-pop")) return; e.preventDefault(); zoom(e.deltaY < 0 ? 1 : -1); }, { passive: false });
+    // the card: hover over an aircraft, a click pins it, a click on the same aircraft or outside the card closes it
+    function regOf(el) { var m = el && el.closest ? el.closest(".ac-marker") : null; return m ? m.getAttribute("data-reg") : ""; }
+    marks.addEventListener("mouseover", function (e) { var r = regOf(e.target); if (r && r !== regOf(e.relatedTarget)) cardEvent("enter", r); });
+    marks.addEventListener("mouseout", function (e) { var r = regOf(e.target); if (r && r !== regOf(e.relatedTarget)) cardEvent("leave", r); });
+    marks.addEventListener("click", function (e) { var r = regOf(e.target); if (r) { selected = r; cardEvent("click", r); } });
+    g.document.addEventListener("click", function (e) {
+      if (!pop.pinned || moved || regOf(e.target) || (e.target.closest && e.target.closest("#acPop"))) return;
+      cardEvent("outside", "");
+    });
     svg.addEventListener("pointerdown", function (e) {
       if (!live) return;
-      var plane = e.target.closest ? e.target.closest(".plane") : null;
-      if (plane) { selected = plane.getAttribute("data-reg"); draw(); return; }
       drag = { x: e.clientX, y: e.clientY, lat: view.lat, lon: view.lon };
+      moved = false;
       svg.setPointerCapture(e.pointerId);
       svg.classList.add("drag");
     });
     svg.addEventListener("pointermove", function (e) {
       if (!drag) return;
+      if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 4) moved = true;
       var k = W / svg.getBoundingClientRect().width, c = project(drag.lat, drag.lon, view.z);
       var n = unproject(c.x - (e.clientX - drag.x) * k, c.y - (e.clientY - drag.y) * k, view.z);
       view.lat = n.lat;
       view.lon = n.lon;
       queueDraw();
     });
-    ["pointerup", "pointercancel"].forEach(function (ev) { svg.addEventListener(ev, function () { drag = null; svg.classList.remove("drag"); }); });
+    ["pointerup", "pointercancel"].forEach(function (ev) {
+      svg.addEventListener(ev, function () { drag = null; svg.classList.remove("drag"); g.setTimeout(function () { moved = false; }, 0); });
+    });
+    g.addEventListener("resize", function () { if (live) queueDraw(); });
   });
 
   // the host paints its map in the colours of its theme: another theme asks for another image
@@ -361,5 +458,6 @@
   DL.app.onStatus(setup);
   DL.app.onTab(function (t) { if (live && t === "map") reload(); else g.clearTimeout(timer); });
 
-  DL.map = { focus: focus, project: project, unproject: unproject, tilesFor: tilesFor, fitZoom: fitZoom };
+  DL.map = { focus: focus, project: project, unproject: unproject, tilesFor: tilesFor, fitZoom: fitZoom, iconScale: iconScale, bearing: bearing, card: card,
+    popupHTML: popupHTML, markerHTML: markerHTML };
 })(window);

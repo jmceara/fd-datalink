@@ -45,6 +45,8 @@ type Query struct {
 	Mode         message.Mode
 	Direction    message.Direction
 	Since, Until time.Time
+	// Filter is the compound condition of the interface (quick filters and filter builder), nil for none.
+	Filter *Filter
 	// Sort is one of SortColumns; Desc reverses it. The default is time, newest first.
 	Sort string
 	Desc *bool
@@ -196,7 +198,7 @@ func (q Query) Match(r Record) bool {
 			return false
 		}
 	}
-	return true
+	return q.Filter.Match(r)
 }
 
 // less orders two records by the query's sort key; ties break on the id so the order is total.

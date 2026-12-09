@@ -55,6 +55,12 @@ func runBackendSuite(t *testing.T, be Backend) {
 		{"direction", Query{Direction: message.DirUplink}, 0, ""},
 		{"window", Query{Since: t0.Add(10 * time.Second), Until: t0.Add(19 * time.Second)}, 10, ""},
 		{"sort level asc", Query{Sort: "level", Desc: ptr(false), Limit: 1}, 41, "G30039"},
+		{"filter channel", Query{Filter: &Filter{Field: "freq", Op: "eqn", Value: "131.65"}}, 13, ""},
+		{"filter or group", Query{Filter: &Filter{Logic: "or", Items: []Filter{{Field: "reg", Op: "eq", Value: "pr-001"}, {Field: "label", Op: "eq", Value: "sq"}}}}, 7, ""},
+		{"filter level between", Query{Filter: &Filter{Field: "level", Op: "between", Min: "-5", Max: "-2"}}, 4, ""},
+		{"filter has position", Query{Filter: &Filter{Field: "pos", Op: "is_true"}}, 14, ""},
+		{"filter text not contains", Query{Filter: &Filter{Field: "text", Op: "not_contains", Value: "message 1"}}, 30, ""},
+		{"filter empty value", Query{Filter: &Filter{Field: "reg", Op: "eq"}}, 41, ""},
 	}
 	for _, c := range cases {
 		p, err := be.Query(c.q)
