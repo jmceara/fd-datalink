@@ -93,7 +93,7 @@ func isUplink(m message.Message) bool {
 // gave the aircraft's position): the link already decoded it, so only the category and the position are set.
 func analyzeBinary(m message.Message) Analysis {
 	a := Analysis{Category: CatATC}
-	if m.App == "XID" {
+	if m.App == "XID" || m.App == "HFDL" {
 		a.Category = CatLink
 	}
 	if m.HasPos {

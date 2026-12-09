@@ -106,8 +106,13 @@ amostragem é planejada entre as que ele informa.
 bit/s, slot simples e duplo) em todos os canais de um fluxo largo ao mesmo tempo, com um equalizador adaptativo para
 os ecos e o desvanecimento do HF. Em 25 minutos de gravações reais de três faixas (RTL-SDR e Airspy HF+), todo quadro
 que o dumphfdl decodificou saiu idêntico, e 67 quadros passaram na sequência de verificação contra 58 dele; rajadas
-sintéticas dos oito modos decodificam iguais nos dois. Os canais ainda não escolhem HFDL: a camada de enlace vem a
-seguir.
+sintéticas dos oito modos decodificam iguais nos dois. As camadas de enlace e de rede também estão prontas: squitters,
+todos os tipos de LPDU e HFNPDU (logon e logoff, performance data e frequency data com posições, tabela de estações,
+eco atrasado, ACARS com todas as suas aplicações), o cache de endereços das aeronaves e a tabela de estações de solo,
+aprendida pelo ar e guardada em arquivo (`hfdl/systable` também lê a tabela em texto estilo libconfig que outros
+decodificadores usam; os nomes das estações não são transmitidos, então só vêm de um arquivo assim). Nas mesmas
+gravações, toda unidade que o dumphfdl decodificou sai com os mesmos campos. Os canais ainda não escolhem HFDL: o
+planejador de frequências e a interface vêm a seguir.
 
 ## Preparando o computador
 

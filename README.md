@@ -102,7 +102,12 @@ sample rate is planned among the rates it reports.
 bit/s, single and double slot) on every channel of a wideband stream at once, with an adaptive equaliser for the
 echoes and fading of HF. On 25 minutes of real recordings of three bands (RTL-SDR and Airspy HF+), every frame
 dumphfdl decoded came out identical, and 67 frames passed their check sequence against its 58; synthetic bursts of all
-eight modes decode identically in both. Channels cannot select HFDL yet: the link layer comes next.
+eight modes decode identically in both. The link and network layers are in place too: squitters, every LPDU and
+HFNPDU type (log-on and log-off, performance and frequency data with positions, system table, delayed echo, ACARS
+with all its applications), the aircraft address cache and the ground station table, learnt from the air and kept in
+a file (`hfdl/systable` also reads the libconfig-style table other decoders use; station names are not broadcast, so
+they come only from such a file). On the same recordings every unit dumphfdl decoded comes out with the same fields.
+Channels cannot select HFDL yet: the frequency planner and the interface come next.
 
 ## Preparing the computer
 
