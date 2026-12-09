@@ -124,6 +124,7 @@ func (c *Config) Clone() *Config {
 	d := &n.Display
 	d.SpectrumTopDB, d.SpectrumRangeDB = clonePtr(d.SpectrumTopDB), clonePtr(d.SpectrumRangeDB)
 	d.WaterfallMinDB, d.WaterfallMaxDB = clonePtr(d.WaterfallMinDB), clonePtr(d.WaterfallMaxDB)
+	d.WaterfallHeightPx = clonePtr(d.WaterfallHeightPx)
 	return &n
 }
 
