@@ -21,6 +21,7 @@
 <script src="js/map.js" defer></script>
 <script src="js/channels.js" defer></script>
 <script src="js/period.js" defer></script>
+<script src="js/setshell.js" defer></script>
 <script src="js/stats.js" defer></script>
 <script src="js/panels.js" defer></script>
 <script src="js/config.js" defer></script>
@@ -230,15 +231,6 @@
       </div></div>
     </div>
     <div class="card gap-top"><div class="card-h"><h3 data-i18n="st.wx">Weather taken from the messages</h3><span class="muted small" data-i18n="st.wx_sub">METAR, TAF and ATIS heard on the radio, without asking any site</span></div><div class="tbl-wrap"><table><thead><tr><th data-i18n="st.wx_ad">Aerodrome</th><th data-i18n="st.wx_last">Latest</th><th data-i18n="st.wx_time">Time</th><th data-i18n="st.wx_from">From</th><th data-i18n="wx.wind"></th><th data-i18n="wx.vis"></th><th data-i18n="wx.present"></th><th data-i18n="wx.clouds"></th><th data-i18n="wx.temp"></th><th data-i18n="wx.qnh"></th></tr></thead><tbody id="wxTbl"></tbody></table></div></div>
-    <dialog class="modal" id="cntDlg" aria-labelledby="cntDlgTitle">
-      <div class="card-h"><h3 id="cntDlgTitle"></h3></div>
-      <div class="card-b">
-        <p id="cntDlgBody"></p>
-        <p class="small muted" data-i18n="cnt.dlg_keep">Messages and settings are not touched. This cannot be undone.</p>
-        <div class="field"><label for="cntDlgType" data-i18n="cnt.dlg_type">Type RESET to confirm</label><input type="text" id="cntDlgType" autocomplete="off" spellcheck="false"></div>
-      </div>
-      <div class="foot"><button type="button" class="btn sm" id="cntDlgNo" data-i18n="cnt.cancel">Cancel</button><button type="button" class="btn sm danger" id="cntDlgYes" disabled></button></div>
-    </dialog>
   </section>
 
   <!-- devices -->
@@ -307,26 +299,64 @@
     </div>
   </section>
 
-  <!-- settings -->
+  <!-- settings: one panel per area (the plot kit's settings shell: navigation, search, Cancel / Apply / Save) -->
   <section data-panel="settings" data-live hidden>
-    <div class="two">
-      <div class="card"><div class="card-h"><h3 data-i18n="set.station">Station</h3></div><div class="card-b form-grid-2">
+    <p class="muted small" data-hosted-note hidden data-i18n="set.hosted">Hosted: the database and SD-card cards are hidden because the host keeps the storage, and the map is the host's.</p>
+    <div class="set-shell" id="setShell">
+    <div class="set-head"></div>
+    <div class="set-row"><nav class="set-nav" aria-label="Settings" data-i18n-aria="tab.settings"></nav><div class="set-content">
+      <div class="card set-sec" data-sec="station" data-ic="station"><div class="card-h"><div><h3 data-i18n="set.station">Station</h3><div class="desc" data-i18n="set.station_desc">Identity and position</div></div></div><div class="card-b form-grid-2">
         <div class="field"><label for="sId" data-i18n="set.ident">Identifier</label><input type="text" id="sId" data-cfg="station.id" value="XX-SBSP" class="mono"><span class="hint" data-i18n="set.ident_hint">Used by the outputs; the mode is appended (-ACARS, -VDL2, -HFDL).</span></div>
-        <div class="field"><label for="sKeep" data-i18n="set.keep">Keep messages for</label><select id="sKeep" data-cfg="retention.messages_days" data-kind="int"><option value="30" data-i18n="set.d30">30 days</option><option value="7" data-i18n="set.d7">7 days</option><option value="90" data-i18n="set.d90">90 days</option></select></div>
-        <div class="field"><label for="sKeepAlerts" data-i18n="set.keep_alerts">Keep alerts for (days)</label><input type="text" inputmode="numeric" id="sKeepAlerts" data-cfg="retention.alerts_days" data-kind="int" value="120" class="mono"></div>
         <div class="field"><label for="sRegion" data-i18n="set.region">Frequency region</label><select id="sRegion" data-cfg="station.region"><option value="">—</option><option value="sa" selected data-i18n="region.sa">South America</option><option value="na" data-i18n="region.na">North America</option><option value="eu" data-i18n="region.eu">Europe</option><option value="ap" data-i18n="region.ap">Asia/Pacific</option></select></div>
         <div class="field"><label for="sLat" data-i18n="set.lat">Station latitude</label><input type="text" id="sLat" data-cfg="station.lat" data-kind="float" value="-23.43" class="mono"><span class="hint" data-i18n="set.pos_hint">Degrees, negative south and west. Centres the map and chooses the suggested channels.</span></div>
         <div class="field"><label for="sLon" data-i18n="set.lon">Station longitude</label><input type="text" id="sLon" data-cfg="station.lon" data-kind="float" value="-46.47" class="mono"></div>
-        <div class="field" data-demo-only><label data-i18n="set.airlines">Airline codes (IATA → ICAO)</label><select><option data-i18n="set.airlines_base">Built-in table</option><option data-i18n="set.airlines_mine">Built-in plus my corrections</option></select></div>
       </div></div>
-      <div class="card"><div class="card-h"><h3 data-i18n="set.alerts">Alerts</h3></div><div class="card-b stack">
+      <div class="card set-sec" data-sec="retention" data-ic="clock"><div class="card-h"><div><h3 data-i18n="set.retention">Retention</h3><div class="desc" data-i18n="set.retention_desc">How long things are kept</div></div></div><div class="card-b form-grid-2">
+        <div class="field"><label for="sKeep" data-i18n="set.keep">Keep messages for</label><select id="sKeep" data-cfg="retention.messages_days" data-kind="int"><option value="30" data-i18n="set.d30">30 days</option><option value="7" data-i18n="set.d7">7 days</option><option value="90" data-i18n="set.d90">90 days</option></select></div>
+        <div class="field"><label for="sKeepAlerts" data-i18n="set.keep_alerts">Keep alerts for (days)</label><input type="text" inputmode="numeric" id="sKeepAlerts" data-cfg="retention.alerts_days" data-kind="int" value="120" class="mono"></div>
+        <div class="field" data-live-only><span class="lbl" data-i18n="set.cnt_info">Statistics counters</span><span class="hint" data-i18n="set.cnt_info_hint">Kept forever, apart from the retention above. Reset them in Data and danger zone.</span></div>
+      </div></div>
+      <div class="card set-sec" data-sec="sd" data-ic="sd" data-standalone-only><div class="card-h"><div><h3 data-i18n="set.sd">SD card protection</h3><div class="desc" data-i18n="set.sd_desc">Writing to disk</div></div><span class="sp"></span><span class="adv-tag" data-i18n="set.standalone">standalone only</span></div><div class="card-b form-grid-2">
+        <div class="field"><label for="sdFlush" data-i18n="set.sd_flush">Write to disk every</label><select id="sdFlush" data-cfg="storage.flush_interval_sec" data-kind="int" data-default="900"><option value="900" data-i18n="set.sd_15">15 minutes</option><option value="300" data-i18n="set.sd_5">5 minutes</option><option value="60" data-i18n="set.sd_1">1 minute</option><option value="0" data-i18n="set.sd_0">At once (wears the card)</option></select><span class="hint" data-i18n="set.sd_flush_hint">New messages stay in memory and go to disk together. A power cut loses at most this interval.</span></div>
+        <div class="field"><label for="sdMax" data-i18n="set.sd_max">Messages kept in memory</label><input type="text" id="sdMax" data-cfg="storage.max_buffered" data-kind="int" data-default="20000" value="20000" class="mono"><span class="hint" data-i18n="set.sd_max_hint">On reaching it, it writes earlier.</span></div>
+        <div class="field"><label for="sdFree" data-i18n="set.sd_free">Stop writing below (MB free)</label><input type="text" id="sdFree" data-cfg="storage.min_free_disk_mb" data-kind="int" data-default="200" value="200" class="mono"><span class="hint" data-i18n="set.sd_free_hint">Keeps the card from filling; messages stay in memory and the warning shows.</span></div>
+      </div></div>
+      <div class="card set-sec" data-sec="map" data-ic="map"><div class="card-h"><div><h3 data-i18n="set.map">Map</h3><div class="desc" data-i18n="set.map_desc">Background</div></div></div><div class="card-b form-grid-2">
+      <div class="field"><label for="mapSrc" data-i18n="set.map_bg">Map background</label><select id="mapSrc" data-cfg="map.source" data-default="osm"><option value="osm" data-i18n="set.map_osm">OpenStreetMap (default when standalone)</option><option value="host" data-i18n="set.map_host">The host's map (when hosted)</option><option value="dark" data-i18n="set.map_dark">Plain dark background, offline</option><option value="url" data-i18n="set.map_url">Own address…</option><option value="pmtiles" data-i18n="set.map_pm">Offline file (PMTiles)…</option></select><span class="hint" data-i18n="set.map_hint">No third-party map, airway, radar or satellite comes built in.</span></div>
+      <div class="field"><label for="mapUrl" data-i18n="set.map_own">Own address</label><input type="text" id="mapUrl" data-cfg="map.url" class="mono" placeholder="https://tiles.example/{z}/{x}/{y}.png"><span class="hint" data-i18n="set.map_own_hint">Only if you choose "Own address".</span></div>
+      <div class="field"><label for="mapFile" data-i18n="set.map_file">PMTiles file</label><input type="text" id="mapFile" data-cfg="map.file" class="mono" placeholder="map.pmtiles"><span class="hint" data-i18n="set.map_file_hint">Only for "Offline file": raster tiles (png, jpeg or webp). Vector archives are not drawn.</span><span class="hint lost" id="mapErr" role="status"></span></div>
+      </div></div>
+      <div class="card set-sec" data-sec="alerts" data-ic="bell"><div class="card-h"><div><h3 data-i18n="set.alerts">Alerts</h3><div class="desc" data-i18n="set.alerts_desc">Watched aircraft and words</div></div></div><div class="card-b stack">
         <div class="field"><label for="aWatch" data-i18n="set.watched">Watched registrations and flights</label><input type="text" id="aWatch" data-cfg="alerts.watched" data-kind="list" value="PR-XBA, XB3301" class="mono"></div>
         <div class="field"><label for="aWords" data-i18n="set.words">Words in the text</label><input type="text" id="aWords" data-cfg="alerts.words" data-kind="list" value="MAYDAY, PAN PAN, DIVERT, MEDICAL" class="mono"></div>
         <label class="toggle" for="a1"><input type="checkbox" id="a1" data-cfg="alerts.notify" data-kind="bool" checked><span class="tr"></span><span data-i18n="set.notify">Show notifications</span></label>
       </div></div>
-    </div>
-    <div class="two gap-top" data-standalone-only>
-      <div class="card" data-draft="storage"><div class="card-h"><h3 data-i18n="set.db">Database</h3><span class="adv-tag" data-i18n="set.standalone">standalone only</span></div><div class="card-b form-grid-2">
+      <div class="card adv set-sec" data-sec="decoding" data-ic="cpu" data-demo-only><div class="card-h"><div><h3 data-i18n="set.decoding">Decoding</h3><div class="desc" data-i18n="set.decoding_desc">Advanced</div></div><span class="sp"></span><span class="adv-tag" data-i18n="app.adv_tag">advanced</span></div><div class="card-b form-grid-2">
+        <div class="field" data-demo-only><label data-i18n="set.airlines">Airline codes (IATA → ICAO)</label><select><option data-i18n="set.airlines_base">Built-in table</option><option data-i18n="set.airlines_mine">Built-in plus my corrections</option></select></div>
+      <div class="field"><label data-i18n="set.fec">Error correction</label><select><option data-i18n="set.fec_normal">Normal (up to 2 bits per message)</option><option data-i18n="set.fec_hard">Aggressive (soft decision, more bits)</option><option data-i18n="set.fec_off">Off</option></select><span class="hint" data-i18n="set.fec_hint">More correction saves more messages and uses more CPU; a message with a wrong CRC is never delivered.</span></div>
+      <div class="field"><label data-i18n="set.ignore">Ignore</label><select><option data-i18n="set.ignore_screen">Squitters and empty ones on screen only</option><option data-i18n="set.ignore_all">Squitters and empty ones everywhere</option><option data-i18n="set.ignore_none">Nothing</option></select></div>
+      <label class="toggle" for="d1"><input type="checkbox" id="d1" checked><span class="tr"></span><span data-i18n="set.multi">Join multi-block messages</span></label>
+      <label class="toggle" for="d2"><input type="checkbox" id="d2" checked><span class="tr"></span><span data-i18n="set.arinc">Decode ARINC 622 (CPDLC, ADS-C) and MIAM</span></label>
+      <label class="toggle" for="d3"><input type="checkbox" id="d3" checked><span class="tr"></span><span data-i18n="set.adsb">Link registrations to ADS-B</span></label>
+      <label class="toggle" for="d4"><input type="checkbox" id="d4" checked><span class="tr"></span><span data-i18n="set.positions">Share positions with the map</span></label>
+      </div></div>
+      <div class="card set-sec" data-sec="hfdl" data-ic="radio" data-live-only><div class="card-h"><div><h3 data-i18n="hf.title">HFDL</h3><div class="desc" data-i18n="set.hfdl_desc">Ground stations and bands</div></div></div><div class="card-b form-grid-2">
+        <div class="field"><label for="hfTablePath" data-i18n="hf.table_file">Ground station table file</label><input type="text" id="hfTablePath" data-cfg="hfdl.system_table" class="mono" placeholder="hfdl-systable.json"><span class="hint" data-i18n="hf.table_file_hint">Written again when a newer table is heard. Station names are not broadcast: they come only from a file you load.</span></div>
+        <div class="field"><label for="hfFile" data-i18n="hf.upload">Load a table file</label><input type="file" id="hfFile" accept=".json,.conf,.txt"><span class="hint" data-i18n="hf.upload_hint">JSON written by this program, or the text table (systable.conf) other HFDL decoders use.</span></div>
+        <div class="field"><label for="hfDwell" data-i18n="hf.dwell">Minutes on each band</label><input type="text" inputmode="numeric" id="hfDwell" data-cfg="hfdl.schedule.dwell_min" data-kind="int" data-default="10" class="mono"><span class="hint" data-i18n="hf.dwell_hint">A receiver whose HFDL channels do not fit at once moves between bands, choosing by what each one gave at this hour on other days.</span></div>
+        <div class="field"><label for="hfTTL" data-i18n="hf.ttl">Remember an aircraft address for (minutes)</label><input type="text" inputmode="numeric" id="hfTTL" data-cfg="hfdl.cache_ttl_min" data-kind="int" data-default="60" class="mono"></div>
+        <div class="field"><label class="toggle" for="hfOff"><input type="checkbox" id="hfOff" data-cfg="hfdl.schedule.off" data-kind="bool"><span class="tr"></span> <span data-i18n="hf.off">Do not move between bands</span></label></div>
+        <div class="field"><label class="toggle" for="hfTableCh"><input type="checkbox" id="hfTableCh" data-cfg="hfdl.table_channels" data-kind="bool"><span class="tr"></span> <span data-i18n="hf.table_channels">Receive every frequency of the table</span></label></div>
+        <div style="grid-column:1/-1" id="hfTable"></div>
+        <div class="field" data-set-item style="grid-column:1/-1"><span class="lbl" data-i18n="hf.bands">What each HFDL frequency gave, by UTC hour</span>
+        <p class="muted small" data-i18n="hf.bands_help">Transmissions per minute heard while the receiver was on that band; an empty cell is an hour not tried yet.</p>
+        <div id="hfBands"></div>
+        </div>
+      </div></div>
+      <div class="card set-sec" data-sec="waterfall" data-ic="wave" x-data="dlWaterfall"><div class="card-h"><div><h3 data-i18n="set.waterfall">Waterfall</h3><div class="desc" data-i18n="set.waterfall_desc">Saved in this receiver; applies at once</div></div></div><div class="card-b stack">
+        <!--plotkit:settings-->
+      </div></div>
+      <div class="card set-sec" data-sec="storage" data-ic="db" data-standalone-only data-draft="storage"><div class="card-h"><div><h3 data-i18n="set.db">Database</h3><div class="desc" data-i18n="set.db_desc">Saved with its own button</div></div><span class="sp"></span><span class="adv-tag" data-i18n="set.standalone">standalone only</span></div><div class="card-b form-grid-2">
         <div class="field"><label for="dbBackend" data-i18n="set.db_where">Where to keep</label><select id="dbBackend" data-cfg="storage.backend"><option value="sqlite" data-i18n="set.db_sqlite">SQLite (file, default)</option><option value="mariadb">MariaDB</option><option value="postgres">PostgreSQL</option></select><span class="hint" data-i18n="set.db_switch">Changing the database starts empty: the history is not copied.</span></div>
         <div class="field" data-db="sqlite"><label for="dbPath" data-i18n="set.db_file">File</label><input type="text" id="dbPath" data-cfg="storage.path" class="mono" placeholder="datalink.db"></div>
         <div class="field" data-db="net"><label for="dbHost" data-i18n="set.db_host">Server</label><input type="text" value="db.local" id="dbHost" data-cfg="storage.database.host" class="mono"></div>
@@ -340,49 +370,10 @@
         <div class="row" style="grid-column:1/-1"><button class="btn" type="button" id="dbTest" data-db="net" data-i18n="set.db_test">Test connection</button><button class="btn primary" type="button" id="dbSave" data-i18n="set.db_save">Save</button><span class="pill" id="dbResult" hidden></span><span class="muted small" data-i18n="set.db_down">If the database goes down, messages stay in memory (up to the limit) and are written when it comes back.</span></div>
         <p class="lost" id="dbError" role="alert" hidden style="grid-column:1/-1"></p>
       </div></div>
-      <div class="card"><div class="card-h"><h3 data-i18n="set.sd">SD card protection</h3><span class="adv-tag" data-i18n="set.standalone">standalone only</span></div><div class="card-b form-grid-2">
-        <div class="field"><label for="sdFlush" data-i18n="set.sd_flush">Write to disk every</label><select id="sdFlush" data-cfg="storage.flush_interval_sec" data-kind="int" data-default="900"><option value="900" data-i18n="set.sd_15">15 minutes</option><option value="300" data-i18n="set.sd_5">5 minutes</option><option value="60" data-i18n="set.sd_1">1 minute</option><option value="0" data-i18n="set.sd_0">At once (wears the card)</option></select><span class="hint" data-i18n="set.sd_flush_hint">New messages stay in memory and go to disk together. A power cut loses at most this interval.</span></div>
-        <div class="field"><label for="sdMax" data-i18n="set.sd_max">Messages kept in memory</label><input type="text" id="sdMax" data-cfg="storage.max_buffered" data-kind="int" data-default="20000" value="20000" class="mono"><span class="hint" data-i18n="set.sd_max_hint">On reaching it, it writes earlier.</span></div>
-        <div class="field"><label for="sdFree" data-i18n="set.sd_free">Stop writing below (MB free)</label><input type="text" id="sdFree" data-cfg="storage.min_free_disk_mb" data-kind="int" data-default="200" value="200" class="mono"><span class="hint" data-i18n="set.sd_free_hint">Keeps the card from filling; messages stay in memory and the warning shows.</span></div>
-      </div></div>
-    </div>
-    <div class="two gap-top" data-live-only>
-      <div class="card"><div class="card-h"><h3 data-i18n="hf.title">HFDL</h3><span class="sp"></span><span class="muted small" id="hfCache"></span></div><div class="card-b form-grid-2">
-        <div class="field"><label for="hfTablePath" data-i18n="hf.table_file">Ground station table file</label><input type="text" id="hfTablePath" data-cfg="hfdl.system_table" class="mono" placeholder="hfdl-systable.json"><span class="hint" data-i18n="hf.table_file_hint">Written again when a newer table is heard. Station names are not broadcast: they come only from a file you load.</span></div>
-        <div class="field"><label for="hfFile" data-i18n="hf.upload">Load a table file</label><input type="file" id="hfFile" accept=".json,.conf,.txt"><span class="hint" data-i18n="hf.upload_hint">JSON written by this program, or the text table (systable.conf) other HFDL decoders use.</span></div>
-        <div class="field"><label for="hfDwell" data-i18n="hf.dwell">Minutes on each band</label><input type="text" inputmode="numeric" id="hfDwell" data-cfg="hfdl.schedule.dwell_min" data-kind="int" data-default="10" class="mono"><span class="hint" data-i18n="hf.dwell_hint">A receiver whose HFDL channels do not fit at once moves between bands, choosing by what each one gave at this hour on other days.</span></div>
-        <div class="field"><label for="hfTTL" data-i18n="hf.ttl">Remember an aircraft address for (minutes)</label><input type="text" inputmode="numeric" id="hfTTL" data-cfg="hfdl.cache_ttl_min" data-kind="int" data-default="60" class="mono"></div>
-        <div class="field"><label class="toggle" for="hfOff"><input type="checkbox" id="hfOff" data-cfg="hfdl.schedule.off" data-kind="bool"><span class="tr"></span> <span data-i18n="hf.off">Do not move between bands</span></label></div>
-        <div class="field"><label class="toggle" for="hfTableCh"><input type="checkbox" id="hfTableCh" data-cfg="hfdl.table_channels" data-kind="bool"><span class="tr"></span> <span data-i18n="hf.table_channels">Receive every frequency of the table</span></label></div>
-        <div style="grid-column:1/-1" id="hfTable"></div>
-      </div></div>
-      <div class="card"><div class="card-h"><h3 data-i18n="hf.bands">What each HFDL frequency gave, by UTC hour</h3></div><div class="card-b small">
-        <p class="muted" data-i18n="hf.bands_help">Transmissions per minute heard while the receiver was on that band; an empty cell is an hour not tried yet.</p>
-        <div id="hfBands"></div>
-      </div></div>
-    </div>
-    <div class="card gap-top" data-standalone-only><div class="card-h"><h3 data-i18n="set.aircraft">Aircraft data</h3><span class="adv-tag" data-i18n="set.standalone">standalone only</span></div><div class="card-b form-grid-2">
+      <div class="card set-sec" data-sec="aircraft" data-ic="plane" data-standalone-only><div class="card-h"><div><h3 data-i18n="set.aircraft">Aircraft data</h3><div class="desc" data-i18n="set.aircraft_desc">Type, operator and owner</div></div><span class="sp"></span><span class="adv-tag" data-i18n="set.standalone">standalone only</span></div><div class="card-b form-grid-2">
       <div class="field"><label for="sAcDB" data-i18n="set.aircraft_db">BaseStation.sqb file</label><input type="text" id="sAcDB" data-cfg="aircraft_db" class="mono" placeholder="BaseStation.sqb"><span class="hint" data-i18n="set.aircraft_db_hint">Its Aircraft table gives the type, operator and owner of each address (read only). Hosted, the host's aircraft data is used.</span></div>
-    </div></div>
-    <div class="card gap-top"><div class="card-h"><h3 data-i18n="set.map">Map</h3></div><div class="card-b form-grid-2">
-      <div class="field"><label for="mapSrc" data-i18n="set.map_bg">Map background</label><select id="mapSrc" data-cfg="map.source" data-default="osm"><option value="osm" data-i18n="set.map_osm">OpenStreetMap (default when standalone)</option><option value="host" data-i18n="set.map_host">The host's map (when hosted)</option><option value="dark" data-i18n="set.map_dark">Plain dark background, offline</option><option value="url" data-i18n="set.map_url">Own address…</option><option value="pmtiles" data-i18n="set.map_pm">Offline file (PMTiles)…</option></select><span class="hint" data-i18n="set.map_hint">No third-party map, airway, radar or satellite comes built in.</span></div>
-      <div class="field"><label for="mapUrl" data-i18n="set.map_own">Own address</label><input type="text" id="mapUrl" data-cfg="map.url" class="mono" placeholder="https://tiles.example/{z}/{x}/{y}.png"><span class="hint" data-i18n="set.map_own_hint">Only if you choose "Own address".</span></div>
-      <div class="field"><label for="mapFile" data-i18n="set.map_file">PMTiles file</label><input type="text" id="mapFile" data-cfg="map.file" class="mono" placeholder="map.pmtiles"><span class="hint" data-i18n="set.map_file_hint">Only for "Offline file": raster tiles (png, jpeg or webp). Vector archives are not drawn.</span><span class="hint lost" id="mapErr" role="status"></span></div>
-    </div></div>
-    <p class="muted small gap-top" data-hosted-note hidden data-i18n="set.hosted">Hosted: the database and SD-card cards are hidden because the host keeps the storage, and the map is the host's.</p>
-    <div class="card adv gap-top" data-demo-only><div class="card-h"><h3 data-i18n="set.decoding">Decoding</h3><span class="adv-tag" data-i18n="app.adv_tag">advanced</span></div><div class="card-b form-grid-2">
-      <div class="field"><label data-i18n="set.fec">Error correction</label><select><option data-i18n="set.fec_normal">Normal (up to 2 bits per message)</option><option data-i18n="set.fec_hard">Aggressive (soft decision, more bits)</option><option data-i18n="set.fec_off">Off</option></select><span class="hint" data-i18n="set.fec_hint">More correction saves more messages and uses more CPU; a message with a wrong CRC is never delivered.</span></div>
-      <div class="field"><label data-i18n="set.ignore">Ignore</label><select><option data-i18n="set.ignore_screen">Squitters and empty ones on screen only</option><option data-i18n="set.ignore_all">Squitters and empty ones everywhere</option><option data-i18n="set.ignore_none">Nothing</option></select></div>
-      <label class="toggle" for="d1"><input type="checkbox" id="d1" checked><span class="tr"></span><span data-i18n="set.multi">Join multi-block messages</span></label>
-      <label class="toggle" for="d2"><input type="checkbox" id="d2" checked><span class="tr"></span><span data-i18n="set.arinc">Decode ARINC 622 (CPDLC, ADS-C) and MIAM</span></label>
-      <label class="toggle" for="d3"><input type="checkbox" id="d3" checked><span class="tr"></span><span data-i18n="set.adsb">Link registrations to ADS-B</span></label>
-      <label class="toggle" for="d4"><input type="checkbox" id="d4" checked><span class="tr"></span><span data-i18n="set.positions">Share positions with the map</span></label>
-    </div></div>
-    <div class="card gap-top" data-live-only><div class="card-h"><h3 data-i18n="set.erase">Delete the records</h3></div><div class="card-b stack">
-      <p class="muted small" data-i18n="set.erase_help">Deletes every message, alert (emergencies included), aircraft and ground station kept here. The settings, receivers, channels and outputs stay. It cannot be undone.</p>
-      <div class="row"><button type="button" class="btn danger" id="eraseAll" data-i18n="set.erase_btn">Delete all records…</button><span class="pill" id="eraseResult" role="status" hidden></span></div>
-    </div></div>
-    <div class="card gap-top" id="pwCard" hidden><div class="card-h"><h3 data-i18n="pw.title">Password</h3></div>
+      </div></div>
+      <div class="card set-sec" data-sec="password" data-ic="key" id="pwCard" hidden><div class="card-h"><div><h3 data-i18n="pw.title">Password</h3><div class="desc" data-i18n="set.pw_desc">Saved with its own button</div></div></div>
       <form class="card-b form-grid-2" id="pwForm">
         <div class="field"><label for="pwCurrent" data-i18n="pw.current">Current password</label><input type="password" id="pwCurrent" maxlength="72" autocomplete="current-password" required></div>
         <div class="field"><label for="pwNew" data-i18n="pw.new">New password</label><input type="password" id="pwNew" maxlength="72" autocomplete="new-password" required></div>
@@ -390,12 +381,18 @@
         <button type="submit" class="btn end" data-i18n="pw.save">Change password</button>
         <p class="lost" id="pwError" role="alert" hidden></p>
       </form>
-    </div>
-    <div class="two gap-top">
-      <div class="card" x-data="dlWaterfall"><div class="card-h"><h3 data-i18n="set.waterfall">Waterfall</h3></div><div class="card-b stack">
-        <!--plotkit:settings-->
+      </div>
+      <div class="card set-sec" data-sec="data" data-ic="warn"><div class="card-h"><div><h3 data-i18n="set.data">Data and danger zone</h3><div class="desc" data-i18n="set.data_desc">Reset, delete</div></div></div><div class="card-b stack">
+        <div class="field" data-set-item><span class="lbl" data-i18n="set.reset_title">Statistics counters</span><span class="hint" data-i18n="set.reset_hint">The counters are kept forever (they do not follow the retention of the messages). Reset one family or all of them; each one asks you to type RESET first.</span>
+          <div class="row" style="margin-top:6px"><button type="button" class="btn sm danger" data-reset-fam="totals" data-i18n="set.reset_totals">Totals…</button><button type="button" class="btn sm danger" data-reset-fam="mode" data-i18n="set.reset_mode">Per mode…</button><button type="button" class="btn sm danger" data-reset-fam="quality" data-i18n="set.reset_quality">Decoding quality…</button><button type="button" class="btn sm danger" data-reset-fam="labels" data-i18n="set.reset_labels">Labels…</button><button type="button" class="btn sm danger" data-reset-fam="operators" data-i18n="set.reset_operators">Operators…</button><button type="button" class="btn sm danger" data-reset-fam="all" data-i18n="cnt.reset_all">Reset all counters…</button></div></div>
+        <div class="field" data-set-item><span class="lbl" data-i18n="set.erase">Delete the records</span><span class="hint" data-i18n="set.erase_help">Deletes every message, alert (emergencies included), aircraft and ground station kept here. The settings, receivers, channels and outputs stay. It cannot be undone.</span>
+          <div class="row"><button type="button" class="btn danger" id="eraseAll" data-i18n="set.erase_btn">Delete all records…</button><span class="pill" id="eraseResult" role="status" hidden></span></div></div>
       </div></div>
-      <div class="card"><div class="card-h"><h3 data-i18n="set.guide">First use</h3></div><div class="card-b"><button type="button" class="btn" data-goto="wizard" data-i18n="empty.wizard">See the first-use guide</button></div></div>
+      <div class="card set-sec" data-sec="firstuse" data-ic="flag"><div class="card-h"><div><h3 data-i18n="set.guide">First use</h3><div class="desc" data-i18n="set.guide_desc">Guided setup</div></div></div><div class="card-b stack">
+        <div class="field" data-set-item><span class="lbl" data-i18n="set.guide">First use</span><div><button type="button" class="btn" data-goto="wizard" data-i18n="empty.wizard">See the first-use guide</button></div></div>
+      </div></div>
+    </div></div>
+    <div class="unsaved idle"></div>
     </div>
   </section>
 
@@ -410,6 +407,15 @@
   </section>
 </main>
 <div class="toast" id="toast" role="status" hidden></div>
+<dialog class="modal" id="cntDlg" aria-labelledby="cntDlgTitle">
+  <div class="card-h"><h3 id="cntDlgTitle"></h3></div>
+  <div class="card-b">
+    <p id="cntDlgBody"></p>
+    <p class="small muted" data-i18n="cnt.dlg_keep">Messages and settings are not touched. This cannot be undone.</p>
+    <div class="field"><label for="cntDlgType" data-i18n="cnt.dlg_type">Type RESET to confirm</label><input type="text" id="cntDlgType" autocomplete="off" spellcheck="false"></div>
+  </div>
+  <div class="foot"><button type="button" class="btn sm" id="cntDlgNo" data-i18n="cnt.cancel">Cancel</button><button type="button" class="btn sm danger" id="cntDlgYes" disabled></button></div>
+</dialog>
 <dialog class="modal" id="askDlg" aria-labelledby="askTitle">
   <div class="card-h"><h3 id="askTitle"></h3></div>
   <div class="card-b" id="askBody"></div>

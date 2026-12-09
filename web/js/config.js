@@ -80,6 +80,7 @@
     cfg = c;
     DL.all("[data-cfg]").forEach(function (el) {
       var path = el.getAttribute("data-cfg"), v = getp(c, path);
+      if (Object.prototype.hasOwnProperty.call(draft, path)) return; // an edit not applied yet stays on screen
       if (path === "map.source" && !v) v = (DL.app.status() || {}).map && DL.app.status().map.source;
       if (el.type === "password") { el.value = ""; return; } // a secret never comes back
       toField(el, v);
@@ -93,13 +94,76 @@
     DL.all("[data-db]").forEach(function (el) { el.hidden = el.getAttribute("data-db") === "net" ? !net : net; });
   }
 
+  // ---- Cancel / Apply / Save ---------------------------------------------------------------------------------------------
+  // A field with data-cfg (outside a card with its own Save button) only changes the draft; the bar of the settings
+  // shell then applies it (in force, the file untouched), saves it (applied and written) or cancels every change since
+  // the last save. applied: the receiver runs settings applied and not saved.
+  var draft = {}, applied = false, shell = null;
+
+  function pending() { return Object.keys(draft).length > 0; }
+  function bar() { if (shell) shell.set(pending(), applied); }
+
   function onField(e) {
     var el = e.target;
     if (!live || !el.getAttribute || !el.getAttribute("data-cfg")) return;
     if (el.closest("[data-draft]")) { if (el.id === "dbBackend") backend(); return; }
-    var path = el.getAttribute("data-cfg"), v = fromField(el);
+    var path = el.getAttribute("data-cfg");
     mark(el, "");
-    save(function (c) { setp(c, path, v); }).then(null, function () { load(); });
+    draft[path] = fromField(el);
+    bar();
+  }
+
+  // commit writes the draft: persist false = Apply, true = Save (which also writes what an earlier Apply put in force).
+  function commit(persist) {
+    if (!live) return Promise.resolve();
+    var edits = draft;
+    return g.AB.config.update(function (c) {
+      Object.keys(edits).forEach(function (p) { setp(c, p, edits[p]); });
+    }, { persist: persist, force: persist && applied }).then(function (c) {
+      cfg = c;
+      draft = {};
+      applied = !persist && (applied || Object.keys(edits).length > 0);
+      fill(c);
+      bar();
+      DL.toast(DL.t(persist ? "app.saved" : "set.applied"));
+    }, function (e) {
+      if (e && e.fields) {
+        DL.all("[data-cfg]").forEach(function (el) { mark(el, e.fields[el.getAttribute("data-cfg")]); });
+        DL.toast(Object.keys(e.fields).map(function (k) { return e.fields[k]; })[0] || DL.t("err.save"));
+      } else {
+        DL.toast(e && e.code === "managed_by_host" ? DL.t("set.managed") : DL.t("err.save"));
+      }
+      throw e;
+    });
+  }
+
+  // cancel forgets the draft and, after an Apply, goes back to the saved settings.
+  function cancel() {
+    draft = {};
+    var back = applied ? g.AB.config.revert() : DL.api.get("config");
+    return back.then(function (c) {
+      applied = false;
+      DL.all("[data-cfg]").forEach(function (el) { mark(el, ""); });
+      fill(c);
+      bar();
+      DL.toast(DL.t("set.reverted"));
+    }, function () { bar(); DL.toast(DL.t("err.save")); });
+  }
+
+  function mountShell() {
+    if (shell || !g.AB.setshell) return;
+    shell = g.AB.setshell.mount($("setShell"), {
+      key: "dl-set-sec",
+      apply: function () { return commit(false); },
+      save: function () { return commit(true); },
+      cancel: cancel
+    });
+    bar();
+  }
+
+  // state asks the receiver whether settings applied and not saved are in force (another tab may have applied them).
+  function state() {
+    g.AB.config.unsaved().then(function (u) { applied = u; bar(); }, function () { /* the status poll shows it */ });
   }
 
   // draftStorage lays the card's fields over the stored storage section.
@@ -687,7 +751,7 @@
     timer = g.setTimeout(refresh, REFRESH_MS);
   }
 
-  function load() { return DL.api.get("config").then(fill, function () { /* the status poll shows it */ }); }
+  function load() { state(); return DL.api.get("config").then(fill, function () { /* the status poll shows it */ }); }
 
   function setup(s) {
     (s.engine && s.engine.devices || []).forEach(function (x) { devState[x.id] = x; });
@@ -702,6 +766,8 @@
   d.addEventListener("DOMContentLoaded", function () {
     var settings = d.querySelector('[data-panel="settings"]');
     settings.addEventListener("change", onField);
+    // any other saving call (a card with its own Save button, the devices, the outputs) writes what is in force too
+    g.AB.config.saved.push(function () { applied = false; bar(); });
     dbButtons();
     eraseButton();
     // the type comes first; only a receiver reached by an address then asks for it (a dongle is picked above)
@@ -834,6 +900,13 @@
     });
   });
   DL.app.onStatus(setup);
+  // the shell is mounted once the language is loaded; a status poll may show or hide whole sections (hosted, demo)
+  var seen = "";
+  DL.app.onStatus(function () {
+    mountShell();
+    var now = DL.all("#setShell .set-sec").map(function (x) { return x.hidden ? 0 : 1; }).join("");
+    if (shell && now !== seen) { seen = now; shell.refresh(); }
+  });
   DL.app.onStatus(function (s) { $("mapErr").textContent = (s.map && s.map.error) || ""; });
   DL.app.onTab(function (t) { if (live && t === "settings") load(); refresh(); });
 })(window);

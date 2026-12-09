@@ -8,6 +8,9 @@
 //	GET  api/channels                  channels drawn over the plots
 //	PUT  api/channels/{id}             filter width of a channel
 //	GET  api/config, PUT api/config    datalink.json without its secrets; PUT replaces the sections it carries
+//	                                   (?persist=0: in force without writing the file, the settings page's Apply)
+//	GET  api/config/state              {"unsaved": true} while an applied change is not saved
+//	POST api/config/revert             back to the saved document (Cancel after Apply)
 //	GET  api/ws/spectrum?device&width&fps   binary spectrum frames
 //	GET  api/remotes, POST api/remotes/{id}/restart   the remote receivers
 //	GET  api/remotes/directory?freq_hz=   public receivers to suggest (only when public_list is on)
@@ -146,6 +149,8 @@ func New(o Options) http.Handler {
 	h.telemetryRoutes()
 	h.mux.HandleFunc("GET /api/config", h.getConfig)
 	h.mux.HandleFunc("PUT /api/config", h.putConfig)
+	h.mux.HandleFunc("GET /api/config/state", h.getConfigState)
+	h.mux.HandleFunc("POST /api/config/revert", h.postConfigRevert)
 	h.mux.HandleFunc("POST /api/devices/{id}/calibrate", h.calibrate)
 	h.deviceRoutes()
 	h.mux.HandleFunc("GET /api/ws/spectrum", h.wsSpectrum)
@@ -477,7 +482,11 @@ func (h *handler) putConfig(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var badBody error
-	saved, err := h.o.Config.Update(func(c *config.Config) error {
+	change := h.o.Config.Update
+	if r.URL.Query().Get("persist") == "0" {
+		change = h.o.Config.Apply
+	}
+	saved, err := change(func(c *config.Config) error {
 		merged, err := merge(c, sections)
 		if err != nil {
 			badBody = err
@@ -495,6 +504,20 @@ func (h *handler) putConfig(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeJSON(w, http.StatusOK, saved.Public())
 	}
+}
+
+// configState says whether the document in force was applied without being saved.
+type configState struct {
+	Unsaved bool `json:"unsaved"`
+}
+
+func (h *handler) getConfigState(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, configState{Unsaved: h.o.Config.Unsaved()})
+}
+
+// postConfigRevert goes back to the saved document and answers it (without its secrets).
+func (h *handler) postConfigRevert(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, h.o.Config.Revert().Public())
 }
 
 // merge returns c with the given sections replaced.

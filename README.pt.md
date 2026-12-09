@@ -32,6 +32,13 @@ desenha os ladrilhos do OpenStreetMap, de um servidor seu ou um fundo offline, s
 formulários de Dispositivos, Saídas e Configurações gravam no arquivo de configuração, e um valor recusado aparece
 junto do seu campo.
 
+As Configurações são um painel por área (estação, retenção, cartão SD, mapa, alertas, HFDL, cascata, banco de dados,
+dados das aeronaves, dados e zona de perigo), escolhido à esquerda, com uma busca. Os campos são um rascunho até a
+barra de baixo dizer o contrário: **Aplicar** põe em uso sem gravar o arquivo (`PUT /api/config?persist=0`; ao
+reiniciar volta ao arquivo salvo), **Salvar** aplica e grava tudo o que está em uso, **Cancelar** desfaz tudo desde o
+último salvar (`POST /api/config/revert`). `GET /api/config/state` responde `{"unsaved":true}` enquanto há uma
+alteração aplicada e não salva. Os cartões de banco de dados e de senha mantêm os botões próprios.
+
 Dentro de um aplicativo hospedeiro, "Mapa do hospedeiro" usa o endereço de blocos dele ou, quando o mapa dele não tem
 blocos, uma imagem que o hospedeiro desenha (`fdHostBasemap` na página mãe); a página também segue o tema claro ou
 escuro do hospedeiro.
@@ -69,7 +76,8 @@ aérea. Ficam em tabelas próprias no mesmo banco, por hora e, depois de 62 dias
 das mensagens e sobrevivem a "Apagar os registros". Um filtro de período (hoje, um dia, um mês, um ano, uma faixa de
 horas ou dois momentos quaisquer, com um calendário colorido pelas mensagens por dia) escolhe o que aparece
 (`GET /api/counters?from=&to=`). Cada família (totais, por modo, qualidade, labels, operadores) é zerada sozinha, ou
-todas de uma vez, só depois de digitar RESET (`POST /api/counters/reset`).
+todas de uma vez, só depois de digitar RESET (`POST /api/counters/reset`), pelas Estatísticas ou por Configurações >
+Dados e zona de perigo.
 
 ### Medido contra o acarsdec
 

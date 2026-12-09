@@ -153,6 +153,11 @@
       var b = ev.target.closest("[data-reset]");
       if (b && live()) askReset(b.getAttribute("data-reset"));
     });
+    // the same dialog from Settings > Data and danger zone
+    g.document.querySelector('[data-panel="settings"]').addEventListener("click", function (ev) {
+      var b = ev.target.closest("[data-reset-fam]");
+      if (b && live()) askReset(b.getAttribute("data-reset-fam"));
+    });
   }
 
   // ---- live ----------------------------------------------------------------------------------------------------------

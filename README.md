@@ -31,6 +31,13 @@ server, a "new messages" notice when you are not on the first page, decoded weat
 draws the tiles of OpenStreetMap, of your own tile server or an offline background, always fetched through this server); the forms of Devices, Outputs and Settings save to the configuration file, and a
 refused value is shown next to its field.
 
+Settings is one panel per area (station, retention, SD card, map, alerts, HFDL, waterfall, database, aircraft data,
+data and danger zone), picked on the left, with a search box. Its fields are a draft until the bar at the bottom says
+otherwise: **Apply** puts them in force without writing the file (`PUT /api/config?persist=0`; a restart goes back to
+the saved file), **Save** applies and writes everything in force, **Cancel** undoes everything since the last save
+(`POST /api/config/revert`). `GET /api/config/state` answers `{"unsaved":true}` while an applied change is not saved.
+The database and password cards keep their own buttons.
+
 Inside a host application, "The host's map" uses the host's tile address or, when the host's map has no tiles, an
 image the host draws (`fdHostBasemap` in the parent page); the page also wears the host's light or dark theme.
 
@@ -65,7 +72,8 @@ same database, by hour and, after 62 days, by local day; they hold counts only (
 HyperLogLog sketch, so no registration is kept), do not follow the message retention and survive "Delete the records".
 A period filter (today, a day, a month, a year, a range of hours or any two moments, with a calendar coloured by
 messages per day) picks what is shown (`GET /api/counters?from=&to=`). Each family (totals, per mode, quality, labels,
-operators) is reset on its own, or all at once, only after typing RESET (`POST /api/counters/reset`).
+operators) is reset on its own, or all at once, only after typing RESET (`POST /api/counters/reset`), from Statistics or
+from Settings > Data and danger zone.
 
 ### Measured against acarsdec
 
