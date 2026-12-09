@@ -15,3 +15,4 @@ datalink.json
 .env
 go.work
 go.work.sum
+out/
