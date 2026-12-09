@@ -3,8 +3,8 @@
 *[Português](README.pt.md)*
 
 **A decoder of aeronautical datalink with a web interface**, written in Go on top of
-[fd-sdr](../fd-sdr). The first target is **VHF ACARS** with an inexpensive SDR receiver; VDL2, HFDL and
-satellite (Inmarsat Aero) are planned.
+[fd-sdr](../fd-sdr). It decodes **VHF ACARS**, **VDL mode 2** and **HFDL** with inexpensive SDR receivers;
+satellite (Inmarsat Aero) is planned.
 
 > [!WARNING]
 > **This software was created with artificial intelligence tools. It comes with no warranty, and you use
@@ -94,12 +94,15 @@ An **RTL-SDR Blog V3** receives HF through direct sampling. `direct_sampling` of
 automatic when empty (the Q input below 24 MHz; a V4 uses its own converter and is left alone), or `off`, `i`, `q`.
 There is no tuner gain on that input, and above 14.4 MHz the ADC overlaps two images. An **Airspy HF+** uses its own
 driver (`airspyhf`); it has no overall gain (`gain` stays `auto`) and its front end is `hfplus`: `agc_off`,
-`agc_threshold_high`, `attenuation_db` (0 to 48 in steps of 6, with the AGC off) and `lna`.
+`agc_threshold_high`, `attenuation_db` (0 to 48 in steps of 6, with the AGC off) and `lna`. Any other HF receiver
+with a **SoapySDR** module (driver `soapy`) takes `soapy`: `antenna` (the input, as the module names it), `gains` (dB
+per named stage, replacing the overall gain) and `settings` (module key/value pairs written at every open), the names
+being those `SoapySDRUtil --probe` lists.
 
 All of it is edited in the **Devices** tab, which offers only what the receiver can do. Once the receiver is open, the
 sample rate is planned among the rates it reports.
 
-**HFDL is on its way.** Its physical layer (`hfdl/phy`) finds and decodes the bursts of all eight modes (300 to 1800
+**HFDL.** Its physical layer (`hfdl/phy`) finds and decodes the bursts of all eight modes (300 to 1800
 bit/s, single and double slot) on every channel of a wideband stream at once, with an adaptive equaliser for the
 echoes and fading of HF. On 25 minutes of real recordings of three bands (RTL-SDR and Airspy HF+), every frame
 dumphfdl decoded came out identical, and 67 frames passed their check sequence against its 58; synthetic bursts of all
@@ -120,6 +123,13 @@ when a newer one is heard), `table_channels` (every frequency of that table beco
 (how long an aircraft's address is remembered, 60). An HFDL channel with no receiver chosen goes to every HF
 receiver that has no VHF channel. On an Airspy HF+ hopping across 104 frequencies, each band switch lost a single
 block of samples (about 24 ms) and the device was never reopened.
+
+Measured against dumphfdl on the same recordings of an Airspy HF+ (five bands, 25 minutes), the whole program
+(receiver, decoder, outputs) gave every ACARS message and every link message dumphfdl gave, plus one ACARS message
+from a ground station 47 Hz off its frequency, and on every frequency at least as many good frames (37 against 32 on
+three bands). On a Raspberry Pi 4 two such bands (25 channels at 768 kS/s) took 0.36 of a core for each band received.
+A recording replayed now is stamped with the time it is replayed, so its positions are older than 5 minutes and are
+left out, as they would be with any live position that old.
 
 Settings has an HFDL card: the ground station table in force, a button to load a table file (the JSON written here
 or a `systable.conf`), the hopping options and a table of what each frequency gave by UTC hour. The Channels page

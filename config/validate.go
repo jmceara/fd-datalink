@@ -165,6 +165,21 @@ func (c *Config) validateDevices(add adder) map[string]bool {
 				add(p+".hfplus.attenuation_db", "0 to 48 in steps of 6")
 			}
 		}
+		if s := d.Soapy; s != nil {
+			if d.Driver != "soapy" {
+				add(p+".soapy", "only a SoapySDR device has these settings")
+			}
+			for k, v := range s.Gains {
+				if strings.TrimSpace(k) == "" || !(v >= -100 && v <= 100) {
+					add(p+".soapy.gains", "a stage name and -100..100 dB")
+				}
+			}
+			for k := range s.Settings {
+				if strings.TrimSpace(k) == "" {
+					add(p+".soapy.settings", "a setting needs a key")
+				}
+			}
+		}
 		if d.Driver == "airspyhf" && d.Gain != "auto" {
 			add(p+".gain", `must be "auto": the Airspy HF+ is set with hfplus`)
 		}

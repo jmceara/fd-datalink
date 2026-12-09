@@ -3,8 +3,8 @@
 *[English](README.md)*
 
 **Um decodificador de datalink aeronáutico com interface web**, escrito em Go sobre a
-[fd-sdr](../fd-sdr). O primeiro alvo é o **ACARS em VHF** com um receptor SDR barato; VDL2, HFDL e
-satélite (Inmarsat Aero) estão planejados.
+[fd-sdr](../fd-sdr). Ele decodifica **ACARS em VHF**, **VDL modo 2** e **HFDL** com receptores SDR baratos;
+o satélite (Inmarsat Aero) está planejado.
 
 > [!WARNING]
 > **Este software foi criado com ferramentas de inteligência artificial. Não há garantia nenhuma, e o uso
@@ -98,11 +98,14 @@ Um **RTL-SDR Blog V3** recebe HF por *direct sampling*. O `direct_sampling` de u
 `q`. Nessa entrada não há ganho do sintonizador e, acima de 14,4 MHz, o ADC sobrepõe duas imagens. O **Airspy HF+**
 usa o driver próprio (`airspyhf`); ele não tem ganho geral (`gain` fica `auto`) e os ajustes de entrada ficam em
 `hfplus`: `agc_off`, `agc_threshold_high`, `attenuation_db` (0 a 48 em passos de 6, com o AGC desligado) e `lna`.
+Qualquer outro receptor de HF com módulo **SoapySDR** (driver `soapy`) aceita `soapy`: `antenna` (a entrada, com o
+nome que o módulo usa), `gains` (dB por estágio nomeado, no lugar do ganho geral) e `settings` (pares chave/valor do
+módulo gravados a cada abertura), com os nomes que o `SoapySDRUtil --probe` lista.
 
 Tudo isso se edita na aba **Dispositivos**, que oferece só o que o receptor faz. Com o receptor aberto, a taxa de
 amostragem é planejada entre as que ele informa.
 
-**O HFDL está a caminho.** A camada física (`hfdl/phy`) encontra e decodifica as rajadas dos oito modos (300 a 1800
+**HFDL.** A camada física (`hfdl/phy`) encontra e decodifica as rajadas dos oito modos (300 a 1800
 bit/s, slot simples e duplo) em todos os canais de um fluxo largo ao mesmo tempo, com um equalizador adaptativo para
 os ecos e o desvanecimento do HF. Em 25 minutos de gravações reais de três faixas (RTL-SDR e Airspy HF+), todo quadro
 que o dumphfdl decodificou saiu idêntico, e 67 quadros passaram na sequência de verificação contra 58 dele; rajadas
@@ -124,6 +127,13 @@ solo, padrão `hfdl-systable.json`, regravada quando uma mais nova é ouvida), `
 tabela vira um canal) e `cache_ttl_min` (quanto tempo o endereço de uma aeronave é lembrado, 60). Um canal HFDL sem
 receptor escolhido vai para todo receptor de HF que não tenha canal de VHF. Em um Airspy HF+ saltando entre 104
 frequências, cada troca de faixa perdeu um único bloco de amostras (cerca de 24 ms) e o dispositivo nunca foi reaberto.
+
+Medido contra o dumphfdl nas mesmas gravações de um Airspy HF+ (cinco faixas, 25 minutos), o programa inteiro
+(receptor, decodificador, saídas) deu toda mensagem ACARS e toda mensagem de enlace que o dumphfdl deu, mais uma
+mensagem ACARS de uma estação de solo 47 Hz fora da sua frequência, e em toda frequência pelo menos tantos quadros
+bons quanto ele (37 contra 32 em três faixas). Num Raspberry Pi 4, duas dessas faixas (25 canais a 768 kS/s) gastaram
+0,36 de um núcleo por faixa recebida. Uma gravação reproduzida agora recebe a hora da reprodução, então as posições
+dela ficam com mais de 5 minutos e são deixadas de fora, como seria com qualquer posição ao vivo tão velha.
 
 As Configurações têm um cartão HFDL: a tabela de estações de solo em vigor, um botão para carregar um arquivo de
 tabela (o JSON gravado aqui ou um `systable.conf`), as opções de salto e uma tabela do que cada frequência deu por hora

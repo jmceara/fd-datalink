@@ -641,5 +641,11 @@
   "hf.bad_file": "That file is not an HFDL ground station table.",
   "set.aircraft": "Aircraft data",
   "set.aircraft_db": "BaseStation.sqb file",
-  "set.aircraft_db_hint": "Its Aircraft table gives the type, operator and owner of each address (read only). Hosted, the host's aircraft data is used."
+  "set.aircraft_db_hint": "Its Aircraft table gives the type, operator and owner of each address (read only). Hosted, the host's aircraft data is used.",
+  "dev.sp_antenna": "Antenna (input)",
+  "dev.sp_antenna_help": "Name as the module lists it (SoapySDRUtil --probe); empty = its default.",
+  "dev.sp_gains": "Gain per stage (dB)",
+  "dev.sp_gains_help": "Such as LNA=20, VGA=10. When filled it replaces the gain above.",
+  "dev.sp_settings": "Module settings",
+  "dev.sp_settings_help": "key=value pairs written at every open, such as rfnotch_ctrl=true."
 }

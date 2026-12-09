@@ -82,6 +82,8 @@ type Device struct {
 	// HFPlus are the front-end settings of an Airspy HF+ (driver airspyhf, whose gain stays "auto"); absent = the
 	// AGC with its low threshold, no preamplifier.
 	HFPlus *HFPlus `json:"hfplus,omitempty"`
+	// Soapy are the settings only a SoapySDR device takes (driver soapy): antenna, gain per stage, module settings.
+	Soapy *Soapy `json:"soapy,omitempty"`
 	// DirectSampling chooses the input of an RTL-SDR (local or rtl_tcp): empty = automatic (the ADC's Q input below
 	// the tuner's range, on units with no converter), "off" (always the tuner), "i" or "q" (that ADC input).
 	DirectSampling string `json:"direct_sampling,omitempty"`
@@ -109,6 +111,17 @@ type HFPlus struct {
 	AttenuationDB int `json:"attenuation_db,omitempty"`
 	// LNA switches the 6 dB preamplifier on.
 	LNA bool `json:"lna,omitempty"`
+}
+
+// Soapy holds what a SoapySDR module offers beyond one overall gain. Names and keys are the module's own, as
+// `SoapySDRUtil --probe` lists them.
+type Soapy struct {
+	// Antenna selects the receive antenna or input ("RX", "LNAW", "Hi-Z"...); empty = the module's default.
+	Antenna string `json:"antenna,omitempty"`
+	// Gains sets each named gain stage in dB ("LNA": 20, "VGA": 10); when present it replaces the overall gain.
+	Gains map[string]float64 `json:"gains,omitempty"`
+	// Settings are written to the module at every open, in key order ("rfnotch_ctrl": "true").
+	Settings map[string]string `json:"settings,omitempty"`
 }
 
 // IQCorrectionOn reports whether the receiver corrects this device's IQ.

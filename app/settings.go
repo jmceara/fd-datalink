@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/jmceara/fd-datalink/config"
@@ -23,13 +24,44 @@ func (r *Receiver) applySettings(dev driver.Device, d config.Device) {
 	if d.Driver == "airspyhf" {
 		g = hfPlusGain(d.HFPlus)
 	}
+	if s := d.Soapy; s != nil && len(s.Gains) > 0 {
+		g = driver.GainSpec{Mode: driver.GainStages, Stages: s.Gains}
+	}
 	report("gain", dev.SetGain(g))
+	if s := d.Soapy; s != nil {
+		applySoapy(dev, s, report)
+	}
 	if d.PPM != 0 {
 		report("ppm", dev.SetPPM(d.PPM))
 	}
 	// A dongle on this machine opens with the feed off; an rtl_tcp server keeps whatever it had, so it is told.
 	if d.BiasTee || d.Driver == "rtltcp" {
 		report("bias-tee", dev.SetBiasTee(d.BiasTee))
+	}
+}
+
+// soapyDevice is what a SoapySDR device offers beyond the driver interface.
+type soapyDevice interface {
+	SetAntenna(name string) error
+	WriteSetting(key, value string) error
+}
+
+// applySoapy writes the module settings (in key order) and then the antenna of a SoapySDR device.
+func applySoapy(dev driver.Device, s *config.Soapy, report func(string, error)) {
+	sd, ok := dev.(soapyDevice)
+	if !ok {
+		return
+	}
+	keys := make([]string, 0, len(s.Settings))
+	for k := range s.Settings {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	for _, k := range keys {
+		report("setting "+k, sd.WriteSetting(k, s.Settings[k]))
+	}
+	if s.Antenna != "" {
+		report("antenna", sd.SetAntenna(s.Antenna))
 	}
 }
 

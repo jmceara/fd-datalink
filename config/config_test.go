@@ -390,6 +390,25 @@ func TestValidate_DirectSampling(t *testing.T) {
 	}
 }
 
+func TestValidate_Soapy(t *testing.T) {
+	for _, c := range []struct {
+		d  Device
+		ok bool
+	}{
+		{Device{Driver: "soapy", Gain: "auto", Soapy: &Soapy{Antenna: "RX", Gains: map[string]float64{"LNA": 20}, Settings: map[string]string{"rfnotch_ctrl": "true"}}}, true},
+		{Device{Driver: "soapy", Gain: "auto", Soapy: &Soapy{Gains: map[string]float64{"LNA": 200}}}, false},
+		{Device{Driver: "soapy", Gain: "auto", Soapy: &Soapy{Settings: map[string]string{" ": "x"}}}, false},
+		{Device{Driver: "rtlsdr", Gain: "auto", Soapy: &Soapy{Antenna: "RX"}}, false},
+	} {
+		cfg := Default()
+		c.d.ID = "a"
+		cfg.Devices = []Device{c.d}
+		if err := cfg.Validate(); (err == nil) != c.ok {
+			t.Errorf("%+v %+v: %v", c.d, c.d.Soapy, err)
+		}
+	}
+}
+
 func TestValidate_HFPlus(t *testing.T) {
 	for _, c := range []struct {
 		d  Device

@@ -31,6 +31,14 @@ func (d *settingsDev) SetBiasTee(on bool) error {
 	d.calls = append(d.calls, fmt.Sprintf("bias %v", on))
 	return nil
 }
+func (d *settingsDev) SetAntenna(n string) error {
+	d.calls = append(d.calls, "antenna "+n)
+	return nil
+}
+func (d *settingsDev) WriteSetting(k, v string) error {
+	d.calls = append(d.calls, "setting "+k+"="+v)
+	return nil
+}
 func (d *settingsDev) Capabilities() driver.Capabilities { return driver.Capabilities{} }
 func (d *settingsDev) SetSampleRate(int) error           { return nil }
 func (d *settingsDev) SetCenter(int64) error             { return nil }
@@ -52,6 +60,9 @@ func TestDeviceSettingsReachTheReceiver(t *testing.T) {
 		{"defaults", config.Device{Driver: "rtlsdr", Gain: "auto"}, []string{fmt.Sprintf("gain %d 0", driver.GainAuto)}},
 		{"all set", config.Device{Driver: "rtlsdr", Gain: "38.6", PPM: -3, BiasTee: true},
 			[]string{fmt.Sprintf("gain %d 38.6", driver.GainDB), "ppm -3", "bias true"}},
+		{"soapy: stages, settings in key order, antenna", config.Device{Driver: "soapy", Gain: "auto", Soapy: &config.Soapy{
+			Antenna: "Hi-Z", Gains: map[string]float64{"LNA": 20}, Settings: map[string]string{"z": "1", "a": "2"}}},
+			[]string{fmt.Sprintf("gain %d 0", driver.GainStages), "setting a=2", "setting z=1", "antenna Hi-Z"}},
 		{"a server keeps its bias-tee unless told", config.Device{Driver: "rtltcp", URL: "x:1", Gain: "auto"},
 			[]string{fmt.Sprintf("gain %d 0", driver.GainAuto), "bias false"}},
 	} {

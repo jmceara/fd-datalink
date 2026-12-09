@@ -200,6 +200,17 @@
       field(dv, "hf_att", "dev.hf_att", "<select" + attrs(dv, "hf_att") + (h.agc_off ? "" : " disabled") + ">" + att + "</select>", "dev.hf_att_help");
   }
 
+  // A SoapySDR module names its own antennas, gain stages and settings: they are typed as the module lists them.
+  function pairsText(m) { return Object.keys(m || {}).sort().map(function (k) { return k + "=" + m[k]; }).join(", "); }
+  function soapyFields(dv) {
+    var s = dv.soapy || {}, text = function (key, label, value, help) {
+      return field(dv, key, label, '<input type="text" class="mono"' + attrs(dv, key) + ' value="' + esc(value) + '">', help);
+    };
+    return text("sp_antenna", "dev.sp_antenna", s.antenna || "", "dev.sp_antenna_help") +
+      text("sp_gains", "dev.sp_gains", pairsText(s.gains), "dev.sp_gains_help") +
+      text("sp_settings", "dev.sp_settings", pairsText(s.settings), "dev.sp_settings_help");
+  }
+
   // directField chooses between the tuner and the converter inputs of an RTL-SDR; empty = automatic.
   function directField(dv) {
     var v = dv.direct_sampling || "";
@@ -218,6 +229,7 @@
     var hfplus = dv.driver === "airspyhf", rtl = /^(rtlsdr|rtltcp)$/.test(dv.driver), gains = caps && caps.gains_db || [];
     var grid = hfplus ? hfPlusFields(dv) : gainFields(dv);
     if (rtl && (!caps || caps.direct_sample)) grid += directField(dv);
+    if (dv.driver === "soapy") grid += soapyFields(dv);
     grid += field(dv, "ppm", "dev.ppm", '<input type="number" step="1" min="-1000" max="1000"' + attrs(dv, "ppm") + ' value="' + esc(dv.ppm || 0) + '">', "dev.ppm_help");
     grid += field(dv, "sample_rate", "dev.rate", "<select" + attrs(dv, "sample_rate") + ">" + option(0, dv.sample_rate || 0, DL.t("dev.rate_auto")) +
       ratesOf(dv, caps).map(function (r) { return option(r, dv.sample_rate, DL.num(String(r / 1e6)) + " MS/s"); }).join("") + "</select>", "dev.rate_help");
@@ -315,6 +327,7 @@
     else if (key === "sample_rate") x.sample_rate = +v || 0;
     else if (key === "smart_gain" || key === "ppm_tracking" || key === "iq_correction") { if (v) delete x[key]; else x[key] = false; }
     else if (key.indexOf("hf_") === 0) setHFPlus(x, key, v);
+    else if (key.indexOf("sp_") === 0) setSoapy(x, key, v);
     else if (key === "serial" || key === "url" || key === "direct_sampling") { if (v) x[key] = v; else delete x[key]; }
     else x[key] = v; // bias_tee, allow_time_share
   }
@@ -328,6 +341,23 @@
     else h.lna = v;
     Object.keys(h).forEach(function (k) { if (!h[k]) delete h[k]; });
     if (Object.keys(h).length) x.hfplus = h; else delete x.hfplus;
+  }
+  // setSoapy reads "name=value, name=value" lists; a gain list keeps only numbers. Empty fields leave nothing behind.
+  function setSoapy(x, key, v) {
+    var s = x.soapy || {};
+    if (key === "sp_antenna") { if (v) s.antenna = v; else delete s.antenna; }
+    else {
+      var m = {};
+      v.split(",").forEach(function (kv) {
+        var i = kv.indexOf("="), k = kv.slice(0, i).trim(), val = kv.slice(i + 1).trim();
+        if (i <= 0 || !k) return;
+        if (key === "sp_gains") { if (val !== "" && isFinite(+val.replace(",", "."))) m[k] = +val.replace(",", "."); }
+        else m[k] = val;
+      });
+      var name = key === "sp_gains" ? "gains" : "settings";
+      if (Object.keys(m).length) s[name] = m; else delete s[name];
+    }
+    if (Object.keys(s).length) x.soapy = s; else delete x.soapy;
   }
   DL.deviceForm = { html: settingsOf, set: setDevice };
 

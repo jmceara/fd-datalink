@@ -641,5 +641,11 @@
   "hf.bad_file": "Ese archivo no es una tabla de estaciones de tierra de HFDL.",
   "set.aircraft": "Datos de las aeronaves",
   "set.aircraft_db": "Archivo BaseStation.sqb",
-  "set.aircraft_db_hint": "Su tabla Aircraft da el tipo, el operador y el propietario de cada dirección (solo lectura). Alojado, se usan los datos de aeronaves de la aplicación anfitriona."
+  "set.aircraft_db_hint": "Su tabla Aircraft da el tipo, el operador y el propietario de cada dirección (solo lectura). Alojado, se usan los datos de aeronaves de la aplicación anfitriona.",
+  "dev.sp_antenna": "Antena (entrada)",
+  "dev.sp_antenna_help": "Nombre como lo lista el módulo (SoapySDRUtil --probe); vacío = el predeterminado.",
+  "dev.sp_gains": "Ganancia por etapa (dB)",
+  "dev.sp_gains_help": "Como LNA=20, VGA=10. Si se completa, reemplaza la ganancia de arriba.",
+  "dev.sp_settings": "Ajustes del módulo",
+  "dev.sp_settings_help": "Pares clave=valor escritos en cada apertura, como rfnotch_ctrl=true."
 }
