@@ -287,6 +287,8 @@ h2{margin:0 0 8px;font-size:17px}
 .ch-name{width:110px;padding:2px 6px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface2)}
 .demo-banner{border:1px solid var(--note-border);background:var(--note-bg);color:var(--note-text);border-radius:var(--radius);padding:8px 12px;margin-bottom:12px;font-weight:600}
 .share-banner{border:1px solid var(--warn);background:color-mix(in srgb,var(--warn) 16%,transparent);border-radius:var(--radius);padding:8px 12px;margin-bottom:12px;font-weight:600}
+.hf-bands td,.hf-bands th{padding:2px 4px;font-size:11px;text-align:center}
+.hf-warn{border:1px solid var(--warn);background:color-mix(in srgb,var(--warn) 16%,transparent);border-radius:var(--radius);padding:8px 12px;margin:8px 12px 0}
 .empty{text-align:center;padding:24px 8px;margin-bottom:14px}
 .empty .muted{max-width:60ch;margin:0 auto 14px}
 .opt{display:flex;flex-direction:column;gap:2px}

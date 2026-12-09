@@ -215,7 +215,7 @@ func TestFileRotationAndRetention(t *testing.T) {
 		_ = os.WriteFile(filepath.Join(dir, "datalink-"+d+".jsonl"), []byte("x\n"), 0o600)
 	}
 	_ = os.WriteFile(filepath.Join(dir, "other.txt"), []byte("keep"), 0o600)
-	s, err := newFile(dir, 7)
+	s, err := newFile(dir, 7, false, ".jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -59,60 +59,114 @@ func (u *udpSink) close() {
 	}
 }
 
-// ---- file: one JSON-lines file per day ----
+// ---- TCP: a connection to a listening program (one line per message) ----
+
+type tcpSink struct {
+	addr string
+	conn net.Conn
+}
+
+func newTCP(addr string) (sink, error) {
+	if _, _, err := net.SplitHostPort(addr); err != nil {
+		return nil, fmt.Errorf("tcp address %q: %w", addr, err)
+	}
+	return &tcpSink{addr: addr}, nil
+}
+
+func (t *tcpSink) send(line []byte, _ time.Time) error {
+	if t.conn == nil {
+		c, err := net.DialTimeout("tcp", t.addr, 5*time.Second)
+		if err != nil {
+			return err
+		}
+		t.conn = c
+	}
+	_ = t.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+	if _, err := t.conn.Write(append(line, '\n')); err != nil {
+		t.conn.Close()
+		t.conn = nil
+		return err
+	}
+	return nil
+}
+
+func (t *tcpSink) close() {
+	if t.conn != nil {
+		t.conn.Close()
+	}
+}
+
+// ---- file: one file per day (or per hour), named by the UTC time ----
 
 type fileSink struct {
 	dir      string
 	keepDays int
+	hourly   bool
+	ext      string
 	f        *os.File
-	day      string
+	period   string
 	pruned   string
 }
 
-func newFile(dir string, keepDays int) (sink, error) {
+func newFile(dir string, keepDays int, hourly bool, ext string) (sink, error) {
 	if dir == "" {
 		return nil, errors.New("file output needs a directory")
 	}
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, err
 	}
-	return &fileSink{dir: dir, keepDays: keepDays}, nil
+	if ext == "" {
+		ext = ".jsonl"
+	}
+	return &fileSink{dir: dir, keepDays: keepDays, hourly: hourly, ext: ext}, nil
 }
 
-const fileDay = "2006-01-02"
+const (
+	fileDay  = "2006-01-02"
+	fileHour = "2006-01-02-15"
+)
 
 func (s *fileSink) send(line []byte, at time.Time) error {
-	day := at.UTC().Format(fileDay)
-	if s.f == nil || day != s.day {
+	layout := fileDay
+	if s.hourly {
+		layout = fileHour
+	}
+	period := at.UTC().Format(layout)
+	if s.f == nil || period != s.period {
 		if s.f != nil {
 			s.f.Close()
 			s.f = nil
 		}
-		f, err := os.OpenFile(filepath.Join(s.dir, "datalink-"+day+".jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
+		f, err := os.OpenFile(filepath.Join(s.dir, "datalink-"+period+s.ext), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
 		if err != nil {
 			return err
 		}
-		s.f, s.day = f, day
+		s.f, s.period = f, period
 		s.prune(at)
 	}
 	_, err := s.f.Write(append(line, '\n'))
 	return err
 }
 
-// prune deletes day files older than keepDays, once per day.
+// prune deletes the files of this output (its extension, daily or hourly) older than keepDays, once per day.
 func (s *fileSink) prune(now time.Time) {
-	if s.keepDays <= 0 || s.pruned == s.day {
+	day := now.UTC().Format(fileDay)
+	if s.keepDays <= 0 || s.pruned == day {
 		return
 	}
-	s.pruned = s.day
+	s.pruned = day
 	entries, _ := os.ReadDir(s.dir)
 	cut := now.UTC().AddDate(0, 0, -s.keepDays).Format(fileDay)
 	for _, e := range entries {
 		n := e.Name()
-		if !strings.HasPrefix(n, "datalink-") || !strings.HasSuffix(n, ".jsonl") {
+		if !strings.HasPrefix(n, "datalink-") || !strings.HasSuffix(n, s.ext) {
 			continue
 		}
-		if d := strings.TrimSuffix(strings.TrimPrefix(n, "datalink-"), ".jsonl"); len(d) == len(fileDay) && d < cut {
+		d := strings.TrimSuffix(strings.TrimPrefix(n, "datalink-"), s.ext)
+		if len(d) != len(fileDay) && len(d) != len(fileHour) {
+			continue
+		}
+		if _, err := time.Parse(fileDay, d[:len(fileDay)]); err == nil && d[:len(fileDay)] < cut {
 			_ = os.Remove(filepath.Join(s.dir, n))
 		}
 	}

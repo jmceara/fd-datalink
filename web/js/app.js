@@ -88,7 +88,7 @@
     if (!status) return;
     var chans = (status.engine && status.engine.channels) || [];
     // the sources already implemented are lit while a channel of theirs is being received
-    [["srcAcars", "acars"], ["srcVdl2", "vdl2"]].forEach(function (s) {
+    [["srcAcars", "acars"], ["srcVdl2", "vdl2"], ["srcHfdl", "hfdl"]].forEach(function (s) {
       var n = chans.filter(function (c) { return c.mode === s[1]; }).length;
       $(s[0]).className = "chip" + (n ? " live" : "");
       $(s[0]).title = n ? DL.t("src.on", { n: n }) : DL.t("src.idle");

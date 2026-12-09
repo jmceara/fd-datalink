@@ -109,14 +109,34 @@ func (in *Input) noteHFDL(dd *hfdl.Decoded, t time.Time, b hfdlphy.Burst) {
 	default:
 		h.bad.Add(1)
 	}
+	text := dd.Text()
 	fr := VDL2Frame{Time: t, LevelDB: b.SignalDB, Summary: dd.Summary(),
-		Text: fmt.Sprintf("%s, SNR %.1f dB, offset %+.1f Hz\n%s\n%s", b.Mode, b.SNRdB, b.OffsetHz, dd.Text(), hexOf(dd.Raw))}
+		Text: fmt.Sprintf("%s, SNR %.1f dB, offset %+.1f Hz\n%s\n%s", b.Mode, b.SNRdB, b.OffsetHz, text, hexOf(dd.Raw))}
+	if in.e.wantFrames() {
+		f := in.frameOf(t, message.ModeHFDL, b.SignalDB)
+		f.SNRdB, f.OffsetHz, f.Rate, f.Uplink = b.SNRdB, b.OffsetHz, b.Mode.String(), dd.Uplink()
+		f.Summary, f.Text, f.Raw, f.OK = fr.Summary, text, dd.Raw, hfdlOK(dd)
+		in.e.publishFrame(f)
+	}
 	in.tel.mu.Lock()
 	if len(in.tel.frames) == MaxFrames {
 		in.tel.frames = slices.Delete(in.tel.frames, 0, 1)
 	}
 	in.tel.frames = append(in.tel.frames, fr)
 	in.tel.mu.Unlock()
+}
+
+// hfdlOK reports whether every check of a segment passed.
+func hfdlOK(dd *hfdl.Decoded) bool {
+	if dd.Err != nil {
+		return false
+	}
+	for _, u := range dd.Units {
+		if !u.OK {
+			return false
+		}
+	}
+	return true
 }
 
 // hexOf is the raw segment as an operator copies it.

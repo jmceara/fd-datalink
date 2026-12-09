@@ -97,6 +97,7 @@ type Engine struct {
 	subMu sync.Mutex
 	subs  map[int]chan Event
 	next  int
+	fsubs frameSubs
 
 	frames, messages, dropped atomic.Uint64
 }
@@ -359,6 +360,11 @@ func (in *Input) noteVDL2(d *vdl2.Decoded, t time.Time, level float64) {
 	fr := VDL2Frame{Time: t, LevelDB: level, Summary: d.Summary(), Text: d.Text()}
 	if fr.Summary == "" {
 		fr.Summary = d.Frame.Kind()
+	}
+	if in.e.wantFrames() {
+		f := in.frameOf(t, message.ModeVDL2, level)
+		f.Uplink, f.Summary, f.Text, f.Raw, f.OK = d.Frame.Src.Ground(), fr.Summary, fr.Text, d.Frame.Raw, d.Err == ""
+		in.e.publishFrame(f)
 	}
 	in.tel.mu.Lock()
 	if len(in.tel.frames) == MaxFrames {

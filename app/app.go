@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jmceara/fd-datalink/aircraft"
 	"github.com/jmceara/fd-datalink/api"
 	"github.com/jmceara/fd-datalink/config"
 	"github.com/jmceara/fd-datalink/engine"
@@ -70,6 +71,9 @@ type Options struct {
 	Shared share.Provider
 	// Feeds are additional sources of baseband that run for the life of the receiver (a host's shared dongle).
 	Feeds []engine.Feed
+	// Aircraft is the host's aircraft data (type, operator, owner by address); nil reads the BaseStation file the
+	// configuration names, if any.
+	Aircraft aircraft.Lookup
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 	// Logf reports events; nil discards them.
@@ -86,6 +90,7 @@ type Receiver struct {
 	mgr   *device.Manager
 	h     http.Handler
 	hf    *hfdlParts
+	air   *aircraftData
 
 	devMu sync.Mutex
 	devSt map[string]api.DeviceState
@@ -142,7 +147,8 @@ func New(o Options) (*Receiver, error) {
 		st.Close()
 		return nil, err
 	}
-	r.out = output.NewRouter(output.Options{Station: func() string { return cur().Station.ID }, Logf: o.Logf})
+	r.air = newAircraftData(o.Aircraft, o.Logf)
+	r.out = output.NewRouter(output.Options{Station: func() string { return cur().Station.ID }, Logf: o.Logf, Aircraft: r.air.lookup})
 	sources := o.Sources
 	probe := (func() string)(nil)
 	if sources == nil {
@@ -154,6 +160,8 @@ func New(o Options) (*Receiver, error) {
 	}
 	ao.Store, ao.Engine = st, r.eng
 	ao.Outputs = r.out.Status
+	ao.Aircraft = r.air.lookup
+	ao.HFDLBands, ao.SetHFDLTable = r.hf.bandsJSON, r.hf.setTable(r.eng)
 	ao.Devices = r.deviceStates
 	ao.Detected, ao.Rescan = r.detected, r.mgr.Rescan
 	ao.MeasureCarrier = func(ctx context.Context, id string, hz int64) (float64, float64, error) {
@@ -306,6 +314,7 @@ func (r *Receiver) follow(ctx context.Context) {
 		if err := r.hf.bands.save(r.o.Now(), true); err != nil {
 			r.o.Logf("hfdl: saving the band planner: %v", err)
 		}
+		r.air.close()
 	}()
 	var lastOut [32]byte
 	tick := time.NewTicker(time.Second)
@@ -317,6 +326,7 @@ func (r *Receiver) follow(ctx context.Context) {
 			r.out.Apply(c.Outputs)
 		}
 		r.hf.cache.SetTTL(cacheTTL(c))
+		r.air.follow(aircraftPath(c, r.cfg.Path()))
 		r.syncDevices(ctx, c, runs)
 		r.syncRemotes(ctx, c, remotes)
 		if err := r.hf.bands.save(r.o.Now(), false); err != nil {

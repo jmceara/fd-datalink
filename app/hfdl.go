@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/jmceara/fd-datalink/api"
 	"github.com/jmceara/fd-datalink/config"
 	"github.com/jmceara/fd-datalink/engine"
 	"github.com/jmceara/fd-datalink/hfdl"
@@ -48,6 +49,33 @@ func systablePath(c *config.Config, cfgPath string) string {
 		name = config.DefaultSystemTable
 	}
 	return beside(cfgPath, name)
+}
+
+// bandsJSON is what the band planner learnt, for the interface.
+func (p *hfdlParts) bandsJSON() []api.HFDLBand {
+	snap := p.bands.snapshot()
+	out := make([]api.HFDLBand, 0, len(snap))
+	for _, s := range snap {
+		b := api.HFDLBand{FreqHz: s.FreqHz, Hour: s.Hour, PerMin: s.PerMin, Dwells: s.Dwells}
+		if s.LastSec > 0 {
+			b.Last = time.Unix(s.LastSec, 0).UTC()
+		}
+		out = append(out, b)
+	}
+	return out
+}
+
+// setTable puts an uploaded system table in force and writes it to its file.
+func (p *hfdlParts) setTable(e *engine.Engine) func(*systable.Table) error {
+	return func(t *systable.Table) error {
+		if p.path != "" {
+			if err := t.Save(p.path); err != nil {
+				return err
+			}
+		}
+		e.SetHFDLTable(t)
+		return nil
+	}
 }
 
 // newHFDLParts loads the system table, when there is one, and the band planner's memory.

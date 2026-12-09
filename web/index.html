@@ -20,6 +20,7 @@
 <script src="js/stats.js" defer></script>
 <script src="js/panels.js" defer></script>
 <script src="js/config.js" defer></script>
+<script src="js/hfdl.js" defer></script>
 <script src="js/wizard.js" defer></script>
 <script src="js/auth.js" defer></script>
 <script src="js/levels.js" defer></script>
@@ -61,7 +62,7 @@
     <span class="src" aria-label="Message sources" data-i18n-aria="src.aria">
       <span class="chip" id="srcAcars">VHF ACARS</span>
       <span class="chip" id="srcVdl2">VDL2</span>
-      <span class="chip off" title="Future phase" data-i18n-title="src.future">HFDL</span>
+      <span class="chip" id="srcHfdl">HFDL</span>
       <span class="chip off" title="Future phase" data-i18n-title="src.future">Satcom Aero</span>
     </span>
     <span class="sp"></span>
@@ -155,6 +156,7 @@
     <div class="two gap-top">
       <div class="card">
         <div class="card-h"><h3 data-i18n="ch.title">Channels</h3><span class="sp"></span><button class="btn sm" type="button" id="chSuggest" data-demo-action data-i18n="ch.suggest">Suggest by region</button><button class="btn sm primary" type="button" id="chAdd" data-demo-action data-i18n="ch.add">+ Channel</button></div>
+        <p class="hf-warn small" id="chNoHF" role="status" hidden data-i18n="ch.no_hf">HFDL channels need an HF receiver (Airspy HF+, an RTL-SDR in direct sampling, SoapySDR) or a KiwiSDR: none is switched on.</p>
         <div class="tbl-wrap"><table>
           <thead><tr><th data-i18n="ch.freq">Frequency</th><th data-live-only data-i18n="ch.device">Receiver</th><th data-i18n="ch.mode">Mode</th><th id="chRateTh" data-i18n="ch.rate">Msg/h</th><th data-i18n="ch.quality">Quality</th><th data-i18n="ch.level">Level</th><th data-i18n="ch.last">Last</th><th></th></tr></thead>
           <tbody id="chTbl"></tbody>
@@ -167,7 +169,7 @@
           <p class="muted" data-i18n="ch.lost_text">Blocks of the channel above whose check did not close while this page was watching. The last 16 are kept in memory with their IQ (cf32).</p>
           <div class="tbl-wrap" data-live-only><table><tbody id="lostTbl"></tbody></table></div>
         </div></div>
-        <div class="card adv"><div class="card-h"><h3 data-i18n="ch.frames_title">VDL2 frames</h3><span class="adv-tag" data-i18n="app.adv_tag">advanced</span></div><div class="card-b small">
+        <div class="card adv"><div class="card-h"><h3 data-i18n="ch.frames_title">VDL2 and HFDL frames</h3><span class="adv-tag" data-i18n="app.adv_tag">advanced</span></div><div class="card-b small">
           <p class="muted" data-i18n="ch.frames_text">The latest link frames of the VDL2 channel above, every layer that could be read.</p>
           <div data-live-only id="vdlFrames" class="frames"></div>
         </div></div>
@@ -224,7 +226,7 @@
         <div class="row" data-live-only><div class="field grow wide"><label for="rExample" data-i18n="rem.example">Examples to try, with no receiver of your own</label><select id="rExample"></select></div></div>
         <p class="muted small" data-live-only data-i18n="rem.example_help">Public receivers run by volunteers: they may be full or offline. Pick one, press Add and, if asked, confirm the switch to its aviation band.</p>
         <div class="row"><div class="field grow wide"><label for="rUrl" data-i18n="rem.url">Address</label><input type="text" id="rUrl" class="mono" list="rList" value="https://receiver.example:8073/#freq=131725000,secondary_mod=acars"><datalist id="rList"></datalist></div>
-        <div class="field"><label for="rType" data-i18n="rem.type">Type</label><select id="rType"><option value="openwebrx">OpenWebRX / OpenWebRX+</option><option value="spyserver">SpyServer</option><option value="rtltcp">rtl_tcp</option><option disabled>KiwiSDR (HFDL)</option></select></div>
+        <div class="field"><label for="rType" data-i18n="rem.type">Type</label><select id="rType"><option value="openwebrx">OpenWebRX / OpenWebRX+</option><option value="spyserver">SpyServer</option><option value="rtltcp">rtl_tcp</option><option value="kiwisdr">KiwiSDR (HFDL)</option></select></div>
         <div class="field"><label for="rDec" data-i18n="rem.decode">Decode</label><select id="rDec"><option value="ours" data-i18n="rem.dec_ours">With our decoder (audio/IQ)</option><option value="site" data-i18n="rem.dec_site">Use what the site decodes</option></select></div></div>
         <div class="row" data-live-only><div class="field"><label for="rMode" data-i18n="rem.mode">Mode</label><select id="rMode"><option value="acars">ACARS</option><option value="vdl2">VDL2</option><option value="hfdl">HFDL</option></select></div>
         <div class="field"><label for="rFreq" data-i18n="ch.freq">Frequency</label><input type="text" id="rFreq" class="mono" placeholder="131.725"></div></div>
@@ -251,7 +253,7 @@
     <div class="row filters">
       <span class="muted" data-i18n="out.intro">Each output receives the messages that pass its filter.</span>
       <span class="sp"></span>
-      <div class="field"><label for="newOut" data-i18n="out.new">New output</label><select id="newOut"><option value="airframes">airframes.io</option><option value="udp">UDP JSON</option><option value="mqtt">MQTT</option><option value="file" data-i18n="out.file_day">JSON file per day</option><option value="program" class="adv" data-i18n="out.program">External program</option></select></div>
+      <div class="field"><label for="newOut" data-i18n="out.new">New output</label><select id="newOut"><option value="airframes">airframes.io</option><option value="udp">UDP</option><option value="tcp">TCP</option><option value="mqtt">MQTT</option><option value="file" data-i18n="out.file_day">File (one per day or per hour)</option><option value="program" class="adv" data-i18n="out.program">External program</option></select></div>
       <button class="btn sm primary end" type="button" id="outAdd" data-demo-action data-i18n="app.add">+ Add</button>
     </div>
     <div class="dev" id="outList">
@@ -266,7 +268,7 @@
   <section data-panel="settings" data-live hidden>
     <div class="two">
       <div class="card"><div class="card-h"><h3 data-i18n="set.station">Station</h3></div><div class="card-b form-grid-2">
-        <div class="field"><label for="sId" data-i18n="set.ident">Identifier</label><input type="text" id="sId" data-cfg="station.id" value="XX-SBSP" class="mono"><span class="hint" data-i18n="set.ident_hint">Used by the outputs; the mode is appended (-ACARS, -VDL2).</span></div>
+        <div class="field"><label for="sId" data-i18n="set.ident">Identifier</label><input type="text" id="sId" data-cfg="station.id" value="XX-SBSP" class="mono"><span class="hint" data-i18n="set.ident_hint">Used by the outputs; the mode is appended (-ACARS, -VDL2, -HFDL).</span></div>
         <div class="field"><label for="sKeep" data-i18n="set.keep">Keep messages for</label><select id="sKeep" data-cfg="retention.messages_days" data-kind="int"><option value="30" data-i18n="set.d30">30 days</option><option value="7" data-i18n="set.d7">7 days</option><option value="90" data-i18n="set.d90">90 days</option></select></div>
         <div class="field"><label for="sKeepAlerts" data-i18n="set.keep_alerts">Keep alerts for (days)</label><input type="text" inputmode="numeric" id="sKeepAlerts" data-cfg="retention.alerts_days" data-kind="int" value="120" class="mono"></div>
         <div class="field"><label for="sRegion" data-i18n="set.region">Frequency region</label><select id="sRegion" data-cfg="station.region"><option value="">—</option><option value="sa" selected data-i18n="region.sa">South America</option><option value="na" data-i18n="region.na">North America</option><option value="eu" data-i18n="region.eu">Europe</option><option value="ap" data-i18n="region.ap">Asia/Pacific</option></select></div>
@@ -301,6 +303,24 @@
         <div class="field"><label for="sdFree" data-i18n="set.sd_free">Stop writing below (MB free)</label><input type="text" id="sdFree" data-cfg="storage.min_free_disk_mb" data-kind="int" data-default="200" value="200" class="mono"><span class="hint" data-i18n="set.sd_free_hint">Keeps the card from filling; messages stay in memory and the warning shows.</span></div>
       </div></div>
     </div>
+    <div class="two gap-top" data-live-only>
+      <div class="card"><div class="card-h"><h3 data-i18n="hf.title">HFDL</h3><span class="sp"></span><span class="muted small" id="hfCache"></span></div><div class="card-b form-grid-2">
+        <div class="field"><label for="hfTablePath" data-i18n="hf.table_file">Ground station table file</label><input type="text" id="hfTablePath" data-cfg="hfdl.system_table" class="mono" placeholder="hfdl-systable.json"><span class="hint" data-i18n="hf.table_file_hint">Written again when a newer table is heard. Station names are not broadcast: they come only from a file you load.</span></div>
+        <div class="field"><label for="hfFile" data-i18n="hf.upload">Load a table file</label><input type="file" id="hfFile" accept=".json,.conf,.txt"><span class="hint" data-i18n="hf.upload_hint">JSON written by this program, or the text table (systable.conf) other HFDL decoders use.</span></div>
+        <div class="field"><label for="hfDwell" data-i18n="hf.dwell">Minutes on each band</label><input type="text" inputmode="numeric" id="hfDwell" data-cfg="hfdl.schedule.dwell_min" data-kind="int" data-default="10" class="mono"><span class="hint" data-i18n="hf.dwell_hint">A receiver whose HFDL channels do not fit at once moves between bands, choosing by what each one gave at this hour on other days.</span></div>
+        <div class="field"><label for="hfTTL" data-i18n="hf.ttl">Remember an aircraft address for (minutes)</label><input type="text" inputmode="numeric" id="hfTTL" data-cfg="hfdl.cache_ttl_min" data-kind="int" data-default="60" class="mono"></div>
+        <div class="field"><label class="toggle" for="hfOff"><input type="checkbox" id="hfOff" data-cfg="hfdl.schedule.off" data-kind="bool"><span class="tr"></span> <span data-i18n="hf.off">Do not move between bands</span></label></div>
+        <div class="field"><label class="toggle" for="hfTableCh"><input type="checkbox" id="hfTableCh" data-cfg="hfdl.table_channels" data-kind="bool"><span class="tr"></span> <span data-i18n="hf.table_channels">Receive every frequency of the table</span></label></div>
+        <div style="grid-column:1/-1" id="hfTable"></div>
+      </div></div>
+      <div class="card"><div class="card-h"><h3 data-i18n="hf.bands">What each HFDL frequency gave, by UTC hour</h3></div><div class="card-b small">
+        <p class="muted" data-i18n="hf.bands_help">Transmissions per minute heard while the receiver was on that band; an empty cell is an hour not tried yet.</p>
+        <div id="hfBands"></div>
+      </div></div>
+    </div>
+    <div class="card gap-top" data-standalone-only><div class="card-h"><h3 data-i18n="set.aircraft">Aircraft data</h3><span class="adv-tag" data-i18n="set.standalone">standalone only</span></div><div class="card-b form-grid-2">
+      <div class="field"><label for="sAcDB" data-i18n="set.aircraft_db">BaseStation.sqb file</label><input type="text" id="sAcDB" data-cfg="aircraft_db" class="mono" placeholder="BaseStation.sqb"><span class="hint" data-i18n="set.aircraft_db_hint">Its Aircraft table gives the type, operator and owner of each address (read only). Hosted, the host's aircraft data is used.</span></div>
+    </div></div>
     <div class="card gap-top"><div class="card-h"><h3 data-i18n="set.map">Map</h3></div><div class="card-b form-grid-2">
       <div class="field"><label for="mapSrc" data-i18n="set.map_bg">Map background</label><select id="mapSrc" data-cfg="map.source" data-default="osm"><option value="osm" data-i18n="set.map_osm">OpenStreetMap (default when standalone)</option><option value="host" data-i18n="set.map_host">The host's map (when hosted)</option><option value="dark" data-i18n="set.map_dark">Plain dark background, offline</option><option value="url" data-i18n="set.map_url">Own address…</option><option value="pmtiles" data-i18n="set.map_pm">Offline file (PMTiles)…</option></select><span class="hint" data-i18n="set.map_hint">No third-party map, airway, radar or satellite comes built in.</span></div>
       <div class="field"><label for="mapUrl" data-i18n="set.map_own">Own address</label><input type="text" id="mapUrl" data-cfg="map.url" class="mono" placeholder="https://tiles.example/{z}/{x}/{y}.png"><span class="hint" data-i18n="set.map_own_hint">Only if you choose "Own address".</span></div>

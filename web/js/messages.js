@@ -69,9 +69,12 @@
     // an ATN application or XID message of VDL2 has no ACARS label and no registration: it shows the application, the
     // aircraft address and the first line of its reading (the layers it went through)
     var desc = a.description || (a.app ? (a.text || "").split("\n")[0] : "");
+    // the aircraft data (a host's, or a BaseStation file) names the type, the operator and the owner
+    var ac = a.aircraft || {};
     return {
-      id: a.id, time: clockOf(a.time), dir: a.direction === "uplink" ? "up" : "dn", reg: a.registration || a.icao || "", flight: a.flight,
-      operator: a.country ? a.country.name : "", type: "", label: a.label || a.app || "", sublabel: a.sublabel, freq: a.freq_mhz.toFixed(3),
+      id: a.id, time: clockOf(a.time), dir: a.direction === "uplink" ? "up" : "dn", reg: a.registration || ac.registration || a.icao || "", flight: a.flight,
+      operator: ac.operator || (a.country ? a.country.name : ""), type: ac.type_code || ac.type || "", owner: ac.owner || "",
+      label: a.label || a.app || "", sublabel: a.sublabel, freq: a.freq_mhz.toFixed(3), pretty: a.pretty || "",
       level: bars(a.level_db), fixed: a.corrected, icao: "", cat: cat, cls: CLS[cat] || "", text: a.text,
       remote: !!a.station, site: a.station || "", decoded: decodedOf(a), position: !!a.position, adsc: !!(a.arinc622 && a.position),
       weather: a.weather || [], desc: desc, api: a
@@ -191,7 +194,7 @@
     var head = '<div class="card-h"><h3 class="mono">' + esc(m.reg || DL.t("msg.ground_title")) + (m.flight ? " · " + esc(m.flight) : "") + "</h3>" +
       (m.icao ? '<span class="chip adsb">ADS-B ' + esc(m.icao) + "</span>" : "") + '<span class="sp"></span>' +
       '<button class="btn sm" type="button" id="copyBtn">' + esc(DL.t("det.copy")) + "</button></div>";
-    var who = m.reg && (m.type || m.operator) ? '<div class="small muted">' + esc([m.type, m.operator].filter(Boolean).join(" · ")) +
+    var who = m.reg && (m.type || m.operator) ? '<div class="small muted">' + esc([m.type, m.operator, m.owner].filter(Boolean).join(" · ")) +
       (src === "demo" ? " · " + esc(DL.t(m.icao ? "det.seen" : "det.unseen")) : "") + "</div>" : "";
     var reception = DL.bars(m.level) + " " + (m.fixed ? '<span class="chip fix">' + esc(DL.t("msg.fixed_bits", { n: m.fixed })) + "</span>"
       : '<span class="chip ok">' + esc(DL.t("msg.crc_ok")) + "</span>") + (m.api && m.api.incomplete ? ' <span class="chip fix">' + esc(DL.t("msg.incomplete")) + "</span>" : "");
@@ -217,7 +220,8 @@
         (m.adsc ? '<path d="M150 75 L 220 45 L 280 35" stroke="#a78bfa" stroke-dasharray="4 4" fill="none"/>' : "") +
         '<text x="160" y="70" fill="#8ea0c4" font-size="11" font-family="monospace">' + esc(m.flight) + "</text></svg></div>";
     }
-    var raw = '<div class="sec"><h4>' + esc(DL.t("det.raw")) + '</h4><pre class="raw">' + esc(m.text || DL.t("msg.empty_body")) + "</pre></div>";
+    // an embedded XML document or JSON value is shown laid out for reading; the copy button keeps the text as received
+    var raw = '<div class="sec"><h4>' + esc(DL.t("det.raw")) + '</h4><pre class="raw">' + esc(m.pretty || m.text || DL.t("msg.empty_body")) + "</pre></div>";
     $("detail").innerHTML = head + '<div class="card-b">' + who + facts + decoded + weather + place + raw + "</div>";
     $("copyBtn").addEventListener("click", function () {
       if (g.navigator.clipboard) g.navigator.clipboard.writeText(JSON.stringify(m.api || m)).then(function () { DL.toast(DL.t("det.copied")); }, function () {});

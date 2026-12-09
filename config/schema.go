@@ -32,7 +32,10 @@ type Config struct {
 	Remotes  []Remote  `json:"remotes"`
 	// PublicList lets the interface ask a public directory for receivers to suggest. Off by default: nothing is
 	// asked of a third party unless the operator turns it on.
-	PublicList bool      `json:"public_list,omitempty"`
+	PublicList bool `json:"public_list,omitempty"`
+	// AircraftDB is a BaseStation.sqb file whose Aircraft table gives the type, operator and owner of an address
+	// (standing alone; a host application gives its own aircraft data and this is not read).
+	AircraftDB string    `json:"aircraft_db,omitempty"`
 	Storage    Storage   `json:"storage"`
 	Retention  Retention `json:"retention"`
 	Alerts     Alerts    `json:"alerts"`
@@ -146,9 +149,23 @@ type ChannelAdvanced struct {
 // Output is one destination of the decoded messages.
 type Output struct {
 	ID      string `json:"id"`
-	Type    string `json:"type"` // airframes, udp, mqtt, file, program
+	Type    string `json:"type"` // airframes, udp, tcp, mqtt, file, program
 	Enabled bool   `json:"enabled"`
-	// Address is "host:port" (airframes, udp) or the broker address (mqtt).
+	// Format is how each message is written: acarsdec (default; ACARS only), json (every message, with what was
+	// decoded), text (for reading) or basestation (SBS lines of the aircraft positions). airframes is always acarsdec.
+	Format string `json:"format,omitempty"`
+	// Rotate starts a new file every day (default) or every hour (file).
+	Rotate string `json:"rotate,omitempty"`
+	// UTC writes the times of text and basestation in UTC instead of local time; Milliseconds adds them to text.
+	UTC          bool `json:"utc,omitempty"`
+	Milliseconds bool `json:"milliseconds,omitempty"`
+	// IncludeFrames also sends every decoded link frame (HFDL squitters and MPDUs, VDL2 AVLC frames: json, text);
+	// IncludeCorrupted adds the frames whose check failed.
+	IncludeFrames    bool `json:"include_frames,omitempty"`
+	IncludeCorrupted bool `json:"include_corrupted,omitempty"`
+	// FreqAsSquawk writes the frequency in kHz in the squawk field (basestation), to tell the channels apart.
+	FreqAsSquawk bool `json:"freq_as_squawk,omitempty"`
+	// Address is "host:port" (airframes, udp, tcp) or the broker address (mqtt).
 	Address  string `json:"address,omitempty"`
 	Topic    string `json:"topic,omitempty"`    // mqtt
 	Username string `json:"username,omitempty"` // mqtt

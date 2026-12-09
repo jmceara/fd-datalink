@@ -127,16 +127,22 @@ func Load(name string) (*Table, error) {
 	if err != nil {
 		return nil, err
 	}
+	t, err := Parse(b)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", filepath.Base(name), err)
+	}
+	return t, nil
+}
+
+// Parse reads the content of a table file (an upload, say): JSON as Save writes it or, when it does not start
+// with "{", the libconfig-style text of ParseConf.
+func Parse(b []byte) (*Table, error) {
 	if s := strings.TrimSpace(string(b)); !strings.HasPrefix(s, "{") {
-		t, err := ParseConf(s)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", filepath.Base(name), err)
-		}
-		return t, nil
+		return ParseConf(s)
 	}
 	var t Table
 	if err := json.Unmarshal(b, &t); err != nil {
-		return nil, fmt.Errorf("systable: %s: %w", filepath.Base(name), err)
+		return nil, fmt.Errorf("systable: %w", err)
 	}
 	if err := t.Validate(); err != nil {
 		return nil, err

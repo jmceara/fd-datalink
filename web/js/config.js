@@ -422,7 +422,7 @@
     if (!doc.public_list) $("rFound").hidden = true;
     if (d.activeElement && d.activeElement.hasAttribute && d.activeElement.hasAttribute("data-rmprofile")) return; // a list open under the cursor is left alone
     $("remBody").innerHTML = remList.map(function (r) {
-      var how = r.decode === "site" ? DL.t("rem.by_site") : r.type === "openwebrx" ? DL.t("rem.audio") : "IQ (" + (r.type === "spyserver" ? "SpyServer" : "rtl_tcp") + ")";
+      var how = r.decode === "site" ? DL.t("rem.by_site") : r.type === "openwebrx" ? DL.t("rem.audio") : "IQ (" + ({ spyserver: "SpyServer", kiwisdr: "KiwiSDR" }[r.type] || "rtl_tcp") + ")";
       return '<tr><td class="mono" title="' + esc(r.url) + '">' + esc(r.host) + "</td><td>" + esc(r.mode.toUpperCase()) + " · " + esc(how) + '</td><td class="num">' + esc(DL.num((r.freq_hz / 1e6).toFixed(3))) + "</td>" +
         "<td>" + remState(r) + '</td><td class="num">' + DL.count(r.messages_today) + "</td>" +
         '<td><label class="toggle"><input type="checkbox" data-rm="' + esc(r.id) + '"' + (r.enabled ? " checked" : "") + ' aria-label="' + esc(DL.t("ch.enable")) + '"><span class="tr"></span></label> ' +
@@ -442,10 +442,10 @@
     $("rList").innerHTML = list.map(function (x) { return '<option value="' + esc(x) + '">'; }).join("");
   }
 
-  // An IQ server decodes nothing, and only ACARS has a decoder of ours: the lists follow.
+  // An IQ server decodes nothing, and only ACARS has a decoder of ours: the lists follow. A KiwiSDR is for HFDL.
   function remChoices() {
     var iq = $("rType").value !== "openwebrx";
-    if (iq) { $("rDec").value = "ours"; $("rMode").value = "acars"; }
+    if (iq) { $("rDec").value = "ours"; $("rMode").value = $("rType").value === "kiwisdr" ? "hfdl" : "acars"; }
     else if ($("rMode").value !== "acars") $("rDec").value = "site";
     $("rDec").disabled = iq;
     $("rMode").disabled = iq;
@@ -486,7 +486,9 @@
   function addRemote() {
     var typed = $("rUrl").value.trim(), link = parseLink(typed), type = $("rType").value;
     var mode = link.mode || $("rMode").value;
-    var hz = link.freq || Math.round(+$("rFreq").value.replace(",", ".") * 1e6);
+    var mhz = +$("rFreq").value.replace(",", ".");
+    if (mhz > 1000 && mhz < 30000) mhz /= 1000; // HFDL frequencies are listed in kHz
+    var hz = link.freq || Math.round(mhz * 1e6);
     var url = link.url;
     if (type === "openwebrx") { if (!/^[a-z]+:\/\//i.test(url)) url = "https://" + url; }
     else url = url.replace(/^[a-z_]+:\/\//i, "").replace(/\/$/, "");
@@ -517,11 +519,41 @@
   var OUT_FIELDS = {
     airframes: [["address", "out.addr", "text"]],
     udp: [["address", "out.udp", "text"]],
+    tcp: [["address", "out.tcp", "text"]],
     mqtt: [["address", "out.server", "text"], ["topic", "out.topic", "text"], ["username", "out.user", "text"], ["password", "out.pass", "password"]],
     file: [["dir", "out.dir", "text"], ["keep_days", "out.keep", "int"]],
     program: [["command", "out.cmd", "text"]]
   };
-  var OUT_NAME = { airframes: "airframes.io", udp: "UDP JSON", mqtt: "MQTT", file: "out.file", program: "out.program" };
+  var OUT_NAME = { airframes: "airframes.io", udp: "UDP", tcp: "TCP", mqtt: "MQTT", file: "out.file", program: "out.program" };
+
+  var OUT_FMT = {
+    acarsdec: ["out.fmt_acarsdec", "out.fmt_help_acarsdec"], json: ["out.fmt_json", "out.fmt_help_json"],
+    text: ["out.fmt_text", "out.fmt_help_text"], basestation: ["out.fmt_basestation", "out.fmt_help_basestation"]
+  };
+
+  // outFormat is the format choice and the options that go with it (airframes.io takes only acarsdec).
+  function outFormat(o) {
+    if (o.type === "airframes") return "";
+    var f = o.format || "acarsdec", id = esc(o.id);
+    var out = '<div class="field gap-top"><label>' + esc(DL.t("out.format")) + '</label><select data-ot="' + id + '" data-key="format" data-kind="text">' +
+      Object.keys(OUT_FMT).map(function (x) {
+        return '<option value="' + x + '"' + (f === x ? " selected" : "") + ">" + esc(DL.t(OUT_FMT[x][0])) + "</option>";
+      }).join("") + '</select><span class="hint">' + esc(DL.t((OUT_FMT[f] || OUT_FMT.acarsdec)[1])) + "</span></div>";
+    if (o.type === "file") {
+      out += '<div class="field gap-top"><label>' + esc(DL.t("out.rotate")) + '</label><select data-ot="' + id + '" data-key="rotate" data-kind="text">' +
+        '<option value="daily"' + (o.rotate !== "hourly" ? " selected" : "") + ">" + esc(DL.t("out.daily")) + '</option><option value="hourly"' +
+        (o.rotate === "hourly" ? " selected" : "") + ">" + esc(DL.t("out.hourly")) + "</option></select></div>";
+    }
+    var opts = [];
+    if (f === "text" || f === "basestation") opts.push(["utc", "out.utc"]);
+    if (f === "text") opts.push(["milliseconds", "out.ms"]);
+    if (f === "json" || f === "text") opts.push(["include_frames", "out.frames"]);
+    if ((f === "json" || f === "text") && o.include_frames) opts.push(["include_corrupted", "out.corrupted"]);
+    if (f === "basestation") opts.push(["freq_as_squawk", "out.squawk"]);
+    return out + opts.map(function (x) {
+      return '<div class="gap-top small"><label><input type="checkbox" data-ot="' + id + '" data-key="' + x[0] + '" data-kind="bool"' + (o[x[0]] ? " checked" : "") + "> " + esc(DL.t(x[1])) + "</label></div>";
+    }).join("");
+  }
 
   function outputs() {
     $("outList").innerHTML = (cfg.outputs || []).map(function (o) {
@@ -534,7 +566,7 @@
       return '<div class="card"><div class="card-h"><h3>' + esc(name) + ' <span class="muted small">' + esc(o.id) + "</span></h3>" +
         '<span class="pill' + (key === "out.active" ? " ok" : key === "out.error" ? " bad" : "") + '"><span class="dot"></span><span>' + esc(DL.t(key)) + "</span></span><span class=\"sp\"></span>" +
         '<label class="toggle"><input type="checkbox" data-oen="' + esc(o.id) + '"' + (o.enabled ? " checked" : "") + ' aria-label="' + esc(o.id) + '"><span class="tr"></span></label> ' +
-        '<button class="btn sm" type="button" data-odel="' + esc(o.id) + '" aria-label="' + esc(DL.t("app.remove")) + '">×</button></div><div class="card-b">' + fields +
+        '<button class="btn sm" type="button" data-odel="' + esc(o.id) + '" aria-label="' + esc(DL.t("app.remove")) + '">×</button></div><div class="card-b">' + fields + outFormat(o) +
         '<div class="field gap-top adv"><label>' + esc(DL.t("out.filter")) + '</label><input type="text" class="mono" data-ot="' + esc(o.id) + '" data-key="filter" data-kind="text" value="' + esc(o.filter || "") + '"></div>' +
         '<div class="small muted gap-top">' + esc(DL.t("out.counts", { sent: DL.count(st.sent || 0), dropped: DL.count(st.dropped || 0), errors: DL.count(st.errors || 0) })) + "</div>" +
         (st.last_error ? '<div class="small lost">' + esc(st.last_error) + "</div>" : "") + "</div></div>";
@@ -550,7 +582,7 @@
     }, function () { /* the status poll shows it */ });
   }
 
-  var DEFAULTS = { airframes: { address: "feed.airframes.io:5550" }, udp: { address: "127.0.0.1:5550" }, mqtt: { address: "tcp://127.0.0.1:1883", topic: "datalink/messages" }, file: { dir: "data/messages", keep_days: 30 }, program: { command: "" } };
+  var DEFAULTS = { airframes: { address: "feed.airframes.io:5550" }, udp: { address: "127.0.0.1:5550" }, tcp: { address: "127.0.0.1:30003", format: "basestation" }, mqtt: { address: "tcp://127.0.0.1:1883", topic: "datalink/messages" }, file: { dir: "data/messages", keep_days: 30 }, program: { command: "" } };
 
   function addOutput() {
     var type = $("newOut").value;
@@ -691,7 +723,19 @@
       if (!id) return;
       var key = t.getAttribute("data-key"), v = fromField(t);
       if (t.type === "password" && v === "") return;
-      save(function (c) { edit(c.outputs, id, function (x) { if (v === undefined || v === "") delete x[key]; else x[key] = v; }); }).then(outputsPage, outputsPage);
+      save(function (c) {
+        edit(c.outputs, id, function (x) {
+          if (v === undefined || v === "" || v === false) delete x[key]; else x[key] = v;
+          // an option the new format has not would make the server refuse the whole change
+          if (x.format !== "json" && x.format !== "text") delete x.include_frames;
+          if (!x.include_frames) delete x.include_corrupted;
+          if (x.format !== "basestation") delete x.freq_as_squawk;
+          if (x.format !== "text" && x.format !== "basestation") delete x.utc;
+          if (x.format !== "text") delete x.milliseconds;
+          if (x.format === "acarsdec") delete x.format;
+          if (x.rotate === "daily") delete x.rotate;
+        });
+      }).then(outputsPage, outputsPage);
     });
     $("outList").addEventListener("click", function (e) {
       var id = e.target.getAttribute("data-odel");

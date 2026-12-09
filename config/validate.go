@@ -46,7 +46,8 @@ var (
 	directModes    = set("", "off", "i", "q")
 	remoteDrivers  = set("rtltcp", "spyserver", "sdrpp", "iqfile")
 	regions        = set("", "sa", "na", "eu", "ap")
-	outputTypes    = set("airframes", "udp", "mqtt", "file", "program")
+	outputTypes    = set("airframes", "udp", "tcp", "mqtt", "file", "program")
+	outputFormats  = set("", "acarsdec", "json", "text", "basestation")
 	remoteTypes    = set("openwebrx", "spyserver", "rtltcp", "kiwisdr")
 	remoteModes    = set("acars", "vdl2", "hfdl")
 	decoders       = set("ours", "site")
@@ -212,8 +213,26 @@ func (c *Config) validateOutputs(add adder) {
 		if !outputTypes[o.Type] {
 			add(p+".type", "unknown output type")
 		}
+		if !outputFormats[o.Format] {
+			add(p+".format", "acarsdec, json, text or basestation")
+		}
+		if o.Type == "airframes" && o.Format != "" && o.Format != "acarsdec" {
+			add(p+".format", "airframes.io takes only the acarsdec format")
+		}
+		if o.Rotate != "" && (o.Type != "file" || o.Rotate != "daily" && o.Rotate != "hourly") {
+			add(p+".rotate", "daily or hourly, for a file")
+		}
+		if o.IncludeFrames && o.Format != "json" && o.Format != "text" {
+			add(p+".include_frames", "only the json and text formats carry frames")
+		}
+		if o.IncludeCorrupted && !o.IncludeFrames {
+			add(p+".include_corrupted", "needs include_frames")
+		}
+		if o.FreqAsSquawk && o.Format != "basestation" {
+			add(p+".freq_as_squawk", "only the basestation format has a squawk")
+		}
 		switch o.Type {
-		case "airframes", "udp":
+		case "airframes", "udp", "tcp":
 			if !hostPort(o.Address, false) {
 				add(p+".address", "must be host:port")
 			}

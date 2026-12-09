@@ -118,7 +118,7 @@
     var next = function () { g.clearTimeout(telTimer); if (live && DL.app.tab() === "channels") telTimer = g.setTimeout(telemetry, TEL_MS); };
     var id = channelId();
     if (!id || DL.app.locked() || d.hidden || !d.body.classList.contains("advanced")) return next();
-    if (modes[$("eyeCh").value] === "vdl2") {
+    if (modes[$("eyeCh").value] === "vdl2" || modes[$("eyeCh").value] === "hfdl") {
       DL.api.get("channels/" + id + "/frames").then(function (f) {
         if (id === channelId()) framesLive(f);
       }, function () { /* the status poll shows the server is away */ }).then(next);
@@ -175,23 +175,42 @@
       var s = by[c.id] || { blocks: 0, corrected: 0, crc_fail: 0 }, all = s.blocks + s.crc_fail;
       var fixed = pct(s.corrected, all), lost = pct(s.crc_fail, all), good = Math.max(0, 100 - fixed - lost);
       if (!all) { good = fixed = lost = 0; }
-      var m = modeOf(c), v = s.vdl2, count = '<td class="num">' + esc(DL.count(s.blocks)) + "</td>";
+      var m = modeOf(c), v = s.vdl2, hf = s.hfdl, count = '<td class="num">' + esc(DL.count(s.blocks)) + "</td>";
       if (v) count = '<td class="num" title="' + esc(DL.t("ch.vdl2_counts", { a: DL.count(v.acars), x: DL.count(v.xid), n: DL.count(v.atn), l: DL.count(v.link) })) + '">' + esc(DL.count(s.blocks)) + "</td>";
+      if (hf) count = '<td class="num" title="' + esc(DL.t("ch.hfdl_counts", { s: DL.count(hf.squitters), m: DL.count(hf.mpdus), a: DL.count(hf.acars), r: DL.count(hf.reports), b: DL.count(hf.bad) })) + '">' + esc(DL.count(s.blocks)) + "</td>";
       return '<tr><td class="num"><b>' + esc(DL.num((c.freq_hz / 1e6).toFixed(3))) + '</b> <input type="text" class="ch-name" maxlength="40" data-label="' + esc(c.id) + '" value="' + esc(c.label || "") + '" placeholder="' + esc(DL.t("ch.name")) + '" aria-label="' + esc(DL.t("ch.name")) + '"></td>' +
         "<td>" + dongleSelect(c, devs) + "</td>" +
-        '<td><select data-mode="' + esc(c.id) + '" aria-label="' + esc(DL.t("ch.mode")) + '"><option value="acars"' + (m === "acars" ? " selected" : "") + ">ACARS</option>" +
-        '<option value="vdl2"' + (m === "vdl2" ? " selected" : "") + ">VDL2</option></select></td>" + count +
+        "<td>" + modeSelect(c, m) + "</td>" + count +
         '<td><div class="qbar"><i class="a" style="width:' + good + '%"></i><i class="b" style="width:' + fixed + '%"></i><i class="c" style="width:' + lost + '%"></i></div></td>' +
         "<td>" + lvl(last[Math.round(c.freq_hz / 1e3) / 1e3]) + '</td><td class="small muted">' + esc(lastSeen(last[Math.round(c.freq_hz / 1e3) / 1e3])) + "</td>" +
         '<td><label class="toggle"><input type="checkbox" data-ch="' + esc(c.id) + '"' + (c.enabled ? " checked" : "") + ' aria-label="' + esc(DL.t("ch.enable")) + '"><span class="tr"></span></label>' +
         ' <button class="btn sm" type="button" data-del="' + esc(c.id) + '" aria-label="' + esc(DL.t("ch.remove")) + '">×</button></td></tr>';
     }).join("") || '<tr><td colspan="8" class="muted">' + esc(DL.t("ch.none")) + "</td></tr>";
+    $("chNoHF").hidden = !chans.some(function (c) { return c.enabled && modeOf(c) === "hfdl"; }) || hasHF(devs);
   }
+
+  // modeSelect offers the modes of the channel's band: HFDL in HF, ACARS and VDL2 in VHF.
+  function modeSelect(c, m) {
+    var opts = isHF(c.freq_hz) ? [["hfdl", "HFDL"]] : [["acars", "ACARS"], ["vdl2", "VDL2"]];
+    return '<select data-mode="' + esc(c.id) + '" aria-label="' + esc(DL.t("ch.mode")) + '">' + opts.map(function (o) {
+      return '<option value="' + o[0] + '"' + (m === o[0] ? " selected" : "") + ">" + o[1] + "</option>";
+    }).join("") + "</select>";
+  }
+
+  // hasHF reports whether a receiver that can tune HF is switched on (the server's list of HF drivers).
+  var HF_DRIVERS = ["airspyhf", "rtlsdr", "soapy", "rtltcp", "iqfile", "spyserver"];
+  function hasHF(devs) {
+    return devs.some(function (dv) { return dv.enabled && HF_DRIVERS.indexOf(dv.driver) >= 0; }) ||
+      (remotesCfg || []).some(function (r) { return r.enabled !== false && r.mode === "hfdl"; });
+  }
+  var remotesCfg = [];
+
+  function isHF(hz) { return hz >= 2e6 && hz <= 30e6; }
 
   // modeOf is the link a channel is received in: its mode, else the usual one of its frequency (the odd 25 kHz
   // channels from 136.725 to 136.975 MHz are VDL2), as the server decides.
   var VDL2_USUAL = [136725000, 136775000, 136825000, 136875000, 136925000, 136975000], modes = {};
-  function modeOf(c) { return c.mode || (VDL2_USUAL.indexOf(c.freq_hz) >= 0 ? "vdl2" : "acars"); }
+  function modeOf(c) { return isHF(c.freq_hz) ? "hfdl" : c.mode || (VDL2_USUAL.indexOf(c.freq_hz) >= 0 ? "vdl2" : "acars"); }
 
   function framesLive(f) {
     $("vdlFrames").innerHTML = f.frames.map(function (x) {
@@ -206,6 +225,7 @@
     Promise.all([DL.api.get("config"), DL.api.get("stats"), DL.api.get("stats/detail")]).then(function (r) {
       var cfg = r[0];
       modes = {};
+      remotesCfg = cfg.remotes || [];
       (cfg.channels || []).forEach(function (c) { modes[c.id] = modeOf(c); });
       tableLive(cfg.channels || [], r[1], r[2], cfg.devices || []);
       choices(cfg.channels || []);
@@ -218,14 +238,19 @@
     return g.AB.config.update(fn).then(function () { reload(); }, function (e) { DL.toast(e.code ? e.code : DL.t("err.save")); });
   }
 
-  // addChannel adds an ACARS channel at the frequency (MHz as typed or Hz) and turns it on.
+  // addChannel adds a channel at the frequency (MHz as typed) and turns it on: ACARS in VHF, HFDL in HF (2 to 30 MHz;
+  // a number above 1000 is read as kHz, the way HFDL frequencies are listed).
   function addChannel(mhz) {
-    var hz = Math.round(+String(mhz).replace(",", ".") * 1e6);
-    if (!(hz > 117e6 && hz < 137e6)) { DL.toast(DL.t("ch.bad_freq")); return Promise.resolve(); }
+    var v = +String(mhz).replace(",", ".");
+    if (v > 1000 && v < 30000) v /= 1000;
+    var hz = Math.round(v * 1e6), hf = isHF(hz);
+    if (!hf && !(hz > 117e6 && hz < 137e6)) { DL.toast(DL.t("ch.bad_freq")); return Promise.resolve(); }
     return change(function (c) {
       var id = "ch-" + Math.round(hz / 1000);
       if ((c.channels || []).some(function (x) { return x.freq_hz === hz; })) return false;
-      c.channels = (c.channels || []).concat([{ id: id, freq_hz: hz, enabled: true }]);
+      var ch = { id: id, freq_hz: hz, enabled: true };
+      if (hf) ch.mode = "hfdl";
+      c.channels = (c.channels || []).concat([ch]);
     });
   }
 

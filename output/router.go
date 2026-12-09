@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/jmceara/fd-datalink/aircraft"
 	"github.com/jmceara/fd-datalink/config"
 	"github.com/jmceara/fd-datalink/engine"
 	"github.com/jmceara/fd-datalink/message"
@@ -35,6 +36,7 @@ type job struct {
 
 type running struct {
 	cfg     config.Output
+	render  renderer
 	filter  *Filter
 	station func() string
 	q       chan job
@@ -52,6 +54,10 @@ type Router struct {
 	station func() string
 	logf    func(string, ...any)
 	backoff func(attempt int) time.Duration
+	lookup  aircraft.Lookup
+	// frames is set while an output takes the link frames; changed wakes Run to subscribe or stop.
+	frames  atomic.Bool
+	changed chan struct{}
 
 	mu   sync.Mutex
 	outs map[string]*running
@@ -65,11 +71,14 @@ type Options struct {
 	Logf    func(string, ...any)
 	// Backoff returns the wait before reconnect attempt n (1-based); default exponential with jitter, 60 s at most.
 	Backoff func(attempt int) time.Duration
+	// Aircraft gives the aircraft data the json and text formats add; nil for none.
+	Aircraft aircraft.Lookup
 }
 
 // NewRouter returns a Router with no outputs; Apply sets them.
 func NewRouter(o Options) *Router {
-	r := &Router{station: o.Station, logf: o.Logf, backoff: o.Backoff, outs: map[string]*running{}, bad: map[string]Status{}}
+	r := &Router{station: o.Station, logf: o.Logf, backoff: o.Backoff, lookup: o.Aircraft, changed: make(chan struct{}, 1),
+		outs: map[string]*running{}, bad: map[string]Status{}}
 	if r.station == nil {
 		r.station = func() string { return "" }
 	}
@@ -90,10 +99,12 @@ func defaultBackoff(n int) time.Duration {
 	return d/2 + time.Duration(rand.Int64N(int64(d/2)+1))
 }
 
-func build(o config.Output) (sink, error) {
+func build(o config.Output, ext string) (sink, error) {
 	switch o.Type {
 	case "udp":
 		return newUDP(o.Address)
+	case "tcp":
+		return newTCP(o.Address)
 	case "airframes":
 		addr := o.Address
 		if addr == "" {
@@ -103,7 +114,7 @@ func build(o config.Output) (sink, error) {
 	case "mqtt":
 		return newMQTT(o.Address, o.Topic, o.Username, string(o.Password))
 	case "file":
-		return newFile(o.Dir, o.KeepDays)
+		return newFile(o.Dir, o.KeepDays, o.Rotate == "hourly", ext)
 	case "program":
 		return newProgram(o.Command)
 	}
@@ -143,30 +154,61 @@ func (r *Router) Apply(outs []config.Output) {
 			continue
 		}
 		f, err := ParseFilter(o.Filter)
+		render := newRenderer(o, r.lookup)
 		var s sink
 		if err == nil {
-			s, err = build(o)
+			s, err = build(o, render.ext())
 		}
 		if err != nil {
 			r.bad[o.ID] = Status{ID: o.ID, Type: o.Type, Enabled: true, LastError: err.Error()}
 			r.logf("output %s: %v", o.ID, err)
 			continue
 		}
-		run := &running{cfg: o, filter: f, station: r.station, q: make(chan job, QueueSize), stop: make(chan struct{}), done: make(chan struct{})}
+		run := &running{cfg: o, render: render, filter: f, station: r.station, q: make(chan job, QueueSize), stop: make(chan struct{}), done: make(chan struct{})}
 		go run.loop(s, r.backoff, r.logf)
 		r.outs[o.ID] = run
 	}
+	frames := false
+	for _, o := range r.outs {
+		frames = frames || o.cfg.IncludeFrames
+	}
+	if r.frames.Swap(frames) != frames {
+		select {
+		case r.changed <- struct{}{}:
+		default:
+		}
+	}
 }
 
-// Run sends every event of the engine until ctx ends, then stops the outputs.
+// Run sends every event of the engine until ctx ends, then stops the outputs. The link frames are read only while
+// an output takes them.
 func (r *Router) Run(ctx context.Context, e *engine.Engine) {
 	ev, cancel := e.Subscribe(1024)
 	defer cancel()
 	defer r.Close()
+	var fr <-chan engine.Frame
+	stopFrames := func() {}
+	defer func() { stopFrames() }()
+	follow := func() {
+		switch on := r.frames.Load(); {
+		case on && fr == nil:
+			fr, stopFrames = e.SubscribeFrames(1024)
+		case !on && fr != nil:
+			stopFrames()
+			fr, stopFrames = nil, func() {}
+		}
+	}
+	follow()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-r.changed:
+			follow()
+		case f, ok := <-fr:
+			if ok {
+				r.SendFrame(f)
+			}
 		case x, ok := <-ev:
 			if !ok {
 				return
@@ -176,19 +218,36 @@ func (r *Router) Run(ctx context.Context, e *engine.Engine) {
 	}
 }
 
-// Send queues a message for every output whose filter accepts it. The messages of the ATN applications and the XID
-// positions of VDL mode 2 (Message.App set) are not ACARS and have no form in the acarsdec dialect every output
-// speaks: they stay in the receiver (its pages, its store and its map).
-func (r *Router) Send(m message.Message) {
-	if m.App != "" {
-		return
-	}
+func (r *Router) running() []*running {
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	outs := make([]*running, 0, len(r.outs))
 	for _, o := range r.outs {
 		outs = append(outs, o)
 	}
-	r.mu.Unlock()
+	return outs
+}
+
+// stationID is what an output sends as its station: the configured one with the mode appended.
+func (o *running) stationID(mode message.Mode) string {
+	return StationID(o.station(), mode)
+}
+
+// SendFrame queues a link frame for the outputs that take frames (json and text with include_frames; a frame whose
+// check failed only with include_corrupted). Filters apply to messages, not to frames.
+func (r *Router) SendFrame(f engine.Frame) {
+	for _, o := range r.running() {
+		if line := o.render.frame(f, o.stationID(f.Mode)); line != nil {
+			o.enqueue(job{line: line, at: f.Time})
+		}
+	}
+}
+
+// Send queues a message for every output whose filter accepts it, in the output's format. In the acarsdec format
+// (and so to airframes.io) the messages that are not ACARS (Message.App set: ATN applications, HFDL reports, XID
+// positions of VDL mode 2) are not sent; basestation sends only positions with an address.
+func (r *Router) Send(m message.Message) {
+	outs := r.running()
 	cat := ""
 	for _, o := range outs {
 		if o.filter != nil && len(o.filter.terms) > 0 {
@@ -199,26 +258,28 @@ func (r *Router) Send(m message.Message) {
 				continue
 			}
 		}
-		id := o.station()
-		if o.cfg.Type == "airframes" {
-			id = StationID(id, m.Mode)
-		} else if id != "" {
-			id = StationID(id, m.Mode)
+		line := o.render.message(m, o.stationID(m.Mode))
+		if line == nil {
+			continue
 		}
-		j := job{line: AcarsdecJSON(m, id), at: m.Time}
+		o.enqueue(job{line: line, at: m.Time})
+	}
+}
+
+// enqueue adds a job; when the queue is full the oldest is dropped and counted.
+func (o *running) enqueue(j job) {
+	select {
+	case o.q <- j:
+	default:
+		select { // full: drop the oldest, keep the newest
+		case <-o.q:
+			o.dropped.Add(1)
+		default:
+		}
 		select {
 		case o.q <- j:
 		default:
-			select { // full: drop the oldest, keep the newest
-			case <-o.q:
-				o.dropped.Add(1)
-			default:
-			}
-			select {
-			case o.q <- j:
-			default:
-				o.dropped.Add(1)
-			}
+			o.dropped.Add(1)
 		}
 	}
 }

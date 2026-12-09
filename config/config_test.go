@@ -344,6 +344,35 @@ func TestValidate_HFDLSectionAndKiwi(t *testing.T) {
 	}
 }
 
+func TestValidate_OutputFormatsAndOptions(t *testing.T) {
+	file := Output{ID: "f", Type: "file", Dir: "out", KeepDays: 30}
+	with := func(f func(*Output)) Output { o := file; f(&o); return o }
+	for _, c := range []struct {
+		o     Output
+		field string // "" = valid
+	}{
+		{with(func(o *Output) { o.Format, o.Rotate, o.UTC, o.Milliseconds = "text", "hourly", true, true }), ""},
+		{with(func(o *Output) { o.Format, o.IncludeFrames, o.IncludeCorrupted = "json", true, true }), ""},
+		{Output{ID: "t", Type: "tcp", Address: "127.0.0.1:30003", Format: "basestation", FreqAsSquawk: true}, ""},
+		{with(func(o *Output) { o.Format = "xml" }), ".format"},
+		{Output{ID: "a", Type: "airframes", Address: "feed.example:5550", Format: "text"}, ".format"},
+		{with(func(o *Output) { o.Rotate = "weekly" }), ".rotate"},
+		{Output{ID: "u", Type: "udp", Address: "127.0.0.1:5550", Rotate: "hourly"}, ".rotate"},
+		{with(func(o *Output) { o.IncludeFrames = true }), ".include_frames"},
+		{with(func(o *Output) { o.Format, o.IncludeCorrupted = "json", true }), ".include_corrupted"},
+		{with(func(o *Output) { o.Format, o.FreqAsSquawk = "text", true }), ".freq_as_squawk"},
+		{Output{ID: "t", Type: "tcp", Address: "nowhere"}, ".address"},
+	} {
+		cfg := Default()
+		cfg.Station.ID = "XX-TEST"
+		cfg.Outputs = []Output{c.o}
+		err := cfg.Validate()
+		if c.field == "" && err != nil || c.field != "" && (err == nil || !strings.Contains(err.Error(), "outputs[0]"+c.field)) {
+			t.Errorf("%+v: %v", c.o, err)
+		}
+	}
+}
+
 func TestValidate_DirectSampling(t *testing.T) {
 	for _, c := range []struct {
 		driver, mode string

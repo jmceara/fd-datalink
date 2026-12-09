@@ -23,8 +23,8 @@ logon AFN, MIAM (transferência única e quadros de transferência de arquivo), 
 reais todas as mensagens ARINC 622 passaram no CRC e todas as de CPDLC foram decodificadas. O receptor funciona de ponta a ponta: dongles (ou uma gravação, ou um [receptor remoto](#receptores-remotos)) alimentam o
 decodificador, as mensagens são guardadas (SQLite por padrão; MariaDB ou PostgreSQL por configuração), ficam na RAM
 e vão ao disco em lotes para poupar o cartão SD, são pesquisadas e paginadas pela API, empurradas ao vivo por
-WebSocket e enviadas como UDP no formato do acarsdec, para o airframes.io, por MQTT, para um arquivo JSON diário ou
-para um programa. A interface web pode ser percorrida com dados fictícios (`--demo`):
+WebSocket e enviadas por UDP ou TCP (JSON do acarsdec, JSON completo, texto ou BaseStation), para o airframes.io, por
+MQTT, para arquivos diários ou por hora ou para um programa ([Saídas](#saídas)). A interface web pode ser percorrida com dados fictícios (`--demo`):
 mensagens, aeronaves, mapa, canais com espectro e cascata, estatísticas, dispositivos, saídas e configurações, em
 inglês, português e espanhol, claro e escuro, no computador ou no celular. Sem `--demo` as telas Mensagens, Aeronaves, Mapa, Canais (espectro e cascata ao vivo), Estatísticas, Dispositivos (com receptores remotos), Saídas e Configurações (estação, alertas, banco de dados, proteção do cartão SD, mapa) já leem a API ao vivo (páginas de 20, 50 ou 100 vindas do servidor, aviso de
 "mensagens novas" quando você não está na primeira página, meteorologia decodificada junto do texto cru; o mapa
@@ -125,6 +125,10 @@ tabela vira um canal) e `cache_ttl_min` (quanto tempo o endereço de uma aeronav
 receptor escolhido vai para todo receptor de HF que não tenha canal de VHF. Em um Airspy HF+ saltando entre 104
 frequências, cada troca de faixa perdeu um único bloco de amostras (cerca de 24 ms) e o dispositivo nunca foi reaberto.
 
+As Configurações têm um cartão HFDL: a tabela de estações de solo em vigor, um botão para carregar um arquivo de
+tabela (o JSON gravado aqui ou um `systable.conf`), as opções de salto e uma tabela do que cada frequência deu por hora
+UTC. A aba Canais aceita frequências HFDL em MHz ou kHz e avisa quando nenhum receptor de HF está ligado.
+
 ## Preparando o computador
 
 `fd-datalink setup -check` mostra o que um RTL-SDR local precisa; `sudo fd-datalink setup` instala no Linux
@@ -161,6 +165,29 @@ programa.
 Dispositivos lista os receptores encontrados no computador, cada um com o número de série e um botão "Usar";
 "Procurar de novo" acha o que acabou de ser conectado. Um dongle que abre mas não entrega amostras por 10 segundos
 aparece com erro e é aberto de novo; se continuar mudo, desconecte e conecte outra vez.
+
+## Saídas
+
+Cada saída (aba Saídas, chave `outputs`) recebe as mensagens que passam pelo seu filtro, por uma fila própria que
+descarta as mais antigas quando o destino está lento, então uma saída travada nunca segura as outras. Tipos: `udp` e
+`tcp` (`host:porta`; o TCP se reconecta sozinho), `airframes` (airframes.io), `mqtt`, `file` e `program`.
+
+`format` escolhe o que é escrito. `acarsdec` (o padrão, e o único que o airframes.io aceita) é o JSON que as
+ferramentas ACARS de costume leem, só mensagens ACARS. `json` escreve toda mensagem, inclusive as de enlace do HFDL e
+do VDL2, com a posição, o texto formatado e os dados da aeronave. `text` escreve algumas linhas por mensagem para
+leitura, com qualquer documento XML ou valor JSON dentro do texto formatado. `basestation` escreve uma linha SBS
+`MSG,3` para cada posição que vem com endereço de aeronave; `freq_as_squawk` põe a frequência em kHz no campo squawk.
+É para os seus programas: nunca envie posições decodificadas do datalink a uma rede ADS-B pública.
+
+Opções de `json` e `text`: `include_frames` também escreve todo quadro decodificado (squitters e MPDUs do HFDL,
+quadros VDL2) com os octetos crus em hexadecimal, e `include_corrupted` mantém os quadros cuja verificação falhou.
+`utc` escreve os horários em UTC em vez da hora local e `milliseconds` acrescenta os milissegundos. Uma saída `file`
+começa um arquivo novo a cada dia ou, com `rotate: "hourly"`, a cada hora (`datalink-2026-01-31-14.txt`), e apaga os
+mais velhos que `keep_days`.
+
+O tipo, o operador e o dono de uma aeronave vêm da aplicação hospedeira quando hospedado; sozinho, `aircraft_db`
+indica um arquivo `BaseStation.sqb` cuja tabela `Aircraft` é lida (só leitura) e acompanhada quando o arquivo é
+trocado. Eles aparecem na aba Mensagens e nas saídas `json` e `text`.
 
 ## Receptores remotos
 

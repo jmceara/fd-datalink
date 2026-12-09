@@ -25,8 +25,10 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/jmceara/fd-datalink/aircraft"
 	"github.com/jmceara/fd-datalink/config"
 	"github.com/jmceara/fd-datalink/engine"
+	"github.com/jmceara/fd-datalink/hfdl/systable"
 	"github.com/jmceara/fd-datalink/internal/pmtiles"
 	"github.com/jmceara/fd-datalink/output"
 	"github.com/jmceara/fd-datalink/remote"
@@ -68,6 +70,12 @@ type Options struct {
 	Managed []string
 	// Outputs returns the state of the configured outputs; nil lists none.
 	Outputs func() []output.Status
+	// Aircraft gives what is known of an aircraft by its address (messages carry it); nil for none.
+	Aircraft aircraft.Lookup
+	// HFDLBands returns what the HFDL band planner learnt; nil for nothing.
+	HFDLBands func() []HFDLBand
+	// SetHFDLTable puts an uploaded HFDL system table in force and keeps it; nil refuses uploads.
+	SetHFDLTable func(*systable.Table) error
 	// TestStorage tries a storage configuration (connect, authenticate, one statement) without changing
 	// anything; nil leaves the route without an answer.
 	TestStorage func(ctx context.Context, s config.Storage) error
@@ -152,6 +160,7 @@ func New(o Options) http.Handler {
 	h.mux.HandleFunc("GET /api/remotes", h.remotes)
 	h.mux.HandleFunc("POST /api/remotes/{id}/restart", h.restartRemote)
 	h.mux.HandleFunc("GET /api/remotes/directory", h.directory)
+	h.hfdlRoutes()
 	return h
 }
 
@@ -284,7 +293,7 @@ type statusChannel struct {
 	ID     string `json:"id"`
 	Device string `json:"device"`
 	Open   bool   `json:"open"`
-	// Mode is the link the channel carries: "acars" or "vdl2".
+	// Mode is the link the channel carries: "acars", "vdl2" or "hfdl".
 	Mode string `json:"mode"`
 }
 

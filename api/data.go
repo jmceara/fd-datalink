@@ -13,6 +13,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/jmceara/fd-datalink/aircraft"
 	"github.com/jmceara/fd-datalink/apps"
 	"github.com/jmceara/fd-datalink/config"
 	"github.com/jmceara/fd-datalink/engine"
@@ -148,6 +149,10 @@ type messageJSON struct {
 	MIAM         json.RawMessage `json:"miam,omitempty"`
 	Media        json.RawMessage `json:"media,omitempty"`
 	OHMA         json.RawMessage `json:"ohma,omitempty"`
+	// Pretty is the text with an embedded XML document or JSON value laid out for reading, when it has one.
+	Pretty string `json:"pretty,omitempty"`
+	// Aircraft is what the aircraft data says of the address (type, operator, owner...), when known.
+	Aircraft *aircraft.Info `json:"aircraft,omitempty"`
 }
 
 // rawJSON marshals v, or returns nil when it cannot be represented (a NaN in a decoded float): one odd
@@ -160,7 +165,7 @@ func rawJSON(v any) json.RawMessage {
 	return b
 }
 
-func toMessage(rec store.Record, lg string) messageJSON {
+func (h *handler) toMessage(rec store.Record, lg string) messageJSON {
 	m := rec.Msg
 	an := apps.Analyze(m, lg)
 	out := messageJSON{
@@ -194,6 +199,14 @@ func toMessage(rec store.Record, lg string) messageJSON {
 	}
 	if an.OHMA != nil {
 		out.OHMA = rawJSON(an.OHMA)
+	}
+	if p, ok := message.Pretty(m.Text); ok {
+		out.Pretty = p
+	}
+	if h.o.Aircraft != nil && m.ICAO != "" {
+		if i, ok := h.o.Aircraft(m.ICAO); ok {
+			out.Aircraft = &i
+		}
 	}
 	return out
 }
@@ -247,7 +260,7 @@ func (h *handler) messages(w http.ResponseWriter, r *http.Request) {
 	lg := lang(r)
 	items := make([]messageJSON, 0, len(pg.Items))
 	for _, rec := range pg.Items {
-		items = append(items, toMessage(rec, lg))
+		items = append(items, h.toMessage(rec, lg))
 	}
 	writeJSON(w, http.StatusOK, envelope(items, pg.Total, pg.Offset, pg.Limit))
 }
@@ -537,7 +550,7 @@ func (h *handler) wsMessages(w http.ResponseWriter, r *http.Request) {
 			b, err := json.Marshal(struct {
 				Message messageJSON `json:"message"`
 				Alerts  []alertJSON `json:"alerts,omitempty"`
-			}{toMessage(ev.Record, lg), alertsOf(ev)})
+			}{h.toMessage(ev.Record, lg), alertsOf(ev)})
 			if err != nil {
 				continue
 			}

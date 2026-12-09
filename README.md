@@ -22,7 +22,8 @@ text is always kept), FANS-1/A CPDLC and ADS-C (ARINC 622, with its CRC checked;
 requests), AFN logons, MIAM (single transfer and file transfer frames), media advisories and OHMA; on the real recordings every ARINC 622 message passed its CRC and every CPDLC message decoded. The receiver runs end to end: dongles (or a recording, or a [remote receiver](#remote-receivers)) feed the decoder, messages are
 stored (SQLite by default; MariaDB or PostgreSQL by configuration), kept in RAM and written out in batches so a
 small SD card is spared, searched and paged through the API, pushed live over a WebSocket, and sent out as
-acarsdec-format UDP, to airframes.io, over MQTT, to a daily JSON file or to a program. The web interface can be
+UDP or TCP (acarsdec JSON, full JSON, text or BaseStation), to airframes.io, over MQTT, to daily or hourly files or
+to a program ([Outputs](#outputs)). The web interface can be
 walked through with fictitious data (`--demo`): messages, aircraft, map,
 channels with the spectrum and waterfall, statistics, devices, outputs and settings, in English, Portuguese and
 Spanish, light and dark, on a computer or a phone. Without `--demo` the Messages, Aircraft, Map, Channels (live spectrum and waterfall), Statistics, Devices (with remote receivers), Outputs and Settings (station, alerts, database, SD-card protection, map) pages already read the live API (pages of 20, 50 or 100 from the
@@ -120,6 +121,10 @@ when a newer one is heard), `table_channels` (every frequency of that table beco
 receiver that has no VHF channel. On an Airspy HF+ hopping across 104 frequencies, each band switch lost a single
 block of samples (about 24 ms) and the device was never reopened.
 
+Settings has an HFDL card: the ground station table in force, a button to load a table file (the JSON written here
+or a `systable.conf`), the hopping options and a table of what each frequency gave by UTC hour. The Channels page
+takes HFDL frequencies in MHz or kHz and warns when no HF receiver is on.
+
 ## Preparing the computer
 
 `fd-datalink setup -check` reports what a local RTL-SDR needs; `sudo fd-datalink setup` installs it on
@@ -155,6 +160,28 @@ samples show), **follow frequency drift** (the correction moves with the transmi
 and **IQ correction**. "Calibrate on a known carrier" measures the correction on a station of known frequency inside
 the band being received. The Channels page chooses which receiver carries each channel; with more than one receiver
 on, a channel with none chosen is not received.
+
+## Outputs
+
+Each output (page Outputs, key `outputs`) receives the messages that pass its filter, through a queue of its own that
+drops the oldest when the destination is slow, so one stalled output never holds back the others. Types: `udp` and
+`tcp` (`host:port`; TCP reconnects by itself), `airframes` (airframes.io), `mqtt`, `file` and `program`.
+
+`format` chooses what is written. `acarsdec` (the default, and the only one airframes.io takes) is the JSON the usual
+ACARS tools read, ACARS messages only. `json` writes every message, HFDL and VDL2 link messages too, with its
+position, its pretty-printed text and the aircraft data. `text` writes a few lines per message for reading, with any
+XML document or JSON value inside the text laid out. `basestation` writes an SBS `MSG,3` line for every position that
+comes with an aircraft address; `freq_as_squawk` puts the frequency in kHz in the squawk field. It is meant for your
+own programs: never send positions decoded from datalink to a public ADS-B network.
+
+Options of `json` and `text`: `include_frames` also writes every decoded frame (HFDL squitters and MPDUs, VDL2
+frames) with its raw octets in hex, and `include_corrupted` keeps the frames whose check failed. `utc` writes times
+in UTC instead of local time and `milliseconds` adds them. A `file` output starts a new file every day or, with
+`rotate: "hourly"`, every hour (`datalink-2026-01-31-14.txt`), and deletes those older than `keep_days`.
+
+The type, operator and owner of an aircraft come from the host application when hosted; standalone, `aircraft_db`
+names a `BaseStation.sqb` file whose `Aircraft` table is read (read only) and followed when the file is replaced.
+They appear on the Messages page and in the `json` and `text` outputs.
 
 ## Remote receivers
 
