@@ -26,9 +26,12 @@ func TestSpectrumTapPutsATone(t *testing.T) {
 		t.Fatal("the lease must be per device")
 	}
 	in := make([]complex64, 4*tap.eng.Config().Size)
+	var seed uint32
 	for i := range in {
 		ph := 2 * math.Pi * tone * float64(i) / rate
-		in[i] = complex(float32(0.5*math.Cos(ph)), float32(0.5*math.Sin(ph)))
+		seed = seed*1664525 + 1013904223 // a little noise, as a real receiver has
+		n := float32(int32(seed)>>8) / (1 << 23) * 0.01
+		in[i] = complex(float32(0.5*math.Cos(ph))+n, float32(0.5*math.Sin(ph))-n)
 	}
 	tap.process("d0", in, &e.spec, time.Now())
 	var f SpectrumFrame
@@ -47,7 +50,7 @@ func TestSpectrumTapPutsATone(t *testing.T) {
 	if math.Abs(got-tone) > 2*f.SpanHz/float64(len(f.Bins)) {
 		t.Errorf("peak at %.0f Hz, want %.0f", got, tone)
 	}
-	if db := float64(spectrum.DequantizeDB(f.Bins[peak])); math.Abs(db-(-6)) > 2 { // amplitude 0.5 = -6 dBFS
+	if db := float64(spectrum.DequantizeDB(f.Bins[peak])+f.ShiftDB); math.Abs(db-(-6)) > 2 { // amplitude 0.5 = -6 dBFS
 		t.Errorf("peak level %.1f dBFS, want about -6", db)
 	}
 	if f.CentreHz != 131_450_000 || f.SpanHz != rate {

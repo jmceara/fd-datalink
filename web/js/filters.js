@@ -132,12 +132,16 @@
     return { since: since, until: until };
   }
 
+  // hides says whether the "hide squitters" filter applies: not when only HFDL is chosen, where the link frames
+  // (log-on, ground-station tables) are most of what is heard.
+  function hides(q) { return q.hideSq && !(q.modes && q.modes.length === 1 && q.modes[0] === "hfdl"); }
+
   // query is the address of one page of the list with every filter of st.
   function query(off, lim, st, lang, now) {
     var q = st.q, p = ["limit=" + lim, "offset=" + off, "lang=" + lang];
     if (q.text) p.push("filter_text=" + encodeURIComponent(q.text));
     if (q.cat) p.push("filter_category=" + q.cat);
-    else if (q.hideSq) p.push("filter_not_category=link");
+    else if (hides(q)) p.push("filter_not_category=link");
     if (q.dir !== "all") p.push("filter_direction=" + (q.dir === "up" ? "uplink" : "downlink"));
     if (q.label) p.push("filter_label=" + encodeURIComponent(q.label));
     var w = timeWindow(q, now);
@@ -218,7 +222,7 @@
   // matches says whether a message of the page passes every filter of st (what the server does for a page).
   function matches(m, st, now) {
     var q = st.q;
-    if (q.cat ? m.cat !== q.cat : q.hideSq && m.cat === "link") return false;
+    if (q.cat ? m.cat !== q.cat : hides(q) && m.cat === "link") return false;
     if (q.dir !== "all" && m.dir !== q.dir) return false;
     if (q.label && m.label !== q.label) return false;
     if (q.text && ((m.reg || "") + " " + (m.flight || "") + " " + (m.text || "")).toUpperCase().indexOf(q.text.toUpperCase()) < 0) return false;
@@ -269,7 +273,7 @@
     if (q.pos) c.push(["pos", DL.t("flt.with_pos")]);
     if (q.time === "15m" || q.time === "1h") c.push(["time", DL.t(q.time === "15m" ? "flt.t_15m" : "flt.t_1h")]);
     if (q.time === "custom" && q.tFrom) c.push(["time", DL.t("flt.chip_time", { a: q.tFrom, b: q.tTo || "…" })]);
-    if (q.hideSq && !q.cat) c.push(["hideSq", DL.t("flt.chip_hide")]);
+    if (hides(q) && !q.cat) c.push(["hideSq", DL.t("flt.chip_hide")]);
     if (st.adv && builderActive(st.builder)) c.push(["builder", DL.t("flt.chip_adv") + ": " + builderText(st.builder)]);
     return c;
   }

@@ -727,7 +727,7 @@ func (h *handler) wsSpectrum(w http.ResponseWriter, r *http.Request) {
 				ticker.Reset(time.Second / time.Duration(p.FPS))
 			}
 		case f := <-live:
-			if pacer.Take() && !send(plotkit.Frame{Seq: uint32(f.Seq), CentreHz: f.CentreHz, SpanHz: f.SpanHz, NoiseDB: f.NoiseDB, Bins: f.Bins}) {
+			if pacer.Take() && !send(plotkit.Frame{Seq: uint32(f.Seq), CentreHz: f.CentreHz, SpanHz: f.SpanHz, NoiseDB: f.NoiseDB, ShiftDB: f.ShiftDB, Bins: f.Bins}) {
 				return
 			}
 		case <-ticker.C:

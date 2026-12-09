@@ -288,8 +288,8 @@ main{max-width:none;margin:0}
 [hidden]{display:none!important}
 h2{margin:0 0 8px;font-size:17px}
 .sp{flex:1}
-.sel{padding:6px 8px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface2);min-width:0}
-.sel.sm{padding:3px 6px;font-size:13px}
+.sel:not(.ac-marker){padding:6px 8px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface2);min-width:0}
+.sel.sm:not(.ac-marker){padding:3px 6px;font-size:13px}
 .field input,.field select{padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface2);min-width:0;width:100%}
 .field.grow{flex:1;min-width:200px}
 .field.wide{min-width:260px}

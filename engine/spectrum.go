@@ -2,6 +2,7 @@ package engine
 
 import (
 	"errors"
+	"math"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -25,6 +26,8 @@ type SpectrumFrame struct {
 	SpanHz   float64
 	Bins     []uint8 // shared by every watcher: read-only
 	NoiseDB  float32
+	// ShiftDB is the offset of the quantisation floor of Bins from the default (see plotkit.Frame.ShiftDB).
+	ShiftDB float32
 }
 
 // SpectrumWatch is a lease on the spectrum of one device: the feed computes it only while someone holds one.
@@ -156,8 +159,26 @@ func (t *specTap) process(device string, in []complex64, h *spectrumHub, now tim
 			t.q, t.scratch = make([]uint8, n), make([]float32, n)
 		}
 		q := make([]uint8, n) // shared by the watchers, so a fresh slice per frame
-		spectrum.Quantize(q, f.DBFS)
+		noise := spectrum.NoiseFloor(f.DBFS, t.scratch[:n])
+		shift := quantShift(noise)
+		if shift == 0 {
+			spectrum.Quantize(q, f.DBFS)
+		} else {
+			for i, v := range f.DBFS {
+				q[i] = spectrum.QuantizeDB(v - shift)
+			}
+		}
 		h.deliver(SpectrumFrame{Device: device, Seq: f.Seq, CentreHz: t.centre, SpanHz: float64(t.rate), Bins: q,
-			NoiseDB: spectrum.NoiseFloor(f.DBFS, t.scratch[:n])}, now)
+			NoiseDB: noise, ShiftDB: shift}, now)
 	})
+}
+
+// quantShift is the offset of the quantisation floor for a noise floor (dBFS): zero for the usual levels, and for a
+// source whose floor is under -100 dBFS (an HF receiver) a multiple of 5 dB that brings the floor back to about
+// -85 dB of the quantiser's range, so the picture is not flat at the bottom of it.
+func quantShift(noise float32) float32 {
+	if !(noise < -100) {
+		return 0
+	}
+	return float32(math.Round(float64(noise+85)/5) * 5)
 }
