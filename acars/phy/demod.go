@@ -3,6 +3,7 @@ package phy
 import (
 	"errors"
 	"math"
+	"sync"
 
 	"github.com/jmceara/fd-sdr/dsp"
 )
@@ -96,6 +97,11 @@ type Demod struct {
 	pendEnd uint64
 	stats   Stats
 	tap     *tapState // telemetry, nil when nobody watches
+
+	// pub is stats as of the end of the last call, for readers on other goroutines (the demodulator itself is fed
+	// by one goroutine and keeps stats without a lock).
+	pubMu sync.Mutex
+	pub   Stats
 }
 
 // New builds a Demod.
@@ -174,6 +180,7 @@ func (d *Demod) Reset() {
 	d.gSum, d.gCnt, d.floor, d.warm, d.open, d.lowRun, d.rpos, d.rfull = 0, 0, 0, 32, d.cfg.AlwaysOn, 0, 0, false
 	d.pending = d.pending[:0]
 	d.stats = Stats{}
+	d.publish()
 	if d.tap != nil {
 		d.SetTap(&d.tap.t)
 	}
@@ -182,11 +189,25 @@ func (d *Demod) Reset() {
 	}
 }
 
-// Stats returns the counters.
-func (d *Demod) Stats() Stats { s := d.stats; s.Samples = d.n; return s }
+// Stats returns the counters as of the end of the last Process call. It is safe to call from any goroutine.
+func (d *Demod) Stats() Stats {
+	d.pubMu.Lock()
+	defer d.pubMu.Unlock()
+	return d.pub
+}
+
+// publish copies the counters for Stats; called by the feeding goroutine at the end of every call.
+func (d *Demod) publish() {
+	s := d.stats
+	s.Samples = d.n
+	d.pubMu.Lock()
+	d.pub = s
+	d.pubMu.Unlock()
+}
 
 // ProcessIQ demodulates the AM envelope of complex baseband and decodes it.
 func (d *Demod) ProcessIQ(src []complex64) {
+	defer d.publish()
 	for len(src) > 0 {
 		blk := src[:min(len(src), len(d.buf))]
 		src = src[len(blk):]
@@ -299,6 +320,7 @@ func (d *Demod) ProcessAudio(src []float32) {
 	for _, x := range src {
 		d.step(float64(x))
 	}
+	d.publish()
 }
 
 func (d *Demod) step(x float64) {

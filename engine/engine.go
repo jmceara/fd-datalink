@@ -21,6 +21,7 @@ import (
 	"github.com/jmceara/fd-datalink/acars/phy"
 	"github.com/jmceara/fd-datalink/apps"
 	"github.com/jmceara/fd-datalink/config"
+	"github.com/jmceara/fd-datalink/counters"
 	"github.com/jmceara/fd-datalink/hfdl"
 	hfdlphy "github.com/jmceara/fd-datalink/hfdl/phy"
 	"github.com/jmceara/fd-datalink/hfdl/systable"
@@ -77,6 +78,8 @@ type Config struct {
 	// aircraft identifiers they share (nil: one with the default lifetime).
 	HFDLTable *systable.Store
 	HFDLCache *hfdl.Cache
+	// Counters, when set, keeps the statistics counters of every message, ground station and channel.
+	Counters *counters.Counter
 }
 
 // Engine is the receive pipeline. It is safe for concurrent use.
@@ -376,6 +379,9 @@ func (in *Input) noteVDL2(d *vdl2.Decoded, t time.Time, level float64) {
 
 // noteStation records a VDL mode 2 ground station by its link address.
 func (e *Engine) noteStation(address string, freqMHz float64, at time.Time, loc *avlc.Location) {
+	if c := e.cfg.Counters; c != nil {
+		c.GroundStation(address)
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	g := e.ground[address]
@@ -463,6 +469,9 @@ func (e *Engine) Tick() {
 		e.finish(r)
 	}
 	e.hfdl.cache.Expire(e.cfg.Now())
+	if c := e.cfg.Counters; c != nil {
+		c.Tick(e.phyTotals)
+	}
 	if err := e.cfg.Store.Tick(); err != nil {
 		e.cfg.Logf("store flush: %v", err)
 	}
@@ -493,6 +502,11 @@ func (e *Engine) Run(ctx context.Context) {
 			e.Flush()
 			if err := e.cfg.Store.Flush(); err != nil {
 				e.cfg.Logf("store flush: %v", err)
+			}
+			if c := e.cfg.Counters; c != nil {
+				if err := c.Flush(e.phyTotals); err != nil {
+					e.cfg.Logf("counters: %v", err)
+				}
 			}
 			return
 		case <-t.C:
@@ -547,7 +561,27 @@ func (e *Engine) finish(m message.Message) {
 			ev.Alerts = append(ev.Alerts, e.cfg.Store.AddAlert(a))
 		}
 	}
+	if c := e.cfg.Counters; c != nil {
+		c.Message(m, an.Position != nil || m.HasPos, len(ev.Alerts))
+	}
 	e.publish(ev)
+}
+
+// phyTotals reads what the physical layer of every channel counted since it started (not since the records were
+// cleared: the counters do not follow a deletion of the records).
+func (e *Engine) phyTotals() []counters.Phy {
+	e.mu.Lock()
+	ins := make([]*Input, 0, len(e.inputs))
+	for _, in := range e.inputs {
+		ins = append(ins, in)
+	}
+	e.mu.Unlock()
+	out := make([]counters.Phy, 0, len(ins))
+	for _, in := range ins {
+		p := in.Stats()
+		out = append(out, counters.Phy{Channel: in.info.ID, Blocks: p.Blocks, Corrected: p.Corrected, CRCFail: p.CRCFail})
+	}
+	return out
 }
 
 // matchAlerts returns the rules a message hits: a watched registration or flight, or a word of the text.
@@ -628,6 +662,9 @@ func (e *Engine) noteGround(m message.Message, sq message.Squitter) {
 	key := m.Registration
 	if key == "" {
 		key = sq.IATA + sq.ICAO
+	}
+	if c := e.cfg.Counters; c != nil {
+		c.GroundStation(key)
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()

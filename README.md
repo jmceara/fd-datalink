@@ -43,6 +43,15 @@ carrier frequency error in Hz and ppm, and the blocks whose check did not close,
 12 kHz). The demodulator records this only while the page asks for it (`GET /api/channels/{id}/eye`, `/lost` and
 `/lost/{n}`); decoding is the same with it on or off.
 
+The Statistics page keeps counters that never expire: messages (from and to aircraft, positions, alerts), distinct
+aircraft, flights and ground stations, messages per mode (VHF ACARS, VDL2, HFDL), decoding quality (correct CRC,
+saved by correction, lost, duplicates dropped), labels and airline codes. They live in tables of their own in the
+same database, by hour and, after 62 days, by local day; they hold counts only (distinct things are counted with a
+HyperLogLog sketch, so no registration is kept), do not follow the message retention and survive "Delete the records".
+A period filter (today, a day, a month, a year, a range of hours or any two moments, with a calendar coloured by
+messages per day) picks what is shown (`GET /api/counters?from=&to=`). Each family (totals, per mode, quality, labels,
+operators) is reset on its own, or all at once, only after typing RESET (`POST /api/counters/reset`).
+
 ### Measured against acarsdec
 
 Both decoders ran on the same real IQ recordings (two sets, 19 hours, 1,728 messages that acarsdec 4.7 decoded),

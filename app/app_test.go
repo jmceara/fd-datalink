@@ -130,6 +130,18 @@ func TestReceiverDecodesARecordingAndKeepsIt(t *testing.T) {
 	if st, _ := be.Stats(); st.Messages < 1 {
 		t.Fatalf("nothing was written to the database: %+v", st)
 	}
+	// the statistics counters live in the same database and were written on the way out
+	sums, err := be.CountSums(store.ResHour, 0, 1<<40)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counted := false
+	for _, s := range sums {
+		counted = counted || s.Family == "totals" && s.Key == "messages" && s.N >= 1
+	}
+	if !counted {
+		t.Fatalf("the counters were not written: %+v", sums)
+	}
 }
 
 func TestDemoReceiverStoresNothing(t *testing.T) {

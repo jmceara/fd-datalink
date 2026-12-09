@@ -160,6 +160,9 @@ func (in *Input) hfdlStats() HFDLStats {
 // noteHFDLStation records an HFDL ground station that transmitted, with its name and position from the system table.
 func (e *Engine) noteHFDLStation(gs uint8, t *systable.Table, freqMHz float64, at time.Time) {
 	key := fmt.Sprintf("HFDL-%d", gs)
+	if c := e.cfg.Counters; c != nil {
+		c.GroundStation(key)
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	g := e.ground[key]

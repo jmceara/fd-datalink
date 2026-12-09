@@ -17,6 +17,7 @@
 <script src="js/aircraft.js" defer></script>
 <script src="js/map.js" defer></script>
 <script src="js/channels.js" defer></script>
+<script src="js/period.js" defer></script>
 <script src="js/stats.js" defer></script>
 <script src="js/panels.js" defer></script>
 <script src="js/config.js" defer></script>
@@ -181,14 +182,17 @@
   <!-- statistics -->
   <section data-panel="stats" data-needs-data data-live hidden>
     <p class="timeshare-note" id="timeSharePeriods" role="note" hidden></p>
-    <div class="two">
-      <div class="card"><div class="card-h"><h3 id="heatTitle" data-i18n="st.per_hour">Messages per hour (7 days)</h3></div><div class="card-b"><div class="heat" id="heat"></div></div></div>
-      <div class="card"><div class="card-h"><h3 data-i18n="st.labels">Most frequent labels</h3></div><div class="card-b bars"><ul id="topLabels"></ul></div></div>
+    <div class="card" id="cntCard">
+      <div class="card-h"><h3 data-i18n="cnt.title">Counters</h3><span class="sp"></span><span class="since" id="cntSince"></span><button class="btn sm danger" type="button" id="cntReset" data-reset="all" data-i18n="cnt.reset_all" hidden>Reset all counters…</button></div>
+      <div class="card-b stack">
+        <div id="cntPeriod"></div>
+        <div class="small muted" id="cntShowing"></div>
+        <div class="stack" id="cntBody"></div>
+      </div>
     </div>
-    <div class="card gap-top"><div class="card-h"><h3 data-i18n="st.wx">Weather taken from the messages</h3><span class="muted small" data-i18n="st.wx_sub">METAR, TAF and ATIS heard on the radio, without asking any site</span></div><div class="tbl-wrap"><table><thead><tr><th data-i18n="st.wx_ad">Aerodrome</th><th data-i18n="st.wx_last">Latest</th><th data-i18n="st.wx_time">Time</th><th data-i18n="st.wx_from">From</th><th data-i18n="wx.wind"></th><th data-i18n="wx.vis"></th><th data-i18n="wx.present"></th><th data-i18n="wx.clouds"></th><th data-i18n="wx.temp"></th><th data-i18n="wx.qnh"></th></tr></thead><tbody id="wxTbl"></tbody></table></div></div>
     <div class="two gap-top">
-      <div class="card"><div class="card-h"><h3 data-i18n="st.ops">Operators</h3></div><div class="card-b bars"><ul id="topOps"></ul></div></div>
-      <div class="card"><div class="card-h"><h3 data-i18n="st.quality">Decoding quality</h3></div><div class="card-b">
+      <div class="card"><div class="card-h"><h3 id="heatTitle" data-i18n="st.per_hour">Messages per hour (7 days)</h3></div><div class="card-b"><div class="heat" id="heat"></div></div></div>
+      <div class="card"><div class="card-h"><h3 data-i18n="st.quality">Decoding quality</h3><span class="muted small" data-i18n="st.quality_sub">last 24 hours</span></div><div class="card-b">
         <dl class="kv">
           <dt data-i18n="st.q_good">With correct CRC</dt><dd class="mono" id="qGood">1161 (90.4 %)</dd>
           <dt data-i18n="st.q_fixed">Saved by correction</dt><dd class="mono" id="qFixed">101 (7.8 %)</dd>
@@ -199,6 +203,16 @@
         </dl>
       </div></div>
     </div>
+    <div class="card gap-top"><div class="card-h"><h3 data-i18n="st.wx">Weather taken from the messages</h3><span class="muted small" data-i18n="st.wx_sub">METAR, TAF and ATIS heard on the radio, without asking any site</span></div><div class="tbl-wrap"><table><thead><tr><th data-i18n="st.wx_ad">Aerodrome</th><th data-i18n="st.wx_last">Latest</th><th data-i18n="st.wx_time">Time</th><th data-i18n="st.wx_from">From</th><th data-i18n="wx.wind"></th><th data-i18n="wx.vis"></th><th data-i18n="wx.present"></th><th data-i18n="wx.clouds"></th><th data-i18n="wx.temp"></th><th data-i18n="wx.qnh"></th></tr></thead><tbody id="wxTbl"></tbody></table></div></div>
+    <dialog class="modal" id="cntDlg" aria-labelledby="cntDlgTitle">
+      <div class="card-h"><h3 id="cntDlgTitle"></h3></div>
+      <div class="card-b">
+        <p id="cntDlgBody"></p>
+        <p class="small muted" data-i18n="cnt.dlg_keep">Messages and settings are not touched. This cannot be undone.</p>
+        <div class="field"><label for="cntDlgType" data-i18n="cnt.dlg_type">Type RESET to confirm</label><input type="text" id="cntDlgType" autocomplete="off" spellcheck="false"></div>
+      </div>
+      <div class="foot"><button type="button" class="btn sm" id="cntDlgNo" data-i18n="cnt.cancel">Cancel</button><button type="button" class="btn sm danger" id="cntDlgYes" disabled></button></div>
+    </dialog>
   </section>
 
   <!-- devices -->

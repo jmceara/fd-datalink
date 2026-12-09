@@ -20,6 +20,7 @@ import (
 	"github.com/jmceara/fd-datalink/aircraft"
 	"github.com/jmceara/fd-datalink/api"
 	"github.com/jmceara/fd-datalink/config"
+	"github.com/jmceara/fd-datalink/counters"
 	"github.com/jmceara/fd-datalink/engine"
 	"github.com/jmceara/fd-datalink/output"
 	"github.com/jmceara/fd-datalink/remote"
@@ -91,6 +92,9 @@ type Receiver struct {
 	h     http.Handler
 	hf    *hfdlParts
 	air   *aircraftData
+	cnt   *counters.Counter
+	// cntDB is the database of the counters when the message database cannot hold them (closed by Close).
+	cntDB store.Backend
 
 	devMu sync.Mutex
 	devSt map[string]api.DeviceState
@@ -138,13 +142,19 @@ func New(o Options) (*Receiver, error) {
 		return nil, fmt.Errorf("app: store: %w", err)
 	}
 	r.store = st
+	if err := r.openCounters(be); err != nil {
+		st.Close()
+		return nil, err
+	}
 	cur := func() *config.Config { return r.cfg.Current() }
 	r.hf = newHFDLParts(cur(), r.cfg.Path(), o.Logf)
 	r.eng, err = engine.New(engine.Config{Store: st, Now: o.Now, Logf: o.Logf, HFDLTable: r.hf.table, HFDLCache: r.hf.cache,
 		Alerts:    func() config.Alerts { return cur().Alerts },
-		Retention: func() config.Retention { return cur().Retention }})
+		Retention: func() config.Retention { return cur().Retention },
+		Counters:  r.cnt})
 	if err != nil {
 		st.Close()
+		r.closeCounters()
 		return nil, err
 	}
 	r.air = newAircraftData(o.Aircraft, o.Logf)
@@ -158,7 +168,7 @@ func New(o Options) (*Receiver, error) {
 	if r.o.Opener == nil {
 		r.o.Opener = managerOpener(r.mgr)
 	}
-	ao.Store, ao.Engine = st, r.eng
+	ao.Store, ao.Engine, ao.Counters = st, r.eng, r.cnt
 	ao.Outputs = r.out.Status
 	ao.Aircraft = r.air.lookup
 	ao.HFDLBands, ao.SetHFDLTable = r.hf.bandsJSON, r.hf.setTable(r.eng)
@@ -188,6 +198,33 @@ func (r *Receiver) mount(ao api.Options) http.Handler {
 	mux.Handle("/api/", api.New(ao))
 	mux.Handle("/", web.Handler())
 	return mux
+}
+
+// openCounters keeps the statistics counters in the message database when it can hold them, else in an SQLite of
+// their own in memory.
+func (r *Receiver) openCounters(be store.Backend) error {
+	cs, ok := be.(counters.Store)
+	if !ok {
+		mem, err := store.OpenSQLite("")
+		if err != nil {
+			return fmt.Errorf("app: counters: %w", err)
+		}
+		r.cntDB, cs = mem, mem
+	}
+	c, err := counters.New(counters.Options{Store: cs, Now: r.o.Now, Logf: r.o.Logf})
+	if err != nil {
+		r.closeCounters()
+		return err
+	}
+	r.cnt = c
+	return nil
+}
+
+func (r *Receiver) closeCounters() {
+	if r.cntDB != nil {
+		_ = r.cntDB.Close()
+		r.cntDB = nil
+	}
 }
 
 // openStore opens the database the policy or the configuration names.
@@ -359,6 +396,7 @@ func (r *Receiver) Close() error {
 		if r.store != nil {
 			err = r.store.Close()
 		}
+		r.closeCounters()
 	})
 	return err
 }

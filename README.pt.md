@@ -46,6 +46,16 @@ erro de frequência da portadora em Hz e ppm, e os blocos que não fecharam a ve
 (cf32, 12 kHz). O demodulador só registra isso enquanto a página pede (`GET /api/channels/{id}/eye`, `/lost` e
 `/lost/{n}`); a decodificação é a mesma com ou sem.
 
+A tela Estatísticas guarda contadores que nunca expiram: mensagens (da aeronave e para a aeronave, posições,
+alertas), aeronaves, voos e estações de solo distintos, mensagens por modo (VHF ACARS, VDL2, HFDL), qualidade da
+decodificação (CRC correto, salvas pela correção, perdidas, duplicadas descartadas), labels e códigos de companhia
+aérea. Ficam em tabelas próprias no mesmo banco, por hora e, depois de 62 dias, por dia local; guardam só contagens
+(o que é distinto é contado com um esboço HyperLogLog, então nenhuma matrícula fica guardada), não seguem a retenção
+das mensagens e sobrevivem a "Apagar os registros". Um filtro de período (hoje, um dia, um mês, um ano, uma faixa de
+horas ou dois momentos quaisquer, com um calendário colorido pelas mensagens por dia) escolhe o que aparece
+(`GET /api/counters?from=&to=`). Cada família (totais, por modo, qualidade, labels, operadores) é zerada sozinha, ou
+todas de uma vez, só depois de digitar RESET (`POST /api/counters/reset`).
+
 ### Medido contra o acarsdec
 
 Os dois decodificadores rodaram nas mesmas gravações reais de IQ (dois conjuntos, 19 horas, 1.728 mensagens que o

@@ -11,6 +11,7 @@
 //	GET  api/ws/spectrum?device&width&fps   binary spectrum frames
 //	GET  api/remotes, POST api/remotes/{id}/restart   the remote receivers
 //	GET  api/remotes/directory?freq_hz=   public receivers to suggest (only when public_list is on)
+//	GET  api/counters?from&to[&series], POST api/counters/reset   the statistics counters (see counters.go)
 package api
 
 import (
@@ -27,6 +28,7 @@ import (
 
 	"github.com/jmceara/fd-datalink/aircraft"
 	"github.com/jmceara/fd-datalink/config"
+	"github.com/jmceara/fd-datalink/counters"
 	"github.com/jmceara/fd-datalink/engine"
 	"github.com/jmceara/fd-datalink/hfdl/systable"
 	"github.com/jmceara/fd-datalink/internal/pmtiles"
@@ -65,6 +67,8 @@ type Options struct {
 	// answers the data routes with 404.
 	Store  *store.Buffered
 	Engine *engine.Engine
+	// Counters are the statistics counters; nil answers their routes with 404.
+	Counters *counters.Counter
 	// Managed lists the configuration sections the host application controls ("storage", ...): the status
 	// reports them so the interface can hide the forms.
 	Managed []string
@@ -113,6 +117,7 @@ type handler struct {
 	statsC  statsCache
 	tiles   tileCache
 	detailC detailCache
+	cntC    countersCache
 	maps    *pmtiles.Archive
 }
 
@@ -161,6 +166,7 @@ func New(o Options) http.Handler {
 	h.mux.HandleFunc("POST /api/remotes/{id}/restart", h.restartRemote)
 	h.mux.HandleFunc("GET /api/remotes/directory", h.directory)
 	h.hfdlRoutes()
+	h.countersRoutes()
 	return h
 }
 

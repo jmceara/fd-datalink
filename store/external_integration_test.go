@@ -10,7 +10,7 @@ import (
 )
 
 // The external backends run the same suite as SQLite against a real server. Set the connection in the
-// environment (an empty database; its messages and alerts tables are emptied first):
+// environment (an empty database; its messages, alerts and counter tables are emptied first):
 //
 //	FD_DATALINK_TEST_MARIADB=host:port/database?user=...&password=...
 //	FD_DATALINK_TEST_POSTGRES=host:port/database?user=...&password=...
@@ -41,12 +41,13 @@ func runExternal(t *testing.T, backend, key string) {
 	if err := s.ensure(); err != nil {
 		t.Fatal(err)
 	}
-	for _, tbl := range []string{"messages", "alerts"} {
+	for _, tbl := range []string{"messages", "alerts", "counters", "counter_marks"} {
 		if _, err := s.db.Exec("DELETE FROM " + tbl); err != nil {
 			t.Fatal(err)
 		}
 	}
 	runBackendSuite(t, be)
+	runCounterSuite(t, s)
 }
 
 func TestMariaDBBackendSuite(t *testing.T)  { runExternal(t, "mariadb", "FD_DATALINK_TEST_MARIADB") }

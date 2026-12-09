@@ -167,3 +167,33 @@ func benchIQ(b *testing.B, alwaysOn bool, withBlock bool) {
 func BenchmarkProcessIQ12kBusy(b *testing.B)     { benchIQ(b, false, true) }
 func BenchmarkProcessIQ12kSilent(b *testing.B)   { benchIQ(b, false, false) }
 func BenchmarkProcessIQ12kAlwaysOn(b *testing.B) { benchIQ(b, true, true) }
+
+// The counters are read by other goroutines (the status page, the statistics counters) while the feeding goroutine
+// decodes: the read must be safe and see whole calls.
+func TestStatsReadWhileDecoding_Regression2026(t *testing.T) {
+	iq := siggen.Baseband(testBlock, siggen.Params{Rate: 12000, SNRdB: 200, Lead: 2000, Tail: 2000})
+	d, err := phy.New(phy.Config{SampleRate: 12000, OnFrame: func(*phy.Frame) {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for r := 0; r < 4; r++ {
+			for i := 0; i < len(iq); i += 777 {
+				d.ProcessIQ(iq[i:min(i+777, len(iq))])
+			}
+		}
+	}()
+	for running := true; running; {
+		select {
+		case <-done:
+			running = false
+		default:
+			_ = d.Stats()
+		}
+	}
+	if st := d.Stats(); st.Blocks != 4 || st.Samples != uint64(4*len(iq)) {
+		t.Errorf("after four passes: %+v", st)
+	}
+}

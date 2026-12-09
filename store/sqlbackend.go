@@ -57,7 +57,7 @@ func (s *SQL) ensure() error {
 	if s.ready {
 		return nil
 	}
-	for _, q := range schema {
+	for _, q := range append(schema[:len(schema):len(schema)], counterSchema...) {
 		if _, err := s.db.Exec(q); err != nil {
 			return fmt.Errorf("store: schema: %w", err)
 		}

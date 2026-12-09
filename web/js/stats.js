@@ -1,4 +1,10 @@
-/* FD Datalink UI: the Statistics tab (messages per hour, labels, operators, weather taken from the messages). */
+/* FD Datalink UI: the Statistics tab. The counters card (kept forever, by period, one reset per family) reads
+ * GET api/counters; below it the last 24 h (messages per hour, decoding quality) and the weather taken from the messages.
+ *
+ *   DL.counters.path(range)        the API address of a period (pure)
+ *   DL.counters.canReset(typed)    true only for the typed word RESET
+ *   DL.counters.reset(fam, typed)  POST api/counters/reset, refused in the page unless typed is RESET
+ */
 (function (g) {
   "use strict";
   var DL = g.DL;
@@ -14,16 +20,141 @@
     $("heat").innerHTML = h;
   }
 
-  function bars(id, items, name, colour) {
+  // ---- counters ------------------------------------------------------------------------------------------------------
+
+  var FAMS = ["totals", "mode", "quality", "labels", "operators"];
+  var KEYS = {
+    totals: [["messages", "acc"], ["downlink"], ["uplink"], ["aircraft"], ["flights"], ["positions"], ["ground_stations"], ["alerts", "bad"]],
+    mode: [["acars", "sub"], ["vdl2", "sub"], ["hfdl", "sub"]],
+    quality: [["crc_ok", "sub"], ["corrected", "sub"], ["lost", "sub"], ["duplicates", "sub"]]
+  };
+  var CONFIRM = "RESET";
+
+  function iso(d) { return d.toISOString().replace(/\.\d{3}Z$/, "Z"); }
+
+  DL.counters = {
+    path: function (r, series) {
+      return "counters?from=" + encodeURIComponent(iso(r.from)) + "&to=" + encodeURIComponent(iso(r.to)) + (series ? "&series=" + series : "");
+    },
+    canReset: function (typed) { return String(typed == null ? "" : typed).trim() === CONFIRM; },
+    reset: function (fam, typed) {
+      if (!DL.counters.canReset(typed)) return Promise.reject(new Error("type " + CONFIRM));
+      return DL.api.post("counters/reset", { family: fam, confirm: CONFIRM });
+    }
+  };
+
+  var period = null, cnt = null, demoCounts = null;
+
+  function when(s) { return s ? new Date(s).toLocaleString(DL.i18n.lang(), { dateStyle: "medium", timeStyle: "short" }) : ""; }
+  function live() { var s = DL.app.status(); return !!(s && s.live && !s.demo); }
+
+  function box(v, label, cls) { return '<div class="counter ' + (cls || "") + '"><b>' + esc(DL.count(v || 0)) + "</b><span>" + esc(label) + "</span></div>"; }
+
+  function famHead(fam, since) {
+    return '<div class="fam-h"><span class="flabel">' + esc(DL.t("cnt.fam." + fam)) + '</span><span class="small muted">' + (since ? esc(DL.t("cnt.since", { t: when(since) })) : "") +
+      '</span><span class="sp"></span>' + (live() ? '<button type="button" class="btn sm danger" data-reset="' + fam + '">' + esc(DL.t("cnt.reset")) + "</button>" : "") + "</div>";
+  }
+
+  function barList(items, name) {
+    if (!items || !items.length) return '<p class="small muted">' + esc(DL.t("cnt.empty")) + "</p>";
     var top = Math.max.apply(null, items.map(function (x) { return x.count; }).concat([1]));
-    $(id).innerHTML = items.map(function (x) {
-      return "<li><span>" + name(x) + '</span><span class="b" style="width:' + (x.count / top * 100) + "%" + colour + '"></span><span class="mono small">' + x.count + "</span></li>";
-    }).join("");
+    return '<div class="bars"><ul>' + items.map(function (x) {
+      return "<li><span>" + name(x) + '</span><span class="b" style="width:' + (x.count / top * 100) + '%"></span><span class="mono small">' + esc(DL.count(x.count)) + "</span></li>";
+    }).join("") + "</ul></div>";
+  }
+
+  function labelName(x) { var n = DL.t("lbl." + x.name); return '<span class="lab">' + esc(x.name) + "</span> " + esc(n === "lbl." + x.name ? "" : n); }
+
+  // note says why a period shows nothing, or that its hours are only known as whole days.
+  function note(c, r) {
+    var now = new Date(), since = c.since && c.since.totals;
+    if (r.from > now) return DL.t("cnt.note_future");
+    if (!c.start || r.to <= new Date(c.start)) return DL.t("cnt.note_before");
+    if (since && r.to <= new Date(since)) return DL.t("cnt.note_reset");
+    var mid = function (d) { return d.getHours() === 0 && d.getMinutes() === 0; };
+    if (c.hourly_since && r.from < new Date(c.hourly_since) && (!mid(r.from) || !mid(r.to))) return DL.t("cnt.note_hourly", { t: when(c.hourly_since) });
+    return "";
+  }
+
+  function sinceLine(c) {
+    var s = c.since || {}, first = s[FAMS[0]], same = FAMS.every(function (f) { return s[f] === first; });
+    var text = !c.start ? DL.t("cnt.never") : same && first && first !== c.start ? DL.t("cnt.all_reset", { t: when(first) }) : DL.t("cnt.counting_since", { t: when(c.start) });
+    $("cntSince").textContent = text;
+  }
+
+  function drawCounters(c) {
+    cnt = c;
+    var r = period ? period.range() : null, n = r && live() ? note(c, r) : "";
+    $("cntShowing").innerHTML = r ? esc(DL.t("cnt.showing")) + ' <b>' + esc(r.label) + "</b>" + (n ? ' · <span class="warn-text">' + esc(n) + "</span>" : "") : "";
+    sinceLine(c);
+    $("cntReset").hidden = !live();
+    var h = "", s = c.since || {};
+    ["totals", "mode", "quality"].forEach(function (f) {
+      h += famHead(f, s[f]) + '<div class="counters">' + KEYS[f].map(function (k) {
+        var v = (c[f] || {})[k[0]] || 0;
+        return box(v, DL.t("cnt.k." + k[0]), k[1] === "bad" ? (v ? "bad" : "") : k[1]);
+      }).join("") + "</div>";
+    });
+    h += '<div class="two"><div>' + famHead("labels", s.labels) + barList(c.labels, labelName) + "</div><div>" + famHead("operators", s.operators) +
+      barList(c.operators, function (x) { return '<span class="mono">' + esc(x.name) + "</span>"; }) + "</div></div>";
+    $("cntBody").innerHTML = h;
+  }
+
+  function loadCounters() {
+    if (!period) return;
+    if (!live()) { if (demoCounts) drawCounters(demoCounts); return; }
+    DL.api.get(DL.counters.path(period.range())).then(drawCounters, function () { /* the status poll shows the server is away */ });
+  }
+
+  function setupPeriod() {
+    if (period) return;
+    period = DL.period.mount($("cntPeriod"), {
+      key: "dl-stats-period",
+      start: function () { return cnt && cnt.start ? new Date(cnt.start) : null; },
+      series: function (from, to, step) {
+        if (!live()) return Promise.resolve([]);
+        return DL.api.get(DL.counters.path({ from: from, to: to }, step)).then(function (c) { return c.series || []; });
+      },
+      onChange: loadCounters
+    });
+  }
+
+  // the reset dialog: the button stays off until RESET is typed
+  var dlgFam = "";
+  function askReset(fam) {
+    var all = fam === "all", name = all ? "" : DL.t("cnt.fam." + fam);
+    dlgFam = fam;
+    $("cntDlgTitle").textContent = all ? DL.t("cnt.dlg_title_all") : DL.t("cnt.dlg_title", { f: name });
+    $("cntDlgBody").textContent = DL.t("cnt.dlg_body", { what: all ? DL.t("cnt.dlg_what_all") : DL.t("cnt.dlg_what", { f: name }) });
+    $("cntDlgYes").textContent = all ? DL.t("cnt.dlg_yes_all") : DL.t("cnt.dlg_yes", { f: name });
+    $("cntDlgType").value = "";
+    $("cntDlgYes").disabled = true;
+    $("cntDlg").showModal();
+    $("cntDlgType").focus();
+  }
+
+  function wireDialog() {
+    $("cntDlgType").addEventListener("input", function () { $("cntDlgYes").disabled = !DL.counters.canReset(this.value); });
+    $("cntDlgNo").addEventListener("click", function () { $("cntDlg").close(); });
+    $("cntDlgYes").addEventListener("click", function () {
+      var b = this;
+      b.disabled = true;
+      DL.counters.reset(dlgFam, $("cntDlgType").value).then(function () {
+        $("cntDlg").close();
+        DL.toast(DL.t("cnt.done"));
+        if (period) period.redraw();
+        loadCounters();
+      }, function () { b.disabled = false; DL.toast(DL.t("cnt.failed")); });
+    });
+    $("cntCard").addEventListener("click", function (ev) {
+      var b = ev.target.closest("[data-reset]");
+      if (b && live()) askReset(b.getAttribute("data-reset"));
+    });
   }
 
   // ---- live ----------------------------------------------------------------------------------------------------------
 
-  var live = false, timer = 0, REFRESH_MS = 60000;
+  var started = false, liveSeen = false, timer = 0, REFRESH_MS = 60000;
 
   function heatLive(rows, now) {
     var h = "<span></span>", i, hour0 = now.getHours();
@@ -54,37 +185,56 @@
 
   function reload() {
     g.clearTimeout(timer);
-    if (!live || DL.app.locked() || DL.app.tab() !== "stats") return;
+    if (!live() || DL.app.locked() || DL.app.tab() !== "stats") return;
+    loadCounters();
     Promise.all([DL.api.get("stats/detail?lang=" + DL.i18n.lang()), DL.api.get("stats")]).then(function (r) {
       var d = r[0];
       heatLive(d.heat, new Date());
-      bars("topLabels", d.labels, function (x) { var n = DL.t("lbl." + x.name); return '<span class="lab">' + esc(x.name) + "</span> " + esc(n === "lbl." + x.name ? "" : n); }, "");
-      bars("topOps", d.countries, function (x) { return esc(x.name); }, ";background:var(--accent2)");
       $("wxTbl").innerHTML = d.weather.map(function (w) {
         return '<tr><td class="mono">' + esc(w.aerodrome) + '</td><td class="mono">' + esc(w.raw) + '</td><td class="num">' + esc(new Date(w.time).toLocaleTimeString(DL.i18n.lang(), { hour: "2-digit", minute: "2-digit" })) +
           '</td><td class="mono">' + esc(w.from) + "</td>" + wxCells(w) + "</tr>";
       }).join("") || '<tr><td colspan="10" class="muted">' + esc(DL.t("msg.none")) + "</td></tr>";
       qualityLive(r[1], d);
     }, function () { /* the status poll shows the server is away */ }).then(function () {
-      if (live && DL.app.tab() === "stats") timer = g.setTimeout(reload, REFRESH_MS);
+      if (live() && DL.app.tab() === "stats") timer = g.setTimeout(reload, REFRESH_MS);
     });
   }
 
+  function start() {
+    if (started) return;
+    started = true;
+    wireDialog();
+    setupPeriod();
+  }
+
   DL.app.onStatus(function (s) {
-    if (live || !s.live || s.demo) return;
-    live = true;
-    $("heatTitle").textContent = DL.t("st.per_hour_live");
-    if (DL.app.tab() === "stats") reload();
+    if (!s) return;
+    start();
+    if (!liveSeen && s.live && !s.demo) {
+      liveSeen = true;
+      $("heatTitle").textContent = DL.t("st.per_hour_live");
+      if (DL.app.tab() === "stats") reload();
+    }
   });
-  DL.app.onTab(function (t) { if (live && t === "stats") reload(); else g.clearTimeout(timer); });
+  DL.app.onTab(function (t) { if (t !== "stats") { g.clearTimeout(timer); return; } if (live()) reload(); else loadCounters(); });
 
   DL.app.onData(function (data) {
-    var s = data.stats;
+    var s = data.stats, k = data.kpis || {}, today = parseInt(k.today, 10) || 0;
     heat(s.heat);
-    bars("topLabels", s.labels, function (x) { return '<span class="lab">' + esc(x.label) + "</span> " + esc(DL.t("lbl." + x.label)); }, "");
-    bars("topOps", s.operators, function (x) { return esc(x.name); }, ";background:var(--accent2)");
     $("wxTbl").innerHTML = s.weather.map(function (w) {
       return '<tr><td class="mono">' + esc(w.aerodrome) + '</td><td class="mono">' + esc(w.report) + '</td><td class="num">' + esc(w.time) + '</td><td class="mono">' + esc(w.from) + "</td>" + "<td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>";
     }).join("");
+    // the demonstration has no counters of its own: a fictitious set made from its figures
+    demoCounts = {
+      start: null, since: {},
+      totals: { messages: today, downlink: Math.round(today * 0.76), uplink: Math.round(today * 0.24), aircraft: parseInt(k.aircraft, 10) || 0, flights: Math.round((parseInt(k.aircraft, 10) || 0) * 1.2),
+        positions: Math.round(today * 0.22), ground_stations: parseInt(k.ground, 10) || 0, alerts: 0 },
+      mode: { acars: Math.round(today * 0.58), vdl2: Math.round(today * 0.33), hfdl: Math.round(today * 0.09) },
+      quality: { crc_ok: 1161, corrected: 101, lost: 22, duplicates: 212 },
+      labels: s.labels.map(function (x) { return { name: x.label, count: x.count }; }),
+      operators: s.operators.map(function (x) { return { name: x.name, count: x.count }; })
+    };
+    start();
+    loadCounters();
   });
 })(window);
