@@ -845,7 +845,7 @@ func top(m map[string]int, n int) []countItem {
 // station settings, else the one the station position falls in, else South America.
 func (h *handler) frequencies(w http.ResponseWriter, r *http.Request) {
 	reg := freqs.Region(r.URL.Query().Get("region"))
-	st := h.o.Config.Current().Station
+	st := h.station()
 	switch {
 	case reg == "" && st.Region != "":
 		reg = freqs.Region(st.Region)

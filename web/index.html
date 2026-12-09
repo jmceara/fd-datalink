@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="css/datalink.css">
 <script src="js/i18n.js" defer></script>
 <script src="js/api.js" defer></script>
+<script src="js/appstyle.js" defer></script>
 <script src="js/app.js" defer></script>
 <script src="js/devices.js" defer></script>
 <script src="js/plotview.js" defer></script>
@@ -41,7 +42,6 @@
   <span class="sp"></span>
   <span class="pill hide-sm" id="linkPill"><span class="dot"></span><span id="linkText"></span></span>
   <select id="langSel" class="sel sm" aria-label="Language" data-i18n-aria="app.language"><option value="en">English</option><option value="pt">Português</option><option value="es">Español</option></select>
-  <button class="btn sm" id="themeBtn" type="button" aria-label="Switch between light and dark theme" data-i18n-aria="theme.aria" data-i18n="theme.toggle">Theme</button>
   <button class="btn sm" id="logoutBtn" type="button" hidden data-i18n="app.logout">Log out</button>
 </header>
 
@@ -74,6 +74,7 @@
     <label class="toggle" for="advToggle"><input type="checkbox" id="advToggle"><span class="tr"></span><span data-i18n="app.advanced">Advanced mode</span></label>
   </div>
 
+  <div class="app-row">
   <div class="tabs" role="tablist" aria-label="Datalink sections" data-i18n-aria="tabs.aria">
     <button type="button" role="tab" data-tab="msgs" data-i18n="tab.msgs">Messages</button>
     <button type="button" role="tab" data-tab="aircraft" data-i18n="tab.aircraft">Aircraft</button>
@@ -84,6 +85,7 @@
     <button type="button" role="tab" data-tab="outputs" data-i18n="tab.outputs">Outputs</button>
     <button type="button" role="tab" data-tab="settings" data-i18n="tab.settings">Settings</button>
   </div>
+  <div class="app-body">
 
   <div class="card empty" id="emptyState" hidden>
     <div class="card-b">
@@ -301,11 +303,11 @@
 
   <!-- settings: one panel per area (the plot kit's settings shell: navigation, search, Cancel / Apply / Save) -->
   <section data-panel="settings" data-live hidden>
-    <p class="muted small" data-hosted-note hidden data-i18n="set.hosted">Hosted: the database and SD-card cards are hidden because the host keeps the storage, and the map is the host's.</p>
+    <p class="muted small hosted-note" data-embed-note hidden data-i18n="set.hosted">Inside the host application, these settings come from it and are not shown here: theme, layout, density, language, the station (identifier, position, frequency region), the map background, SD-card writing, the database and sign-in. Change them in the host's own settings.</p>
     <div class="set-shell" id="setShell">
     <div class="set-head"></div>
     <div class="set-row"><nav class="set-nav" aria-label="Settings" data-i18n-aria="tab.settings"></nav><div class="set-content">
-      <div class="card set-sec" data-sec="station" data-ic="station"><div class="card-h"><div><h3 data-i18n="set.station">Station</h3><div class="desc" data-i18n="set.station_desc">Identity and position</div></div></div><div class="card-b form-grid-2">
+      <div class="card set-sec" data-sec="station" data-ic="station" data-managed="station"><div class="card-h"><div><h3 data-i18n="set.station">Station</h3><div class="desc" data-i18n="set.station_desc">Identity and position</div></div></div><div class="card-b form-grid-2">
         <div class="field"><label for="sId" data-i18n="set.ident">Identifier</label><input type="text" id="sId" data-cfg="station.id" value="XX-SBSP" class="mono"><span class="hint" data-i18n="set.ident_hint">Used by the outputs; the mode is appended (-ACARS, -VDL2, -HFDL).</span></div>
         <div class="field"><label for="sRegion" data-i18n="set.region">Frequency region</label><select id="sRegion" data-cfg="station.region"><option value="">—</option><option value="sa" selected data-i18n="region.sa">South America</option><option value="na" data-i18n="region.na">North America</option><option value="eu" data-i18n="region.eu">Europe</option><option value="ap" data-i18n="region.ap">Asia/Pacific</option></select></div>
         <div class="field"><label for="sLat" data-i18n="set.lat">Station latitude</label><input type="text" id="sLat" data-cfg="station.lat" data-kind="float" value="-23.43" class="mono"><span class="hint" data-i18n="set.pos_hint">Degrees, negative south and west. Centres the map and chooses the suggested channels.</span></div>
@@ -321,7 +323,7 @@
         <div class="field"><label for="sdMax" data-i18n="set.sd_max">Messages kept in memory</label><input type="text" id="sdMax" data-cfg="storage.max_buffered" data-kind="int" data-default="20000" value="20000" class="mono"><span class="hint" data-i18n="set.sd_max_hint">On reaching it, it writes earlier.</span></div>
         <div class="field"><label for="sdFree" data-i18n="set.sd_free">Stop writing below (MB free)</label><input type="text" id="sdFree" data-cfg="storage.min_free_disk_mb" data-kind="int" data-default="200" value="200" class="mono"><span class="hint" data-i18n="set.sd_free_hint">Keeps the card from filling; messages stay in memory and the warning shows.</span></div>
       </div></div>
-      <div class="card set-sec" data-sec="map" data-ic="map"><div class="card-h"><div><h3 data-i18n="set.map">Map</h3><div class="desc" data-i18n="set.map_desc">Background</div></div></div><div class="card-b form-grid-2">
+      <div class="card set-sec" data-sec="map" data-ic="map" data-managed="map"><div class="card-h"><div><h3 data-i18n="set.map">Map</h3><div class="desc" data-i18n="set.map_desc">Background</div></div></div><div class="card-b form-grid-2">
       <div class="field"><label for="mapSrc" data-i18n="set.map_bg">Map background</label><select id="mapSrc" data-cfg="map.source" data-default="osm"><option value="osm" data-i18n="set.map_osm">OpenStreetMap (default when standalone)</option><option value="host" data-i18n="set.map_host">The host's map (when hosted)</option><option value="dark" data-i18n="set.map_dark">Plain dark background, offline</option><option value="url" data-i18n="set.map_url">Own address…</option><option value="pmtiles" data-i18n="set.map_pm">Offline file (PMTiles)…</option></select><span class="hint" data-i18n="set.map_hint">No third-party map, airway, radar or satellite comes built in.</span></div>
       <div class="field"><label for="mapUrl" data-i18n="set.map_own">Own address</label><input type="text" id="mapUrl" data-cfg="map.url" class="mono" placeholder="https://tiles.example/{z}/{x}/{y}.png"><span class="hint" data-i18n="set.map_own_hint">Only if you choose "Own address".</span></div>
       <div class="field"><label for="mapFile" data-i18n="set.map_file">PMTiles file</label><input type="text" id="mapFile" data-cfg="map.file" class="mono" placeholder="map.pmtiles"><span class="hint" data-i18n="set.map_file_hint">Only for "Offline file": raster tiles (png, jpeg or webp). Vector archives are not drawn.</span><span class="hint lost" id="mapErr" role="status"></span></div>
@@ -355,6 +357,12 @@
       </div></div>
       <div class="card set-sec" data-sec="waterfall" data-ic="wave" x-data="dlWaterfall"><div class="card-h"><div><h3 data-i18n="set.waterfall">Waterfall</h3><div class="desc" data-i18n="set.waterfall_desc">Saved in this receiver; applies at once</div></div></div><div class="card-b stack">
         <!--plotkit:settings-->
+      </div></div>
+      <div class="card set-sec" data-sec="look" data-ic="palette" id="lookSec" data-embed-hide><div class="card-h"><div><h3 data-i18n="set.look_title">Appearance and language</h3><div class="desc" data-i18n="set.look_desc">Theme, layout, density, language; this browser only</div></div><span class="sp"></span><span class="adv-tag" data-i18n="set.standalone">standalone only</span></div><div class="card-b form-grid-2">
+        <div class="field"><label for="lookTheme" data-i18n="set.look_theme">Theme</label><select id="lookTheme" data-style="theme"></select><span class="hint" data-i18n="set.look_theme_hint">The spectrum and the waterfall stay dark in every theme.</span></div>
+        <div class="field"><label for="lookLayout" data-i18n="set.look_layout">Layout</label><select id="lookLayout" data-style="layout"></select><span class="hint" data-i18n="set.look_layout_hint">Sidebar menu puts the pages in a menu on the left on a wide screen; the others change how Settings is laid out.</span></div>
+        <div class="field"><label for="lookDensity" data-i18n="set.look_density">Density</label><select id="lookDensity" data-style="density"></select><span class="hint" data-i18n="set.look_density_hint">Compact fits more on a small screen.</span></div>
+        <div class="field"><label for="lookLang" data-i18n="set.look_lang">Language</label><select id="lookLang"><option value="en">English</option><option value="pt">Portugu?s</option><option value="es">Espa?ol</option></select><span class="hint" data-i18n="set.look_lang_hint">The page reloads in the chosen language.</span></div>
       </div></div>
       <div class="card set-sec" data-sec="storage" data-ic="db" data-standalone-only data-draft="storage"><div class="card-h"><div><h3 data-i18n="set.db">Database</h3><div class="desc" data-i18n="set.db_desc">Saved with its own button</div></div><span class="sp"></span><span class="adv-tag" data-i18n="set.standalone">standalone only</span></div><div class="card-b form-grid-2">
         <div class="field"><label for="dbBackend" data-i18n="set.db_where">Where to keep</label><select id="dbBackend" data-cfg="storage.backend"><option value="sqlite" data-i18n="set.db_sqlite">SQLite (file, default)</option><option value="mariadb">MariaDB</option><option value="postgres">PostgreSQL</option></select><span class="hint" data-i18n="set.db_switch">Changing the database starts empty: the history is not copied.</span></div>
@@ -405,6 +413,7 @@
       <div class="card step"><div class="n">4</div><b data-i18n="wz.s4">Done</b><p class="muted small" data-i18n="wz.s4_text">The first messages appear within a minute or two. With no traffic for 10 minutes, check the antenna and the gain.</p><button class="btn primary sm" type="button" id="wzStart" data-goto="msgs" data-i18n="wz.start">Start</button></div>
     </div>
   </section>
+  </div></div>
 </main>
 <div class="toast" id="toast" role="status" hidden></div>
 <dialog class="modal" id="cntDlg" aria-labelledby="cntDlgTitle">

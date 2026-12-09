@@ -44,6 +44,14 @@ type StoragePolicy struct {
 	GuardPath string
 }
 
+// StationPolicy is the station of a host application. When set, its identifier and position replace the
+// configuration's (the outputs send that identifier, the map and the suggestions use that position) and the page does
+// not show the station settings. An empty ID or a nil position keeps the configuration's own.
+type StationPolicy struct {
+	ID       string
+	Lat, Lon *float64
+}
+
 // Options configures New.
 type Options struct {
 	// ConfigPath is datalink.json ("" keeps the document in memory); Config, when set, is used instead.
@@ -51,10 +59,13 @@ type Options struct {
 	Config     *config.Manager
 	// Standalone turns on the built-in login. A host that authenticates before the handler leaves it false.
 	Standalone bool
-	// HostMapURL is the tile address ({z}/{x}/{y}) of the map of the host application, the default background when hosted.
+	// HostMapURL is the tile address ({z}/{x}/{y}) of the map of the host application. Hosted (Standalone false), the
+	// host's map is the background and the page does not offer a choice.
 	HostMapURL string
-	Demo       bool
-	Version    string
+	// Station, when non-nil, is the host's station.
+	Station *StationPolicy
+	Demo    bool
+	Version string
 	// Storage, when non-nil, is the host's policy.
 	Storage *StoragePolicy
 	// OpenRemote opens the IQ server of a remote receiver and returns its sample rate; nil connects over the
@@ -128,6 +139,12 @@ func New(o Options) (*Receiver, error) {
 		}
 	}
 	ao := api.Options{Demo: o.Demo, Version: o.Version, Config: r.cfg, Standalone: o.Standalone, Now: o.Now, Logf: o.Logf}
+	if !o.Standalone {
+		ao.Managed = []string{"map"} // hosted: the host's map
+	}
+	if s := o.Station; s != nil {
+		ao.HostStation = &api.HostStation{ID: s.ID, Lat: s.Lat, Lon: s.Lon}
+	}
 	if o.Demo {
 		r.h = r.mount(ao)
 		return r, nil
@@ -158,7 +175,7 @@ func New(o Options) (*Receiver, error) {
 		return nil, err
 	}
 	r.air = newAircraftData(o.Aircraft, o.Logf)
-	r.out = output.NewRouter(output.Options{Station: func() string { return cur().Station.ID }, Logf: o.Logf, Aircraft: r.air.lookup})
+	r.out = output.NewRouter(output.Options{Station: func() string { return r.stationID() }, Logf: o.Logf, Aircraft: r.air.lookup})
 	sources := o.Sources
 	probe := (func() string)(nil)
 	if sources == nil {
@@ -187,10 +204,18 @@ func New(o Options) (*Receiver, error) {
 		return store.TestConn(ctx, st.Backend, connOf(st.Database))
 	}
 	if o.Storage != nil {
-		ao.Managed = []string{"storage"}
+		ao.Managed = append(ao.Managed, "storage")
 	}
 	r.h = r.mount(ao)
 	return r, nil
+}
+
+// stationID is the identifier the outputs send: the host's when it gives one.
+func (r *Receiver) stationID() string {
+	if s := r.o.Station; s != nil && s.ID != "" {
+		return s.ID
+	}
+	return r.cfg.Current().Station.ID
 }
 
 func (r *Receiver) mount(ao api.Options) http.Handler {

@@ -63,6 +63,9 @@ type stationPos struct {
 func (h *handler) mapSource() (source, template string) {
 	c := h.o.Config.Current().Map
 	source = c.Source
+	if h.isManaged("map") {
+		source = "host" // the host provides the map: its background, whatever the section says
+	}
 	if source == "" {
 		switch {
 		case h.o.Standalone:

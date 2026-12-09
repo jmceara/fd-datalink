@@ -103,8 +103,8 @@ func (h *handler) directory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var station *[2]float64
-	if c.Station.Lat != nil && c.Station.Lon != nil {
-		station = &[2]float64{*c.Station.Lat, *c.Station.Lon}
+	if st := h.station(); st.Lat != nil && st.Lon != nil {
+		station = &[2]float64{*st.Lat, *st.Lon}
 	}
 	items, err := h.o.Suggest(r.Context(), freq, station)
 	if err != nil {

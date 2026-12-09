@@ -26,20 +26,28 @@ UDP or TCP (acarsdec JSON, full JSON, text or BaseStation), to airframes.io, ove
 to a program ([Outputs](#outputs)). The web interface can be
 walked through with fictitious data (`--demo`): messages, aircraft, map,
 channels with the spectrum and waterfall, statistics, devices, outputs and settings, in English, Portuguese and
-Spanish, light and dark, on a computer or a phone. Without `--demo` the Messages, Aircraft, Map, Channels (live spectrum and waterfall), Statistics, Devices (with remote receivers), Outputs and Settings (station, alerts, database, SD-card protection, map) pages already read the live API (pages of 20, 50 or 100 from the
+Spanish, in ten colour themes, five layouts (Standard, Sidebar menu, Accordion, Wizard flow, Central hub) and two
+densities, on a computer or a phone. Without `--demo` the Messages, Aircraft, Map, Channels (live spectrum and waterfall), Statistics, Devices (with remote receivers), Outputs and Settings (station, alerts, database, SD-card protection, map) pages already read the live API (pages of 20, 50 or 100 from the
 server, a "new messages" notice when you are not on the first page, decoded weather next to the raw text; the map
 draws the tiles of OpenStreetMap, of your own tile server or an offline background, always fetched through this server); the forms of Devices, Outputs and Settings save to the configuration file, and a
 refused value is shown next to its field.
 
-Settings is one panel per area (station, retention, SD card, map, alerts, HFDL, waterfall, database, aircraft data,
-data and danger zone), picked on the left, with a search box. Its fields are a draft until the bar at the bottom says
+Settings is one panel per area (station, retention, SD card, map, alerts, HFDL, waterfall, appearance and language,
+database, aircraft data, data and danger zone), with a search box; the areas are picked from a menu on the left, tabs,
+an accordion, a grid of cards or numbered steps, following the chosen layout. Appearance and language (theme, layout,
+density, language) are kept in the browser. Its fields are a draft until the bar at the bottom says
 otherwise: **Apply** puts them in force without writing the file (`PUT /api/config?persist=0`; a restart goes back to
 the saved file), **Save** applies and writes everything in force, **Cancel** undoes everything since the last save
 (`POST /api/config/revert`). `GET /api/config/state` answers `{"unsaved":true}` while an applied change is not saved.
 The database and password cards keep their own buttons.
 
-Inside a host application, "The host's map" uses the host's tile address or, when the host's map has no tiles, an
-image the host draws (`fdHostBasemap` in the parent page); the page also wears the host's light or dark theme.
+Inside a host application (the page in a frame with `?embed=1`) the page wears the host's look: its colours,
+whatever theme it uses, its layout (with Sidebar menu the pages become a menu beside the content) and its density,
+followed live. Every setting the host provides is hidden rather than shown disabled: appearance and language, the
+station (identifier, position and frequency region, when the host gives `app.Options.Station`), the map background (the
+host's map), SD-card writing and the database (when the host keeps the storage) and sign-in. "The host's map" uses the
+host's tile address or, when the host's map has no tiles, an image the host draws (`fdHostBasemap` in the parent page).
+The page scrolls as one document in every layout: no panel has a scroll bar of its own.
 
 The map can also work with no internet: choose "Offline file (PMTiles)" in Settings (`map.source` = `pmtiles`,
 `map.file` = the archive, relative to the configuration file). The archive must hold raster tiles (png, jpeg or

@@ -1,5 +1,5 @@
 /* FD Datalink UI: the page shell. Tabs (from the address: #msgs, #channels, ...; "-adv" also turns the advanced mode on),
- * theme, language, advanced mode, the status poll, the demonstration banner and the empty state.
+ * the look (the plot kit's appstyle: theme, layout, density), language, advanced mode, the status poll, the demonstration banner and the empty state.
  *
  *   DL.app.onTab(fn)      fn(tab) after a tab change
  *   DL.app.onStatus(fn)   fn(status) on every poll
@@ -119,9 +119,13 @@
     $("dvShared").disabled = $("dvShared").hidden = !status.shared_available; // only a host that can share offers it
     all("[data-demo-only]").forEach(function (el) { el.hidden = !status.demo; }); // what has no live source
     all("[data-live-only]").forEach(function (el) { el.hidden = !!status.demo || !status.live; }); // what the demonstration has no use for
-    var managed = status.managed || [];
-    all("[data-standalone-only]").forEach(function (el) { el.hidden = managed.indexOf("storage") >= 0; }); // the host keeps the storage
-    all("[data-hosted-note]").forEach(function (el) { el.hidden = managed.indexOf("storage") < 0; });
+    // what the host application provides is not shown here: its storage, station and map (status.managed), and the
+    // look, language and sign-in of an embedded page
+    var managed = status.managed || [], embedded = AB.appstyle.embedded();
+    all("[data-standalone-only]").forEach(function (el) { el.hidden = managed.indexOf("storage") >= 0; });
+    all("[data-managed]").forEach(function (el) { el.hidden = managed.indexOf(el.getAttribute("data-managed")) >= 0; });
+    all("[data-embed-hide]").forEach(function (el) { el.hidden = embedded; });
+    all("[data-embed-note]").forEach(function (el) { el.hidden = !embedded && !managed.length; });
   }
 
   function loadData() {
@@ -171,64 +175,29 @@
     if (was) poll();
   }
 
-  // followHost: inside a host application (same origin) the page wears the host's theme, now and whenever the user
-  // switches it. A host may have more themes than light and dark: the one in use is classified by the luminance of
-  // its page background. Nothing is remembered here.
-  function followHost() {
-    var p;
-    try { p = g.parent; if (!p || p === g) return; void p.document.body; } catch (e) { return; }
-    // lum: relative luminance (0..1) of a colour written as #rgb, #rrggbb or rgb()/rgba(); null for anything else
-    function lum(css) {
-      css = String(css || "").trim();
-      var r, gr, b, m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(css);
-      if (m) {
-        var h = m[1].length === 3 ? m[1].replace(/./g, "$&$&") : m[1];
-        r = parseInt(h.slice(0, 2), 16); gr = parseInt(h.slice(2, 4), 16); b = parseInt(h.slice(4, 6), 16);
-      } else {
-        m = /^rgba?\(\s*(\d+)[ ,]+(\d+)[ ,]+(\d+)(?:[ ,/]+([\d.]+))?/.exec(css);
-        if (!m || (m[4] !== undefined && +m[4] === 0)) return null;
-        r = +m[1]; gr = +m[2]; b = +m[3];
-      }
-      return (0.2126 * r + 0.7152 * gr + 0.0722 * b) / 255;
-    }
-    function sync() {
-      try {
-        var cs = p.getComputedStyle(p.document.body), l = lum(cs.getPropertyValue("--bg"));
-        if (l === null) l = lum(cs.backgroundColor);
-        if (l !== null) d.documentElement.setAttribute("data-theme", l < 0.5 ? "dark" : "light");
-      } catch (e) { /* the parent went away */ }
-    }
-    sync();
-    try {
-      var mo = new g.MutationObserver(sync), o = { attributes: true, attributeFilter: ["data-theme", "class", "style"] };
-      mo.observe(p.document.documentElement, o);
-      mo.observe(p.document.body, o);
-    } catch (e) { /* no observer: the theme is read once */ }
+  // look: the plot kit's appstyle gives the theme, layout and density (the host's when embedded, live; else the choices
+  // of Settings > Appearance, kept as dl-theme, dl-layout and dl-density). Embedded, the header is the host's.
+  function look() {
+    var embedded = AB.appstyle.embedded();
+    if (embedded) d.body.classList.add("embed");
+    all("[data-embed-hide]").forEach(function (el) { el.hidden = embedded; });
+    all("[data-embed-note]").forEach(function (el) { el.hidden = !embedded; });
+    AB.appstyle.start("dl");
+    AB.appstyle.bind($("lookSec"));
+    $("lookLang").value = DL.i18n.lang();
+    $("lookLang").addEventListener("change", function () { pickLang($("lookLang").value); });
   }
 
-  function theme() {
-    // inside a host application (?embed=1&theme=dark) the header is the host's and its theme wins
-    var q = g.location.search;
-    if (/(^|[?&])embed=1(&|$)/.test(q)) d.body.classList.add("embed");
-    var saved = (/[?&]theme=(light|dark)(&|$)/.exec(q) || [])[1] || DL.lsGet("dl-theme");
-    if (saved === "light" || saved === "dark") d.documentElement.setAttribute("data-theme", saved);
-    if (d.body.classList.contains("embed")) followHost();
-    $("themeBtn").addEventListener("click", function () {
-      var now = d.documentElement.getAttribute("data-theme");
-      var dark = now ? now === "dark" : g.matchMedia("(prefers-color-scheme:dark)").matches;
-      var next = dark ? "light" : "dark";
-      d.documentElement.setAttribute("data-theme", next);
-      DL.lsSet("dl-theme", next);
-    });
+  // pickLang keeps the language and reloads the page without ?lang=, so the choice holds.
+  function pickLang(v) {
+    DL.lsSet("dl-lang", v);
+    g.location.assign(g.location.pathname + g.location.hash);
   }
 
   function start() {
-    theme();
+    look();
     $("langSel").value = DL.i18n.lang();
-    $("langSel").addEventListener("change", function () {
-      DL.lsSet("dl-lang", $("langSel").value);
-      g.location.assign(g.location.pathname + g.location.hash); // without ?lang=, so the choice holds
-    });
+    $("langSel").addEventListener("change", function () { pickLang($("langSel").value); });
     $("advToggle").addEventListener("change", function () { setAdvanced($("advToggle").checked); });
     all('.tabs [role="tab"]').forEach(function (b) { b.addEventListener("click", function () { show(b.getAttribute("data-tab")); }); });
     d.addEventListener("click", function (e) {

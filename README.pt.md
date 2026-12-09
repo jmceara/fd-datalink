@@ -26,22 +26,30 @@ e vão ao disco em lotes para poupar o cartão SD, são pesquisadas e paginadas 
 WebSocket e enviadas por UDP ou TCP (JSON do acarsdec, JSON completo, texto ou BaseStation), para o airframes.io, por
 MQTT, para arquivos diários ou por hora ou para um programa ([Saídas](#saídas)). A interface web pode ser percorrida com dados fictícios (`--demo`):
 mensagens, aeronaves, mapa, canais com espectro e cascata, estatísticas, dispositivos, saídas e configurações, em
-inglês, português e espanhol, claro e escuro, no computador ou no celular. Sem `--demo` as telas Mensagens, Aeronaves, Mapa, Canais (espectro e cascata ao vivo), Estatísticas, Dispositivos (com receptores remotos), Saídas e Configurações (estação, alertas, banco de dados, proteção do cartão SD, mapa) já leem a API ao vivo (páginas de 20, 50 ou 100 vindas do servidor, aviso de
+inglês, português e espanhol, em dez temas de cores, cinco layouts (Padrão, Menu lateral, Acordeão, Assistente,
+Central) e duas densidades, no computador ou no celular. Sem `--demo` as telas Mensagens, Aeronaves, Mapa, Canais (espectro e cascata ao vivo), Estatísticas, Dispositivos (com receptores remotos), Saídas e Configurações (estação, alertas, banco de dados, proteção do cartão SD, mapa) já leem a API ao vivo (páginas de 20, 50 ou 100 vindas do servidor, aviso de
 "mensagens novas" quando você não está na primeira página, meteorologia decodificada junto do texto cru; o mapa
 desenha os ladrilhos do OpenStreetMap, de um servidor seu ou um fundo offline, sempre buscados por este servidor); os
 formulários de Dispositivos, Saídas e Configurações gravam no arquivo de configuração, e um valor recusado aparece
 junto do seu campo.
 
-As Configurações são um painel por área (estação, retenção, cartão SD, mapa, alertas, HFDL, cascata, banco de dados,
-dados das aeronaves, dados e zona de perigo), escolhido à esquerda, com uma busca. Os campos são um rascunho até a
+As Configurações são um painel por área (estação, retenção, cartão SD, mapa, alertas, HFDL, cascata, aparência e
+idioma, banco de dados, dados das aeronaves, dados e zona de perigo), com uma busca; as áreas são escolhidas num menu à
+esquerda, em abas, num acordeão, numa grade de cartões ou em passos numerados, conforme o layout escolhido. Aparência e
+idioma (tema, layout, densidade, idioma) ficam guardados no navegador. Os campos são um rascunho até a
 barra de baixo dizer o contrário: **Aplicar** põe em uso sem gravar o arquivo (`PUT /api/config?persist=0`; ao
 reiniciar volta ao arquivo salvo), **Salvar** aplica e grava tudo o que está em uso, **Cancelar** desfaz tudo desde o
 último salvar (`POST /api/config/revert`). `GET /api/config/state` responde `{"unsaved":true}` enquanto há uma
 alteração aplicada e não salva. Os cartões de banco de dados e de senha mantêm os botões próprios.
 
-Dentro de um aplicativo hospedeiro, "Mapa do hospedeiro" usa o endereço de blocos dele ou, quando o mapa dele não tem
-blocos, uma imagem que o hospedeiro desenha (`fdHostBasemap` na página mãe); a página também segue o tema claro ou
-escuro do hospedeiro.
+Dentro de um aplicativo hospedeiro (a página num frame com `?embed=1`) a página veste a aparência do hospedeiro: as
+cores dele, seja qual for o tema, o layout (com Menu lateral as páginas viram um menu ao lado do conteúdo) e a
+densidade, seguidos ao vivo. Toda configuração que o hospedeiro fornece fica oculta, e não desabilitada: aparência e
+idioma, a estação (identificador, posição e região de frequências, quando o hospedeiro passa `app.Options.Station`), o
+fundo do mapa (o mapa do hospedeiro), a gravação no cartão SD e o banco de dados (quando o hospedeiro guarda os dados) e
+o acesso. "Mapa do hospedeiro" usa o endereço de blocos dele ou, quando o mapa dele não tem blocos, uma imagem que o
+hospedeiro desenha (`fdHostBasemap` na página mãe). A página rola como um documento só em todos os layouts: nenhum
+painel tem barra de rolagem própria.
 
 O mapa também funciona sem internet: escolha "Arquivo offline (PMTiles)" nas Configurações (`map.source` =
 `pmtiles`, `map.file` = o arquivo, relativo ao arquivo de configuração). O arquivo precisa ter ladrilhos de imagem

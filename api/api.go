@@ -72,9 +72,14 @@ type Options struct {
 	Engine *engine.Engine
 	// Counters are the statistics counters; nil answers their routes with 404.
 	Counters *counters.Counter
-	// Managed lists the configuration sections the host application controls ("storage", ...): the status
-	// reports them so the interface can hide the forms.
+	// Managed lists the configuration sections the host application controls ("storage", "map"): the status
+	// reports them so the interface can hide the forms, and a change of one is refused. "map" also makes the host's
+	// map the background whatever the section says.
 	Managed []string
+	// HostStation, when set, is the station of the host application: its identifier and position replace the
+	// configuration's everywhere (the frequency region stays this receiver's), the status reports "station" among the
+	// managed sections and a saved document takes them, so a change of them from the page is ignored.
+	HostStation *HostStation
 	// Outputs returns the state of the configured outputs; nil lists none.
 	Outputs func() []output.Status
 	// Aircraft gives what is known of an aircraft by its address (messages carry it); nil for none.
@@ -108,6 +113,53 @@ type Options struct {
 	SharedAvailable bool
 	// HTTPClient fetches map tiles; nil means http.DefaultClient (tests pass their own).
 	HTTPClient *http.Client
+}
+
+// HostStation is what a host application says about the station. An empty ID or a nil position keeps the
+// configuration's own.
+type HostStation struct {
+	ID       string
+	Lat, Lon *float64
+}
+
+// station is the station in force: the configuration's, with what the host provides over it.
+func (h *handler) station() config.Station {
+	st := h.o.Config.Current().Station
+	h.overStation(&st)
+	return st
+}
+
+// overStation writes the host's station over st.
+func (h *handler) overStation(st *config.Station) {
+	hs := h.o.HostStation
+	if hs == nil {
+		return
+	}
+	if hs.ID != "" {
+		st.ID = hs.ID
+	}
+	if hs.Lat != nil && hs.Lon != nil {
+		lat, lon := *hs.Lat, *hs.Lon
+		st.Lat, st.Lon = &lat, &lon
+	}
+}
+
+// managed are the sections the host controls, as the status reports them.
+func (h *handler) managed() []string {
+	m := append([]string{}, h.o.Managed...)
+	if h.o.HostStation != nil {
+		m = append(m, "station")
+	}
+	return m
+}
+
+func (h *handler) isManaged(section string) bool {
+	for _, m := range h.o.Managed {
+		if m == section {
+			return true
+		}
+	}
+	return false
 }
 
 type handler struct {
@@ -332,10 +384,10 @@ func (h *handler) tick() uint64 {
 }
 
 func (h *handler) status(w http.ResponseWriter, _ *http.Request) {
-	s := status{Demo: h.o.Demo, Live: h.o.Store != nil, Version: h.o.Version, Managed: append([]string{}, h.o.Managed...), SharedAvailable: h.o.SharedAvailable}
+	s := status{Demo: h.o.Demo, Live: h.o.Store != nil, Version: h.o.Version, Managed: h.managed(), SharedAvailable: h.o.SharedAvailable}
 	s.Engine.Devices, s.Engine.Channels = []statusDevice{}, []statusChannel{}
 	s.Map = h.mapStatus()
-	if st := h.o.Config.Current().Station; st.Lat != nil && st.Lon != nil {
+	if st := h.station(); st.Lat != nil && st.Lon != nil {
 		s.Station = &stationPos{*st.Lat, *st.Lon}
 	}
 	if h.o.Demo {
@@ -465,7 +517,14 @@ func (h *handler) putChannel(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) getConfig(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, h.o.Config.Current().Public())
+	writeJSON(w, http.StatusOK, h.public(h.o.Config.Current()))
+}
+
+// public is a document as the page sees it: without its secrets, with the host's station.
+func (h *handler) public(c *config.Config) *config.Config {
+	p := c.Public()
+	h.overStation(&p.Station)
+	return p
 }
 
 // putConfig replaces the sections (top-level keys) the body carries and keeps the others, so that a page that
@@ -493,6 +552,7 @@ func (h *handler) putConfig(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		merged.KeepSecrets(c)
+		h.overStation(&merged.Station) // the host's station is kept, whatever the page sent
 		*c = *merged
 		return nil
 	})
@@ -502,7 +562,7 @@ func (h *handler) putConfig(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		writeUpdateError(w, err)
 	default:
-		writeJSON(w, http.StatusOK, saved.Public())
+		writeJSON(w, http.StatusOK, h.public(saved))
 	}
 }
 
@@ -517,7 +577,7 @@ func (h *handler) getConfigState(w http.ResponseWriter, _ *http.Request) {
 
 // postConfigRevert goes back to the saved document and answers it (without its secrets).
 func (h *handler) postConfigRevert(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, h.o.Config.Revert().Public())
+	writeJSON(w, http.StatusOK, h.public(h.o.Config.Revert()))
 }
 
 // merge returns c with the given sections replaced.

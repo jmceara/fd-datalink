@@ -193,6 +193,42 @@ func TestHostStoragePolicyReplacesTheSection(t *testing.T) {
 	}
 }
 
+// Hosted, the receiver takes the host's map and station: the status names both as managed (the page hides their
+// settings) and the outputs send the host's identifier. Standalone, neither is managed.
+func TestHostedReceiverTakesTheHostsMapAndStation(t *testing.T) {
+	be, err := store.OpenSQLite("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lat, lon := -23.4, -46.5
+	r, err := New(Options{Storage: &StoragePolicy{Backend: be}, Station: &StationPolicy{ID: "HOST-ID", Lat: &lat, Lon: &lon}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if got := r.stationID(); got != "HOST-ID" {
+		t.Errorf("outputs send %q", got)
+	}
+	srv := httptest.NewServer(r.Handler())
+	defer srv.Close()
+	st := getBody(t, srv.URL+"/api/status")
+	for _, want := range []string{`"map"`, `"storage"`, `"station"`, `"source":"host"`} {
+		if !strings.Contains(st, want) {
+			t.Errorf("status lacks %s: %s", want, st)
+		}
+	}
+	alone, err := New(Options{Standalone: true, Demo: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer alone.Close()
+	srv2 := httptest.NewServer(alone.Handler())
+	defer srv2.Close()
+	if st := getBody(t, srv2.URL+"/api/status"); !strings.Contains(st, `"managed":[]`) {
+		t.Errorf("standalone manages nothing: %s", st)
+	}
+}
+
 func TestExternalBackendOpensWithoutAServer(t *testing.T) {
 	c := config.Default()
 	c.Storage.Backend = "postgres"
