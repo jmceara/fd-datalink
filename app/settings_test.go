@@ -70,7 +70,7 @@ func TestDeviceSettingsReachTheReceiver(t *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				r.runDevice(ctx, d, []config.Channel{{ID: "c", FreqHz: 131_550_000}})
+				r.runDevice(ctx, d, []config.Channel{{ID: "c", FreqHz: 131_550_000}}, hopping{})
 			}()
 			defer func() { cancel(); <-done }()
 			select {

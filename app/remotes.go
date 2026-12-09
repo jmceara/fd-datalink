@@ -147,6 +147,13 @@ func (r *Receiver) openIQ(ctx context.Context, e config.Remote) (dev driver.Devi
 	if r.o.OpenRemote != nil {
 		return r.o.OpenRemote(ctx, e)
 	}
+	if e.Type == "kiwisdr" {
+		d, err := remote.OpenKiwi(ctx, remote.KiwiOptions{Addr: e.URL, Ident: r.userAgent()})
+		if err != nil {
+			return nil, 0, err
+		}
+		return d, remote.KiwiRate, nil
+	}
 	if e.Type == "spyserver" {
 		d, err := spyserver.Open(ctx, spyserver.Options{Addr: e.URL, ClientName: r.userAgent(), PickRate: narrowRate, NoReconnect: true})
 		if err != nil {
@@ -209,7 +216,15 @@ func (r *Receiver) runIQ(ctx context.Context, e config.Remote) {
 			if e.Type == "rtltcp" {
 				r.applyDirectSampling(dev, config.Device{ID: e.ID, Driver: "rtltcp"}, e.FreqHz)
 			}
-			centreFor(dev, e.FreqHz, rate)
+			if e.Type == "kiwisdr" {
+				if err = dev.SetCenter(e.FreqHz + engine.HFDLOffsetHz); err != nil { // the narrow window sits on the carrier
+					dev.Close()
+				}
+			} else {
+				centreFor(dev, e.FreqHz, rate)
+			}
+		}
+		if err == nil {
 			err = r.feedIQ(ctx, e, dev)
 			if err == nil {
 				err = driver.ErrLost
@@ -244,10 +259,14 @@ func (r *Receiver) runIQ(ctx context.Context, e config.Remote) {
 // feedIQ runs the device into the engine until it stops.
 func (r *Receiver) feedIQ(ctx context.Context, e config.Remote, dev driver.Device) error {
 	feed := &engine.DeviceFeed{Device: dev, Logf: r.o.Logf, Now: r.o.Now,
-		Channels: []engine.ChannelInfo{{ID: "remote:" + e.ID, FreqHz: e.FreqHz, Station: e.URL}},
+		Channels: []engine.ChannelInfo{remoteChannel(e)},
 		OnTuned: func(centre int64, rate int) {
 			st := api.RemoteState{State: remote.StateReceiving}
-			if math.Abs(float64(e.FreqHz-centre)) > float64(rate)/2-4000 {
+			signal := e.FreqHz
+			if e.Mode == config.ModeHFDL {
+				signal += engine.HFDLOffsetHz
+			}
+			if math.Abs(float64(signal-centre)) > float64(rate)/2-4000 {
 				st = api.RemoteState{State: remote.StateRetuned, Detail: "the receiver is tuned elsewhere"}
 			}
 			r.setRemote(e.ID, st)
@@ -361,4 +380,16 @@ func (r *Receiver) restartRemote(id string) bool {
 		}
 	}
 	return false
+}
+
+// remoteChannel is the one channel of an IQ server entry.
+func remoteChannel(e config.Remote) engine.ChannelInfo {
+	ci := engine.ChannelInfo{ID: "remote:" + e.ID, FreqHz: e.FreqHz, Station: api.RemoteHost(e)}
+	switch e.Mode {
+	case config.ModeVDL2:
+		ci.Mode = message.ModeVDL2
+	case config.ModeHFDL:
+		ci.Mode = message.ModeHFDL
+	}
+	return ci
 }

@@ -107,7 +107,18 @@ HFNPDU type (log-on and log-off, performance and frequency data with positions, 
 with all its applications), the aircraft address cache and the ground station table, learnt from the air and kept in
 a file (`hfdl/systable` also reads the libconfig-style table other decoders use; station names are not broadcast, so
 they come only from such a file). On the same recordings every unit dumphfdl decoded comes out with the same fields.
-Channels cannot select HFDL yet: the frequency planner and the interface come next.
+
+A channel of mode `hfdl` (2 to 30 MHz) is received like any other and its messages go through the same applications,
+store and outputs. HFDL frequencies are spread from 3 to 22 MHz and one receiver hears one band at a time, so a
+receiver whose HFDL channels do not fit in one window **hops**: it stays `hfdl.schedule.dwell_min` minutes (10) on a
+band, and a band planner chooses the next one from what each band delivered at that UTC hour on earlier days (it
+tries every hour of every band first, and keeps visiting the least recent band now and then). With several HF
+receivers each takes a different band. What it learns is kept in `hfdl-bands.json` beside the configuration.
+Other keys of the `hfdl` section: `system_table` (the ground station table, default `hfdl-systable.json`, rewritten
+when a newer one is heard), `table_channels` (every frequency of that table becomes a channel) and `cache_ttl_min`
+(how long an aircraft's address is remembered, 60). An HFDL channel with no receiver chosen goes to every HF
+receiver that has no VHF channel. On an Airspy HF+ hopping across 104 frequencies, each band switch lost a single
+block of samples (about 24 ms) and the device was never reopened.
 
 ## Preparing the computer
 
@@ -154,6 +165,8 @@ Messages can also come from receivers on the network, with no dongle here (Devic
   already decodes (also VDL2 and HFDL). Measured by replaying ten hours of real recordings as site audio: 955 of
   960 reference messages with plain audio (the same as from IQ), 954 with compressed audio.
 - **SpyServer** and **rtl_tcp**: IQ over the network, decoded here. Only one narrow channel is asked for.
+- **KiwiSDR** (HFDL only): `host:port` (8073 when left out) or its `http://` address; the receiver sends 12 kHz of
+  IQ around the HFDL carrier, decoded here. Tested with three public KiwiSDRs at once.
 
 A public receiver belongs to someone else and is shared. The program says who it is, never changes a receiver's
 band without your confirmation, stops when the site says it is full or the session is over, retries a dropped

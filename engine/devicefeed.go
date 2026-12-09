@@ -29,7 +29,8 @@ const ChannelRate = channels.Rate
 // error, and is 50 dB down where the signal of the next channel (25 kHz away) starts.
 var vdl2Filter = channels.Wide{PassHz: 10000, StopHz: 16500, AttenuationDB: 50}
 
-// HalfWidthHz is how far from its frequency a channel of the mode needs the receiver's band.
+// HalfWidthHz is how far from its frequency a channel of the mode needs the receiver's band (for HFDL, from the
+// carrier HFDLOffsetHz above it).
 func HalfWidthHz(m message.Mode) int64 {
 	if m == message.ModeVDL2 {
 		return 12500
@@ -53,6 +54,9 @@ type DeviceFeed struct {
 	// TurnDwell), for channels that do not fit in one: each is heard only that part of the time.
 	Turns []int64
 	Dwell time.Duration
+	// Choose, when set, picks the next window among Turns at the end of every Dwell instead of taking them in order
+	// (the HFDL band planner); it runs on the feed's own goroutine.
+	Choose func(now time.Time) int64
 	// OnTuned, when set, is told the center and rate the device really runs at, with its first samples and again
 	// each time the window changes.
 	OnTuned func(center int64, rate int)
@@ -98,8 +102,15 @@ func (f *DeviceFeed) turn(ctx context.Context, s *blockSink) {
 		if s.calibrating.Load() {
 			continue
 		}
-		if err := f.Device.SetCenter(f.Turns[i%len(f.Turns)]); err != nil {
-			f.logf("device feed: tuning %d Hz: %v", f.Turns[i%len(f.Turns)], err)
+		next := f.Turns[i%len(f.Turns)]
+		if f.Choose != nil {
+			next = f.Choose(f.Now())
+			if next == s.centre() {
+				continue
+			}
+		}
+		if err := f.Device.SetCenter(next); err != nil {
+			f.logf("device feed: tuning %d Hz: %v", next, err)
 		}
 		i++
 	}
@@ -201,7 +212,11 @@ type blockSink struct {
 	cal         *calRun // a calibration capture in progress
 	calibrating atomic.Bool
 	blocks      atomic.Uint64 // delivered by the device, for the stall check
+	tunedAt     atomic.Int64  // center, for the goroutine that retunes
 }
+
+// centre is the window the device delivers now (0 before its first block).
+func (s *blockSink) centre() int64 { return s.tunedAt.Load() }
 
 // tuned is one window of the receiver.
 type tuned struct {
@@ -276,6 +291,7 @@ func (s *blockSink) retune(b *driver.Block) {
 	}
 	s.setup = true
 	s.center, s.rate = b.Center, b.Rate
+	s.tunedAt.Store(b.Center)
 	if s.iq != nil {
 		s.iq.RetuneDC()
 	}
@@ -326,6 +342,9 @@ func (s *blockSink) build(b *driver.Block) (*channels.Splitter, error) {
 	carried := 0
 	for i, ch := range s.f.Channels {
 		off := float64(ch.FreqHz - b.Center)
+		if ch.Mode == message.ModeHFDL {
+			off += HFDLOffsetHz // the channel is centred on the PSK carrier
+		}
 		if math.Abs(off) > float64(b.Rate)/2-float64(HalfWidthHz(ch.Mode)) {
 			// Outside this window (a turn, or the owner of a shared dongle chose it): the others still run.
 			if len(s.f.Turns) < 2 {

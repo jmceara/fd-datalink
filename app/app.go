@@ -85,6 +85,7 @@ type Receiver struct {
 	out   *output.Router
 	mgr   *device.Manager
 	h     http.Handler
+	hf    *hfdlParts
 
 	devMu sync.Mutex
 	devSt map[string]api.DeviceState
@@ -133,7 +134,8 @@ func New(o Options) (*Receiver, error) {
 	}
 	r.store = st
 	cur := func() *config.Config { return r.cfg.Current() }
-	r.eng, err = engine.New(engine.Config{Store: st, Now: o.Now, Logf: o.Logf,
+	r.hf = newHFDLParts(cur(), r.cfg.Path(), o.Logf)
+	r.eng, err = engine.New(engine.Config{Store: st, Now: o.Now, Logf: o.Logf, HFDLTable: r.hf.table, HFDLCache: r.hf.cache,
 		Alerts:    func() config.Alerts { return cur().Alerts },
 		Retention: func() config.Retention { return cur().Retention }})
 	if err != nil {
@@ -301,6 +303,9 @@ func (r *Receiver) follow(ctx context.Context) {
 		for _, d := range remotes {
 			d.stop()
 		}
+		if err := r.hf.bands.save(r.o.Now(), true); err != nil {
+			r.o.Logf("hfdl: saving the band planner: %v", err)
+		}
 	}()
 	var lastOut [32]byte
 	tick := time.NewTicker(time.Second)
@@ -311,8 +316,12 @@ func (r *Receiver) follow(ctx context.Context) {
 			lastOut = h
 			r.out.Apply(c.Outputs)
 		}
+		r.hf.cache.SetTTL(cacheTTL(c))
 		r.syncDevices(ctx, c, runs)
 		r.syncRemotes(ctx, c, remotes)
+		if err := r.hf.bands.save(r.o.Now(), false); err != nil {
+			r.o.Logf("hfdl: saving the band planner: %v", err)
+		}
 		select {
 		case <-ctx.Done():
 			return

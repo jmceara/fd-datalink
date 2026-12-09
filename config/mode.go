@@ -4,6 +4,7 @@ package config
 const (
 	ModeACARS = "acars"
 	ModeVDL2  = "vdl2"
+	ModeHFDL  = "hfdl"
 )
 
 // vdl2Usual are the frequencies where VDL mode 2 is what is normally heard: the common signalling channel
@@ -19,6 +20,9 @@ var vdl2Usual = map[int64]bool{
 func ChannelModeOf(ch Channel) string {
 	if ch.Mode != "" {
 		return ch.Mode
+	}
+	if IsHF(ch.FreqHz) {
+		return ModeHFDL
 	}
 	if vdl2Usual[ch.FreqHz] {
 		return ModeVDL2

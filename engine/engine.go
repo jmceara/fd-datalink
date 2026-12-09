@@ -21,6 +21,9 @@ import (
 	"github.com/jmceara/fd-datalink/acars/phy"
 	"github.com/jmceara/fd-datalink/apps"
 	"github.com/jmceara/fd-datalink/config"
+	"github.com/jmceara/fd-datalink/hfdl"
+	hfdlphy "github.com/jmceara/fd-datalink/hfdl/phy"
+	"github.com/jmceara/fd-datalink/hfdl/systable"
 	"github.com/jmceara/fd-datalink/message"
 	"github.com/jmceara/fd-datalink/store"
 	"github.com/jmceara/fd-datalink/vdl2"
@@ -41,7 +44,8 @@ type ChannelInfo struct {
 	SampleRate float64 // of the baseband the feed pushes: a multiple of 2400 samples/s with at least 4 per symbol
 	Number     int     // the receiver's own channel number, 0 when none
 	Station    string  // the remote site the channel is heard on, "" for a receiver of this station
-	// Mode is the link the channel carries: message.ModeVDL2, or ACARS for any other value.
+	// Mode is the link the channel carries: message.ModeVDL2, message.ModeHFDL, or ACARS for any other value. The
+	// baseband of an HFDL channel is centred HFDLOffsetHz above FreqHz (on the PSK carrier).
 	Mode message.Mode
 }
 
@@ -69,6 +73,10 @@ type Config struct {
 	Now func() time.Time
 	// Logf reports events; nil discards them.
 	Logf func(string, ...any)
+	// HFDLTable is the HFDL system table every HFDL channel reads and updates (nil: an empty one), HFDLCache the
+	// aircraft identifiers they share (nil: one with the default lifetime).
+	HFDLTable *systable.Store
+	HFDLCache *hfdl.Cache
 }
 
 // Engine is the receive pipeline. It is safe for concurrent use.
@@ -84,6 +92,7 @@ type Engine struct {
 
 	spec spectrumHub
 	cal  calHub
+	hfdl hfdlState
 
 	subMu sync.Mutex
 	subs  map[int]chan Event
@@ -112,8 +121,15 @@ func New(cfg Config) (*Engine, error) {
 	if cfg.Reassembler.Now == nil {
 		cfg.Reassembler.Now = cfg.Now
 	}
+	if cfg.HFDLTable == nil {
+		cfg.HFDLTable = systable.NewStore(nil, nil)
+	}
+	if cfg.HFDLCache == nil {
+		cfg.HFDLCache = hfdl.NewCache(0)
+	}
 	return &Engine{
 		cfg:    cfg,
+		hfdl:   hfdlState{table: cfg.HFDLTable, cache: cfg.HFDLCache},
 		reass:  message.NewReassembler(cfg.Reassembler),
 		dedup:  message.NewDeduper(cfg.Dedup),
 		inputs: map[string]*Input{},
@@ -133,6 +149,9 @@ type Input struct {
 		samples, bursts, corrected, bad   atomic.Uint64
 		acars, xid, atn, link, unreadable atomic.Uint64
 	}
+	hdem *hfdlphy.Demod // HFDL channel (dem is nil)
+	hdec *hfdl.Decoder
+	hst  hfdlCounters
 
 	mu      sync.Mutex
 	t0      time.Time // time of sample 0 since the last Reset
@@ -145,6 +164,7 @@ type Input struct {
 	base struct {
 		phy  phy.Stats
 		vdl2 VDL2Stats
+		hfdl HFDLStats
 	}
 	// onCarrier is the feed's drift tracking, nil when off; set before the first samples.
 	onCarrier func(errPPM float64, d time.Duration)
@@ -153,12 +173,18 @@ type Input struct {
 // Input registers a channel and returns its entry. A second call with the same ID returns an error.
 func (e *Engine) Input(info ChannelInfo) (*Input, error) {
 	in := &Input{e: e, info: info}
-	if info.Mode == message.ModeVDL2 {
+	switch info.Mode {
+	case message.ModeVDL2:
 		if info.SampleRate != vdl2phy.Rate {
 			return nil, fmt.Errorf("engine: a VDL mode 2 channel needs %d samples/s, not %.0f", vdl2phy.Rate, info.SampleRate)
 		}
 		in.vdem, in.vdec = vdl2phy.New(in.onBurst), vdl2.NewDecoder()
-	} else {
+	case message.ModeHFDL:
+		if info.SampleRate != hfdlphy.InputRate {
+			return nil, fmt.Errorf("engine: an HFDL channel needs %d samples/s, not %.0f", hfdlphy.InputRate, info.SampleRate)
+		}
+		in.newHFDL()
+	default:
 		d, err := phy.New(phy.Config{SampleRate: info.SampleRate, OnFrame: in.onFrame})
 		if err != nil {
 			return nil, err
@@ -197,6 +223,10 @@ func (in *Input) IQ(src []complex64, at time.Time) {
 		in.vdem.Push(src)
 		return
 	}
+	if in.hdem != nil {
+		in.hfdlIQ(src)
+		return
+	}
 	in.retap()
 	in.dem.ProcessIQ(src)
 }
@@ -206,7 +236,7 @@ func (in *Input) Audio(src []float32, at time.Time) {
 	in.mark(at)
 	in.samples.Add(uint64(len(src)))
 	if in.dem == nil {
-		return // VDL mode 2 cannot be received from AM audio
+		return // VDL mode 2 and HFDL cannot be received from AM audio
 	}
 	in.retap()
 	in.dem.ProcessAudio(src)
@@ -234,6 +264,10 @@ func (in *Input) mark(at time.Time) {
 func (in *Input) Stats() phy.Stats {
 	if in.dem != nil {
 		return in.dem.Stats()
+	}
+	if in.hdem != nil {
+		h := &in.hst
+		return phy.Stats{Samples: h.samples.Load(), Blocks: h.bursts.Load(), CRCFail: h.bad.Load()}
 	}
 	return phy.Stats{Samples: in.vst.samples.Load(), Blocks: in.vst.bursts.Load(), Corrected: in.vst.corrected.Load(), CRCFail: in.vst.bad.Load()}
 }
@@ -398,9 +432,9 @@ func (e *Engine) Clear() error {
 	e.messages.Store(0)
 	e.dropped.Store(0)
 	for _, in := range e.inputs {
-		now, v := in.Stats(), in.vdl2Stats()
+		now, v, h := in.Stats(), in.vdl2Stats(), in.hfdlStats()
 		in.mu.Lock()
-		in.base.phy, in.base.vdl2 = now, v
+		in.base.phy, in.base.vdl2, in.base.hfdl = now, v, h
 		in.mu.Unlock()
 		in.tel.mu.Lock()
 		in.tel.eye, in.tel.lost, in.tel.frames = nil, nil, nil
@@ -422,6 +456,7 @@ func (e *Engine) Tick() {
 	for _, r := range ready {
 		e.finish(r)
 	}
+	e.hfdl.cache.Expire(e.cfg.Now())
 	if err := e.cfg.Store.Tick(); err != nil {
 		e.cfg.Logf("store flush: %v", err)
 	}
@@ -569,7 +604,11 @@ func (e *Engine) publish(ev Event) {
 
 // GroundStation is a ground station heard through its squitters.
 type GroundStation struct {
-	Address  string
+	// Mode is the link it was heard on: zero for ACARS squitters and VDL mode 2, ModeHFDL for HFDL.
+	Mode    message.Mode
+	Address string
+	// Name is what the HFDL system table calls the station ("GS 7" without one).
+	Name     string
 	IATA     string
 	ICAO     string
 	Lat, Lon float64
@@ -620,9 +659,10 @@ type ChannelStatus struct {
 	Samples  uint64
 	LastData time.Time
 	Phy      phy.Stats
-	// Mode is the link the channel carries; VDL2 counts its frames by content (zero for an ACARS channel).
+	// Mode is the link the channel carries; VDL2 and HFDL count its frames by content (zero for the other modes).
 	Mode message.Mode
 	VDL2 VDL2Stats
+	HFDL HFDLStats
 }
 
 // VDL2Stats counts the AVLC frames of a VDL mode 2 channel by what they carried.
@@ -652,7 +692,7 @@ func (e *Engine) Status() Status {
 		in.mu.Lock()
 		last, base := in.last, in.base
 		in.mu.Unlock()
-		ph, v := in.Stats(), in.vdl2Stats()
+		ph, v, h := in.Stats(), in.vdl2Stats(), in.hfdlStats()
 		ph.Blocks -= base.phy.Blocks
 		ph.Corrected -= base.phy.Corrected
 		ph.CRCFail -= base.phy.CRCFail
@@ -661,7 +701,13 @@ func (e *Engine) Status() Status {
 		v.ATN -= base.vdl2.ATN
 		v.Link -= base.vdl2.Link
 		v.Unreadable -= base.vdl2.Unreadable
-		st.Channels = append(st.Channels, ChannelStatus{ID: in.info.ID, FreqHz: in.info.FreqHz, Samples: in.samples.Load(), LastData: last, Phy: ph, Mode: in.info.Mode, VDL2: v})
+		h.Squitters -= base.hfdl.Squitters
+		h.MPDUs -= base.hfdl.MPDUs
+		h.Units -= base.hfdl.Units
+		h.ACARS -= base.hfdl.ACARS
+		h.Reports -= base.hfdl.Reports
+		h.Bad -= base.hfdl.Bad
+		st.Channels = append(st.Channels, ChannelStatus{ID: in.info.ID, FreqHz: in.info.FreqHz, Samples: in.samples.Load(), LastData: last, Phy: ph, Mode: in.info.Mode, VDL2: v, HFDL: h})
 	}
 	sortChannels(st.Channels)
 	return st

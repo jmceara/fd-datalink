@@ -38,7 +38,7 @@ func TestPlanner_UsesTheRatesOfTheReceiver(t *testing.T) {
 		{"Airspy Mini", mini, two, 3000000},
 		{"RTL keeps the planner's rates", rtl, one, 240000},
 	} {
-		p, err := planWith(config.Device{ID: "d"}, c.chans, ratesFor(c.caps))
+		p, err := planWith(config.Device{ID: "d"}, c.chans, ratesFor(c.caps), true)
 		if err != nil || p.Rate != c.rate {
 			t.Errorf("%s: rate %d (%v), want %d", c.name, p.Rate, err, c.rate)
 		}

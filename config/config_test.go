@@ -292,15 +292,55 @@ func TestChannelModeOf_RegressionModeByFrequency(t *testing.T) {
 		{136975000, "", ModeVDL2}, {136725000, "", ModeVDL2}, {136875000, "", ModeVDL2},
 		{136700000, "", ModeACARS}, {136850000, "", ModeACARS}, {136900000, "", ModeACARS}, {131550000, "", ModeACARS},
 		{136850000, ModeVDL2, ModeVDL2}, {136975000, ModeACARS, ModeACARS},
+		{8927000, "", ModeHFDL}, {21997000, "", ModeHFDL},
 	} {
 		if got := ChannelModeOf(Channel{FreqHz: c.hz, Mode: c.mode}); got != c.want {
 			t.Errorf("%d %q: %s, want %s", c.hz, c.mode, got, c.want)
 		}
 	}
 	cfg := Default()
+	// HFDL is an HF mode: refused in VHF, and VHF modes refused in HF
 	cfg.Channels = []Channel{{ID: "x", FreqHz: 136975000, Enabled: true, Mode: "hfdl"}}
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "2..30 MHz") {
+		t.Errorf("mode hfdl accepted in VHF: %v", err)
+	}
+	cfg.Channels = []Channel{{ID: "x", FreqHz: 8927000, Enabled: true, Mode: "acars"}}
+	if err := cfg.Validate(); err == nil {
+		t.Error("ACARS accepted in HF")
+	}
+	cfg.Channels = []Channel{{ID: "x", FreqHz: 8927000, Enabled: true}, {ID: "y", FreqHz: 13270000, Enabled: true, Mode: "hfdl"}}
+	if err := cfg.Validate(); err != nil {
+		t.Errorf("HFDL channels refused: %v", err)
+	}
+	cfg.Channels = []Channel{{ID: "x", FreqHz: 136975000, Enabled: true, Mode: "satcom"}}
 	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "mode") {
-		t.Errorf("mode hfdl accepted: %v", err)
+		t.Errorf("unknown mode accepted: %v", err)
+	}
+}
+
+func TestValidate_HFDLSectionAndKiwi(t *testing.T) {
+	cfg := Default()
+	cfg.HFDL = HFDL{CacheTTLMin: -1, Schedule: HFDLSchedule{DwellMin: 1000}}
+	err := cfg.Validate()
+	if err == nil || !strings.Contains(err.Error(), "hfdl.cache_ttl_min") || !strings.Contains(err.Error(), "hfdl.schedule.dwell_min") {
+		t.Errorf("%v", err)
+	}
+	for _, c := range []struct {
+		r  Remote
+		ok bool
+	}{
+		{Remote{ID: "k", Type: "kiwisdr", URL: "kiwi.example:8073", Mode: "hfdl", FreqHz: 8927000, Decode: "ours"}, true},
+		{Remote{ID: "k", Type: "kiwisdr", URL: "http://kiwi.example:8073/", Mode: "hfdl", FreqHz: 8927000, Decode: "ours"}, true},
+		{Remote{ID: "k", Type: "kiwisdr", URL: "kiwi.example:8073", Mode: "acars", FreqHz: 131550000, Decode: "ours"}, false},
+		{Remote{ID: "k", Type: "kiwisdr", URL: "kiwi.example:8073", Mode: "hfdl", FreqHz: 8927000, Decode: "site"}, false},
+		{Remote{ID: "s", Type: "spyserver", URL: "spy.example:5555", Mode: "vdl2", FreqHz: 136975000, Decode: "ours"}, true},
+		{Remote{ID: "o", Type: "openwebrx", URL: "http://owrx.example/", Mode: "hfdl", FreqHz: 8927000, Decode: "ours"}, false},
+	} {
+		cfg := Default()
+		cfg.Remotes = []Remote{c.r}
+		if err := cfg.Validate(); (err == nil) != c.ok {
+			t.Errorf("%+v: %v", c.r, err)
+		}
 	}
 }
 

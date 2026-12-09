@@ -36,6 +36,7 @@ type Config struct {
 	Storage    Storage   `json:"storage"`
 	Retention  Retention `json:"retention"`
 	Alerts     Alerts    `json:"alerts"`
+	HFDL       HFDL      `json:"hfdl,omitzero"`
 	Display    Display   `json:"display,omitzero"`
 	Map        Map       `json:"map,omitzero"`
 	Web        Web       `json:"web"`
@@ -122,14 +123,15 @@ func (d Device) PPMTrackingOn() bool {
 	return d.Driver != "iqfile" && (d.PPMTracking == nil || *d.PPMTracking)
 }
 
-// Channel is one ACARS frequency.
+// Channel is one datalink frequency.
 type Channel struct {
 	ID      string `json:"id"`
 	Label   string `json:"label,omitempty"`
 	FreqHz  int64  `json:"freq_hz"`
 	Enabled bool   `json:"enabled"`
-	// Mode is the link the channel carries: "acars", "vdl2" or empty for the usual one of the frequency (VDL mode 2
-	// on the channels Europe and South America use for it, ACARS elsewhere; see ChannelModeOf).
+	// Mode is the link the channel carries: "acars", "vdl2", "hfdl" or empty for the usual one of the frequency
+	// (HFDL in HF, VDL mode 2 on the channels Europe and South America use for it, ACARS elsewhere; see
+	// ChannelModeOf). An HFDL frequency is the listed one (the SSB reference), not the carrier.
 	Mode string `json:"mode,omitempty"`
 	// Device pins the channel to a receiver; empty = the planner chooses.
 	Device   string           `json:"device,omitempty"`
@@ -161,8 +163,8 @@ type Output struct {
 // Remote is a receiver somewhere else.
 type Remote struct {
 	ID     string `json:"id"`
-	Type   string `json:"type"` // openwebrx, spyserver, rtltcp
-	URL    string `json:"url"`  // web address (openwebrx) or host:port
+	Type   string `json:"type"` // openwebrx, spyserver, rtltcp, kiwisdr
+	URL    string `json:"url"`  // web address (openwebrx) or host:port (kiwisdr: also http://host:port)
 	Mode   string `json:"mode"` // acars, vdl2, hfdl
 	FreqHz int64  `json:"freq_hz"`
 	// Decode is "ours" (their audio or IQ through this decoder) or "site" (the messages they already decoded).

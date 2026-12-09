@@ -306,9 +306,15 @@ func (s *Splitter) Push(src []complex64) {
 	for _, c := range s.own {
 		if cap(c.mix) < n {
 			c.mix = make([]complex64, n)
-			c.out = make([]complex64, n/c.fir.Decimation()+2)
+			if c.fir != nil {
+				c.out = make([]complex64, n/c.fir.Decimation()+2)
+			}
 		}
 		c.nco.Process(c.mix[:n], src)
+		if c.fir == nil { // an input at the channel rate: mixed only, the demodulator filters
+			c.sink(c.mix[:n])
+			continue
+		}
 		out := c.out[:cap(c.out)]
 		no, _ := c.fir.Process(out, c.mix[:n])
 		c.deliver(out[:no])
@@ -342,6 +348,10 @@ func newResampler(rate float64) (resampler, error) {
 // ownFilter gives the channel its mixer and decimating filter. A rate that is a multiple of Rate is decimated
 // exactly; any other (a remote server's) is decimated to about twice the channel rate and resampled from there.
 func (c *split) ownFilter(rate int, off float64) (err error) {
+	if rate == Rate { // a narrow receiver (KiwiSDR) already delivers the channel rate
+		c.nco, err = dsp.NewNCO(float64(rate), -off)
+		return err
+	}
 	dec, exact := rate/Rate, rate%Rate == 0
 	transition := 3500.0
 	if !exact {

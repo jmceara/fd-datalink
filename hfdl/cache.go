@@ -40,6 +40,16 @@ func NewCache(ttl time.Duration) *Cache {
 	return &Cache{ttl: ttl, m: map[cacheKey]cacheEntry{}}
 }
 
+// SetTTL changes the lifetime of the entries (DefaultCacheTTL when ttl <= 0).
+func (c *Cache) SetTTL(ttl time.Duration) {
+	if ttl <= 0 {
+		ttl = DefaultCacheTTL
+	}
+	c.mu.Lock()
+	c.ttl = ttl
+	c.mu.Unlock()
+}
+
 func key(gs uint8, freqKHz float64, id uint8) cacheKey {
 	return cacheKey{gs: gs, freq: int32(math.Round(freqKHz * 10)), id: id}
 }

@@ -157,6 +157,11 @@ type Plan struct {
 	Turns []int64
 	// Skipped are the channels that do not fit in one sample rate, with the reason.
 	Skipped []string
+	// Hop says that Turns are the HF bands the HFDL band planner chooses from (one at a time, for minutes), not
+	// windows taken in turn every few seconds.
+	Hop bool
+	// Half is how far from a window's centre a channel's signal may sit.
+	Half int64
 }
 
 // ratesFor are the sample rates the planner chooses from, ascending: for a receiver that lists discrete rates only
@@ -194,21 +199,34 @@ const maxPlanRate = 2400000
 
 // PlanDevice chooses the center and the sample rate that cover every channel the device carries. A device
 // with a fixed sample rate keeps it; channels outside that span are skipped, never silently moved.
+//
+// HFDL channels that do not fit in one window are split in bands that the HFDL band planner chooses between (Hop);
+// PlanDevice plans so, planWith with hop false keeps the window with the most channels.
 func PlanDevice(d config.Device, chans []config.Channel) (Plan, error) {
-	return planWith(d, chans, planRates)
+	return planWith(d, chans, planRates, true)
 }
 
-// planWith is PlanDevice with the rates the receiver offers.
-func planWith(d config.Device, chans []config.Channel, rates []int) (Plan, error) {
+// tunedHz is where a channel's signal sits: an HFDL carrier is above the listed frequency.
+func tunedHz(c config.Channel) int64 {
+	if linkMode(c) == message.ModeHFDL {
+		return c.FreqHz + engine.HFDLOffsetHz
+	}
+	return c.FreqHz
+}
+
+// planWith is PlanDevice with the rates the receiver offers; hop lets HFDL channels take bands in turn.
+func planWith(d config.Device, chans []config.Channel, rates []int, hop bool) (Plan, error) {
 	var p Plan
 	if len(chans) == 0 {
 		return p, errors.New("no channels")
 	}
-	lo, hi := chans[0].FreqHz, chans[0].FreqHz
+	lo, hi := tunedHz(chans[0]), tunedHz(chans[0])
 	width := int64(0) // the widest channel's half width
+	allHF := true
 	for _, c := range chans {
-		lo, hi = min(lo, c.FreqHz), max(hi, c.FreqHz)
+		lo, hi = min(lo, tunedHz(c)), max(hi, tunedHz(c))
 		width = max(width, engine.HalfWidthHz(linkMode(c)))
+		allHF = allHF && linkMode(c) == message.ModeHFDL
 	}
 	need := int(hi-lo) + 2*guardHz + 4*int(width)
 	rate := d.SampleRate
@@ -232,18 +250,19 @@ func planWith(d config.Device, chans []config.Channel, rates []int) (Plan, error
 	}
 	freqs := make([]int64, len(chans))
 	for i, c := range chans {
-		freqs[i] = c.FreqHz
+		freqs[i] = tunedHz(c)
 	}
 	// the channels may not all fit: either the receiver takes turns between the windows that hold them, or it
 	// stays on the window with the most channels and what is left out is said
 	groups := share.Group(freqs, half, keepOffHz)
-	turns := len(groups) > 1 && d.AllowTimeShare && canTakeTurns(d.Driver)
+	p.Hop = len(groups) > 1 && hop && allHF && canTakeTurns(d.Driver)
+	turns := len(groups) > 1 && (d.AllowTimeShare || p.Hop) && canTakeTurns(d.Driver)
 	if turns && d.SampleRate == 0 {
 		rate = widestRate(rates)
 		half = int64(rate/2) - guardHz - width
 		groups = share.Group(freqs, half, keepOffHz)
 	}
-	p.Rate = rate
+	p.Rate, p.Half = rate, half
 	best := groups[0]
 	if len(groups) > 1 && !turns {
 		sort.Slice(freqs, func(i, j int) bool { return freqs[i] < freqs[j] })
@@ -266,7 +285,7 @@ func planWith(d config.Device, chans []config.Channel, rates []int) (Plan, error
 		}
 	}
 	for _, c := range chans {
-		if p.Turns == nil && abs(c.FreqHz-p.Center) > half {
+		if p.Turns == nil && abs(tunedHz(c)-p.Center) > half {
 			p.Skipped = append(p.Skipped, fmt.Sprintf("%s (%d Hz) does not fit at %d samples/s", c.ID, c.FreqHz, rate))
 			continue
 		}
@@ -299,8 +318,9 @@ func abs(v int64) int64 {
 }
 
 // channelsFor returns the enabled channels a device carries: the ones pinned to it, and, when only one device
-// is enabled, the ones pinned to none.
-func channelsFor(c *config.Config, d config.Device) []config.Channel {
+// is enabled, the ones pinned to none. HFDL channels pinned to none (and those of the system table, extra) go to
+// every enabled receiver that takes HF and carries no VHF channel: the band planner gives each a different band.
+func channelsFor(c *config.Config, d config.Device, extra []config.Channel) []config.Channel {
 	enabledDevices := 0
 	for _, x := range c.Devices {
 		if x.Enabled {
@@ -308,15 +328,37 @@ func channelsFor(c *config.Config, d config.Device) []config.Channel {
 		}
 	}
 	var out []config.Channel
+	vhf := false
 	for _, ch := range c.Channels {
 		if !ch.Enabled {
 			continue
 		}
-		if ch.Device == d.ID || (ch.Device == "" && enabledDevices == 1) {
+		hf := config.ChannelModeOf(ch) == config.ModeHFDL
+		if ch.Device == d.ID || (ch.Device == "" && enabledDevices == 1) || (ch.Device == "" && hf && config.HFCapable(d.Driver)) {
+			out = append(out, ch)
+			vhf = vhf || !hf
+		}
+	}
+	if vhf || !config.HFCapable(d.Driver) {
+		return dropUnpinnedHF(out, d.ID, enabledDevices)
+	}
+	for _, ch := range extra {
+		if !slices.ContainsFunc(out, func(o config.Channel) bool { return o.FreqHz == ch.FreqHz && linkMode(o) == message.ModeHFDL }) {
 			out = append(out, ch)
 		}
 	}
 	return out
+}
+
+// dropUnpinnedHF takes away the HFDL channels a VHF receiver only got because they are pinned to no receiver, when
+// there is more than one receiver: those belong to the HF receivers.
+func dropUnpinnedHF(chans []config.Channel, id string, enabled int) []config.Channel {
+	if enabled == 1 {
+		return chans
+	}
+	return slices.DeleteFunc(chans, func(c config.Channel) bool {
+		return c.Device != id && config.ChannelModeOf(c) == config.ModeHFDL
+	})
 }
 
 // recordingOptions reads the address of a recording: the path, optionally followed by "?realtime" (pace the samples at
@@ -348,8 +390,11 @@ func recordingOptions(addr string) iqfile.Options {
 
 // linkMode is the message mode of a configured channel.
 func linkMode(c config.Channel) message.Mode {
-	if config.ChannelModeOf(c) == config.ModeVDL2 {
+	switch config.ChannelModeOf(c) {
+	case config.ModeVDL2:
 		return message.ModeVDL2
+	case config.ModeHFDL:
+		return message.ModeHFDL
 	}
 	return message.ModeACARS
 }

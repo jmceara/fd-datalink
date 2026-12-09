@@ -111,8 +111,19 @@ todos os tipos de LPDU e HFNPDU (logon e logoff, performance data e frequency da
 eco atrasado, ACARS com todas as suas aplicações), o cache de endereços das aeronaves e a tabela de estações de solo,
 aprendida pelo ar e guardada em arquivo (`hfdl/systable` também lê a tabela em texto estilo libconfig que outros
 decodificadores usam; os nomes das estações não são transmitidos, então só vêm de um arquivo assim). Nas mesmas
-gravações, toda unidade que o dumphfdl decodificou sai com os mesmos campos. Os canais ainda não escolhem HFDL: o
-planejador de frequências e a interface vêm a seguir.
+gravações, toda unidade que o dumphfdl decodificou sai com os mesmos campos.
+
+Um canal de modo `hfdl` (2 a 30 MHz) é recebido como qualquer outro e as mensagens passam pelas mesmas aplicações,
+armazenamento e saídas. As frequências do HFDL se espalham de 3 a 22 MHz e um receptor ouve uma faixa por vez; por
+isso um receptor cujos canais HFDL não cabem em uma janela **salta**: fica `hfdl.schedule.dwell_min` minutos (10) em
+uma faixa, e um planejador de faixas escolhe a próxima pelo que cada faixa entregou naquela hora UTC nos dias
+anteriores (antes ele experimenta todas as horas de todas as faixas, e de vez em quando volta à faixa visitada há
+mais tempo). Com vários receptores de HF, cada um fica em uma faixa diferente. O que ele aprende fica em
+`hfdl-bands.json`, ao lado da configuração. Outras chaves da seção `hfdl`: `system_table` (a tabela de estações de
+solo, padrão `hfdl-systable.json`, regravada quando uma mais nova é ouvida), `table_channels` (toda frequência dessa
+tabela vira um canal) e `cache_ttl_min` (quanto tempo o endereço de uma aeronave é lembrado, 60). Um canal HFDL sem
+receptor escolhido vai para todo receptor de HF que não tenha canal de VHF. Em um Airspy HF+ saltando entre 104
+frequências, cada troca de faixa perdeu um único bloco de amostras (cerca de 24 ms) e o dispositivo nunca foi reaberto.
 
 ## Preparando o computador
 
@@ -160,6 +171,8 @@ As mensagens também podem vir de receptores na rede, sem dongle aqui (Dispositi
   já decodifica (também VDL2 e HFDL). Medido reproduzindo dez horas de gravações reais como áudio de site: 955 de
   960 mensagens de referência com áudio sem compressão (o mesmo que a partir do IQ), 954 com áudio comprimido.
 - **SpyServer** e **rtl_tcp**: IQ pela rede, decodificado aqui. Só um canal estreito é pedido.
+- **KiwiSDR** (só HFDL): `host:porta` (8073 quando omitida) ou o endereço `http://`; o receptor envia 12 kHz de IQ
+  em torno da portadora do HFDL, decodificados aqui. Testado com três KiwiSDR públicos ao mesmo tempo.
 
 Um receptor público é de outra pessoa e é compartilhado. O programa se identifica, nunca muda a faixa de um
 receptor sem a sua confirmação, para quando o site diz que está cheio ou que a sessão acabou, tenta de novo uma

@@ -61,7 +61,7 @@ func TestSharedAndRecordedChannelsKeepTheirMode_Regression2026(t *testing.T) {
 	defer r.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	r.runDevice(ctx, config.Device{ID: "d", Driver: "iqfile", URL: "x"}, []config.Channel{{ID: "v", FreqHz: 136_975_000}})
+	r.runDevice(ctx, config.Device{ID: "d", Driver: "iqfile", URL: "x"}, []config.Channel{{ID: "v", FreqHz: 136_975_000}}, hopping{})
 	st := <-got
 	if len(st.Channels) != 1 || st.Channels[0].Mode != message.ModeVDL2 {
 		t.Fatalf("%+v", st.Channels)

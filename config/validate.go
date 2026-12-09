@@ -47,7 +47,7 @@ var (
 	remoteDrivers  = set("rtltcp", "spyserver", "sdrpp", "iqfile")
 	regions        = set("", "sa", "na", "eu", "ap")
 	outputTypes    = set("airframes", "udp", "mqtt", "file", "program")
-	remoteTypes    = set("openwebrx", "spyserver", "rtltcp")
+	remoteTypes    = set("openwebrx", "spyserver", "rtltcp", "kiwisdr")
 	remoteModes    = set("acars", "vdl2", "hfdl")
 	decoders       = set("ours", "site")
 )
@@ -76,6 +76,7 @@ func (c *Config) Validate() error {
 	c.validateChannels(add, devices)
 	c.validateOutputs(add)
 	c.validateRemotes(add)
+	c.validateHFDL(add)
 	c.validateStorage(add)
 	validateDays(add, "retention.messages_days", c.Retention.MessagesDays)
 	validateDays(add, "retention.alerts_days", c.Retention.AlertsDays)
@@ -186,14 +187,16 @@ func (c *Config) validateChannels(add adder, devices map[string]bool) {
 	for i, ch := range c.Channels {
 		p := fmt.Sprintf("channels[%d]", i)
 		checkID(add, p, ch.ID, seen)
-		if ch.FreqHz < MinFreqHz || ch.FreqHz > MaxFreqHz {
+		switch mode := ChannelModeOf(ch); {
+		case ch.Mode != "" && ch.Mode != ModeACARS && ch.Mode != ModeVDL2 && ch.Mode != ModeHFDL:
+			add(p+".mode", "must be acars, vdl2, hfdl or empty")
+		case mode == ModeHFDL && !IsHF(ch.FreqHz):
+			add(p+".freq_hz", "an HFDL channel must be within 2..30 MHz")
+		case mode != ModeHFDL && (ch.FreqHz < MinFreqHz || ch.FreqHz > MaxFreqHz):
 			add(p+".freq_hz", "must be within the VHF aeronautical band (117.975..137 MHz)")
 		}
 		if ch.Device != "" && !devices[ch.Device] {
 			add(p+".device", "no such device")
-		}
-		if ch.Mode != "" && ch.Mode != ModeACARS && ch.Mode != ModeVDL2 {
-			add(p+".mode", "must be acars, vdl2 or empty")
 		}
 		if a := ch.Advanced; a != nil && a.BandwidthHz != 0 && (a.BandwidthHz < 2000 || a.BandwidthHz > 25000) {
 			add(p+".advanced.bandwidth_hz", "must be within 2000..25000")
@@ -247,8 +250,13 @@ func (c *Config) validateRemotes(add adder) {
 			add(p+".type", "unknown receiver type")
 		case r.Type == "openwebrx" && !urlWith(r.URL, "http", "https"):
 			add(p+".url", "must be a web address")
-		case r.Type != "openwebrx" && !hostPort(r.URL, false):
+		case r.Type == "kiwisdr" && !hostPort(r.URL, false) && !urlWith(r.URL, "http", "https"):
+			add(p+".url", "must be host:port or the web address of the KiwiSDR")
+		case r.Type != "openwebrx" && r.Type != "kiwisdr" && !hostPort(r.URL, false):
 			add(p+".url", "must be host:port")
+		}
+		if r.Type == "kiwisdr" && r.Mode != "hfdl" {
+			add(p+".mode", "a KiwiSDR receives HF only: hfdl")
 		}
 		if !remoteModes[r.Mode] {
 			add(p+".mode", "must be acars, vdl2 or hfdl")
@@ -263,8 +271,8 @@ func (c *Config) validateRemotes(add adder) {
 		switch {
 		case !decoders[r.Decode]:
 			add(p+".decode", "must be ours or site")
-		case r.Decode == "ours" && r.Mode != "acars":
-			add(p+".decode", "only ACARS has a decoder of our own so far: use what the site decodes")
+		case r.Decode == "ours" && r.Mode != "acars" && r.Type == "openwebrx":
+			add(p+".decode", "the audio of a site carries ACARS only: use what the site decodes")
 		case r.Decode == "site" && r.Type != "openwebrx":
 			add(p+".decode", "an IQ server decodes nothing")
 		}

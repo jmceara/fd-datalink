@@ -424,9 +424,20 @@ type channelStatsJSON struct {
 	Corrected uint64  `json:"corrected"`
 	CRCFail   uint64  `json:"crc_fail"`
 	Samples   uint64  `json:"samples"`
-	// Mode is the link of the channel (acars, vdl2); VDL2 counts a VDL mode 2 channel's frames by content.
+	// Mode is the link of the channel (acars, vdl2, hfdl); VDL2 and HFDL count the channel's frames by content.
 	Mode string         `json:"mode"`
 	VDL2 *vdl2StatsJSON `json:"vdl2,omitempty"`
+	HFDL *hfdlStatsJSON `json:"hfdl,omitempty"`
+}
+
+type hfdlStatsJSON struct {
+	Squitters uint64  `json:"squitters"`
+	MPDUs     uint64  `json:"mpdus"`
+	Units     uint64  `json:"units"`
+	ACARS     uint64  `json:"acars"`
+	Reports   uint64  `json:"reports"`
+	Bad       uint64  `json:"bad"`
+	NoiseDB   float64 `json:"noise_db"`
 }
 
 type vdl2StatsJSON struct {
@@ -465,9 +476,13 @@ func (h *handler) stats(w http.ResponseWriter, _ *http.Request) {
 			d.Frames, d.Received = es.Frames, es.Messages
 			for _, ch := range es.Channels {
 				cs := channelStatsJSON{ID: ch.ID, FreqMHz: float64(ch.FreqHz) / 1e6, Blocks: ch.Phy.Blocks, Corrected: ch.Phy.Corrected, CRCFail: ch.Phy.CRCFail, Samples: ch.Samples, Mode: "acars"}
-				if ch.Mode == message.ModeVDL2 {
+				switch ch.Mode {
+				case message.ModeVDL2:
 					v := ch.VDL2
 					cs.Mode, cs.VDL2 = "vdl2", &vdl2StatsJSON{v.ACARS, v.XID, v.ATN, v.Link, v.Unreadable}
+				case message.ModeHFDL:
+					v := ch.HFDL
+					cs.Mode, cs.HFDL = "hfdl", &hfdlStatsJSON{v.Squitters, v.MPDUs, v.Units, v.ACARS, v.Reports, v.Bad, v.NoiseDB}
 				}
 				d.Channels = append(d.Channels, cs)
 			}

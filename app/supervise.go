@@ -29,16 +29,18 @@ func (d *deviceRun) stop() {
 // channels) changed and stops the ones that are gone.
 func (r *Receiver) syncDevices(ctx context.Context, c *config.Config, runs map[string]*deviceRun) {
 	want := map[string]bool{}
+	extra := tableChannels(c, r.hf.table.Table())
+	hop := hopping{On: !c.HFDL.Schedule.Off, Dwell: dwellOf(c)}
 	for _, d := range c.Devices {
 		if !d.Enabled {
 			continue
 		}
-		chans := channelsFor(c, d)
+		chans := channelsFor(c, d, extra)
 		if len(chans) == 0 {
 			continue
 		}
 		want[d.ID] = true
-		key := hashOf(d, chans)
+		key := hashOf(d, chans, hop)
 		if cur := runs[d.ID]; cur != nil {
 			if cur.key == key {
 				continue
@@ -55,7 +57,7 @@ func (r *Receiver) syncDevices(ctx context.Context, c *config.Config, runs map[s
 					r.o.Logf("device %s: panic: %v", d.ID, p)
 				}
 			}()
-			r.runDevice(rctx, d, chans)
+			r.runDevice(rctx, d, chans, hop)
 		}()
 	}
 	for id, run := range runs {
@@ -66,9 +68,15 @@ func (r *Receiver) syncDevices(ctx context.Context, c *config.Config, runs map[s
 	}
 }
 
+// hopping is how the HFDL band planner runs: on, and the dwell on a band (exported fields: part of the run's key).
+type hopping struct {
+	On    bool
+	Dwell time.Duration
+}
+
 // runDevice opens the device and feeds the engine from it, again and again until ctx ends.
-func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []config.Channel) {
-	plan, err := PlanDevice(d, chans)
+func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []config.Channel, hop hopping) {
+	plan, err := planWith(d, chans, planRates, hop.On)
 	if d.Driver == "iqfile" || d.Driver == SharedDriver { // the feed validates the channels against the center and rate it really gets
 		// a recording is fixed: the feed validates the channels against its own center and rate
 		plan, err = Plan{}, nil
@@ -106,7 +114,7 @@ func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []confi
 		}
 		if err == nil {
 			if lease == nil && d.Driver != "iqfile" && d.Driver != "spyserver" {
-				plan = r.replan(d, chans, plan, dev.Capabilities())
+				plan = r.replan(d, chans, plan, dev.Capabilities(), hop.On)
 			}
 			if lease == nil {
 				r.applyDirectSampling(dev, d, plan.Center)
@@ -124,7 +132,12 @@ func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []confi
 				caps = capsOf(dev.Capabilities())
 				r.holdTuning(d.ID, tune)
 			}
-			if turns > 1 {
+			var hp *hopper
+			switch {
+			case plan.Hop:
+				hp = newHopper(d.ID, plan, r.hf.bands, r.eng.Status, r.o.Logf)
+				plan.Center = hp.next(r.o.Now())
+			case turns > 1:
 				r.o.Logf("device %s: the channels do not fit in one window: taking turns between %d", d.ID, turns)
 				r.holdLease(d.ID, nil, true)
 			}
@@ -139,6 +152,9 @@ func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []confi
 					}
 					r.setState(d.ID, st)
 				}}
+			if hp != nil {
+				feed.Choose, feed.Dwell = hp.next, hop.Dwell
+			}
 			if tune != nil {
 				feed.OnRaw = tune.raw
 				if tune.drift != nil {
@@ -151,7 +167,9 @@ func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []confi
 				r.holdTuning(d.ID, nil)
 				tune.close()
 			}
-			if lease != nil || turns > 1 {
+			if hp != nil {
+				r.hf.bands.release(d.ID)
+			} else if lease != nil || turns > 1 {
 				r.releaseLease(d.ID)
 			}
 			if time.Since(started) > time.Minute {
@@ -177,12 +195,12 @@ func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []confi
 
 // replan makes the plan again with the rates the open receiver offers, when it does not offer the planned one; if no
 // plan can be made the first one stands and the receiver's refusal is what the operator reads.
-func (r *Receiver) replan(d config.Device, chans []config.Channel, plan Plan, caps driver.Capabilities) Plan {
+func (r *Receiver) replan(d config.Device, chans []config.Channel, plan Plan, caps driver.Capabilities, hop bool) Plan {
 	rates := ratesFor(caps)
 	if d.SampleRate != 0 || slices.Contains(rates, plan.Rate) {
 		return plan
 	}
-	p, err := planWith(d, chans, rates)
+	p, err := planWith(d, chans, rates, hop)
 	if err != nil {
 		r.o.Logf("device %s: %v", d.ID, err)
 		return plan
