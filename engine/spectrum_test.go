@@ -50,7 +50,7 @@ func TestSpectrumTapPutsATone(t *testing.T) {
 	if math.Abs(got-tone) > 2*f.SpanHz/float64(len(f.Bins)) {
 		t.Errorf("peak at %.0f Hz, want %.0f", got, tone)
 	}
-	if db := float64(spectrum.DequantizeDB(f.Bins[peak])+f.ShiftDB); math.Abs(db-(-6)) > 2 { // amplitude 0.5 = -6 dBFS
+	if db := float64(spectrum.DequantizeDB(f.Bins[peak]) + f.ShiftDB); math.Abs(db-(-6)) > 2 { // amplitude 0.5 = -6 dBFS
 		t.Errorf("peak level %.1f dBFS, want about -6", db)
 	}
 	if f.CentreHz != 131_450_000 || f.SpanHz != rate {
