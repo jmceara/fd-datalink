@@ -270,6 +270,11 @@ takes HFDL frequencies in MHz or kHz and warns when no HF receiver is on.
 
 `fd-datalink setup -check` reports what a local RTL-SDR needs; `sudo fd-datalink setup` installs it on
 Debian-like Linux (librtlsdr, the USB rule, the DVB-T driver block).
+**First start.** When there is no `datalink.json` yet, the program says it is the first start and, on a terminal, shows
+what it found about the dongle drivers (on Linux, when something is wrong, it offers to run the setup: Enter means yes).
+Without a terminal (a service) it only logs one line and never asks. Later starts log one line when something stops a
+dongle from working. `-no-setup-check` turns all of this off.
+
 **No dongle found?** `fd-datalink doctor` (or `-check`) explains why, and reads only: it checks that the program is
 64-bit, that the library is there, has the right architecture and loads, that the dongle has the right USB driver
 (Windows: **WinUSB** on interface 0, installed with [Zadig](https://zadig.akeo.ie/); Linux: no DVB-T television driver

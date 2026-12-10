@@ -622,7 +622,7 @@
   "dev.turns_value": "{n} bandas, cada una cerca del {each}% del tiempo",
   "dev.found": "Encontrados en este equipo",
   "dev.rescan": "Actualizar",
-  "dev.found_none": "No se encontró ningún receptor. Conecte uno y pulse Actualizar.",
+  "dev.found_none": "No se encontró ningún receptor. Conecte uno y pulse Actualizar. Para saber por qué no se encuentra un dongle (controlador, biblioteca, cable), ejecute el programa con el comando doctor en un terminal, por ejemplo: datalink doctor",
   "dev.found_in": "En uso como {id}",
   "dev.found_free": "Libre",
   "dev.found_lost": "Desconectado",

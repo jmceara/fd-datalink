@@ -4,6 +4,7 @@
 //	datalink -config /path/file.json  another configuration file
 //	datalink -listen 0.0.0.0:8091     serve on every IPv4 address (overrides web.listen)
 //	datalink --demo                   walk through the interface with fictitious data (no file, no login)
+//	datalink -no-setup-check          do not check the dongle drivers when starting (see below)
 //	datalink doctor [-v] [-json]      why no dongle is found: library, USB driver, access rules (reads only); -check is the same
 package main
 
@@ -26,6 +27,7 @@ import (
 	"github.com/jmceara/fd-datalink/config"
 	"github.com/jmceara/fd-datalink/setup"
 	"github.com/jmceara/fd-datalink/version"
+	"github.com/jmceara/fd-sdr/diag"
 	"github.com/jmceara/fd-sdr/driver/airspyhf"
 	"github.com/jmceara/fd-sdr/driver/rtlsdr"
 )
@@ -73,6 +75,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, onListen 
 	listen := fs.String("listen", "", "address to serve on (default: web.listen of the configuration)")
 	demo := fs.Bool("demo", false, "show the interface with fictitious data (nothing is received)")
 	showVersion := fs.Bool("version", false, "print the version and exit")
+	noCheck := fs.Bool("no-setup-check", false, "do not check the dongle drivers when starting")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -86,6 +89,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, onListen 
 	if *demo {
 		*path = "" // the demonstration reads and writes nothing
 	}
+	_, statErr := os.Stat(*path)
+	firstStart := *path != "" && errors.Is(statErr, os.ErrNotExist)
 	conf, err := config.Open(*path)
 	if err != nil {
 		return fmt.Errorf("configuration %s: %w", *path, err)
@@ -133,6 +138,19 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, onListen 
 		}()
 		served <- srv.Serve(ln)
 	}()
+	if !*noCheck && !*demo {
+		sc := startCheck{First: firstStart, Terminal: isTerminal(os.Stdin) && isTerminal(os.Stdout), OS: runtime.GOOS, In: os.Stdin, Out: stdout,
+			Logf: logger.Printf, Diagnose: func(c context.Context) diag.Report {
+				return diag.Run(c, diag.Options{Want: wantedDrivers(*path, false)})
+			}, Setup: func(c context.Context) (bool, error) {
+				return setup.Run(c, setup.Host(runtime.GOOS, rtlsdr.Available, stdout), false, stdout)
+			}}
+		if firstStart {
+			sc.run(ctx) // before the address is printed: the person reads it, then sees where to go
+		} else {
+			go sc.run(ctx)
+		}
+	}
 	fmt.Fprintf(stdout, "FD Datalink %s: http://%s\n", version.String(), ln.Addr())
 	if onListen != nil {
 		onListen(ln.Addr())

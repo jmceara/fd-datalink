@@ -622,7 +622,7 @@
   "dev.turns_value": "{n} bands, each about {each}% of the time",
   "dev.found": "Found on this computer",
   "dev.rescan": "Refresh",
-  "dev.found_none": "No receiver found. Plug one in, then press Refresh.",
+  "dev.found_none": "No receiver found. Plug one in, then press Refresh. To see why a dongle is not found (driver, library, cable), run the program with the doctor command in a terminal, for example: datalink doctor",
   "dev.found_in": "In use as {id}",
   "dev.found_free": "Free",
   "dev.found_lost": "Unplugged",

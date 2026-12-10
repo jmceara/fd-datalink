@@ -622,7 +622,7 @@
   "dev.turns_value": "{n} faixas, cada uma cerca de {each}% do tempo",
   "dev.found": "Encontrados neste computador",
   "dev.rescan": "Atualizar",
-  "dev.found_none": "Nenhum receptor encontrado. Ligue um e toque em Atualizar.",
+  "dev.found_none": "Nenhum receptor encontrado. Ligue um e toque em Atualizar. Para saber por que um dongle não aparece (driver, biblioteca, cabo), rode o programa com o comando doctor em um terminal, por exemplo: datalink doctor",
   "dev.found_in": "Em uso como {id}",
   "dev.found_free": "Livre",
   "dev.found_lost": "Desconectado",

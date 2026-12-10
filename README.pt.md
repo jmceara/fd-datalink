@@ -276,6 +276,11 @@ UTC. A aba Canais aceita frequências HFDL em MHz ou kHz e avisa quando nenhum r
 
 `fd-datalink setup -check` mostra o que um RTL-SDR local precisa; `sudo fd-datalink setup` instala no Linux
 tipo Debian (librtlsdr, regra USB, bloqueio do driver de TV DVB-T).
+**Primeira execução.** Quando ainda não existe `datalink.json`, o programa avisa que é a primeira vez e, em um terminal,
+mostra o que achou sobre os drivers do dongle (no Linux, se algo estiver errado, oferece rodar o setup: Enter significa sim).
+Sem terminal (um serviço) só registra uma linha no log e nunca pergunta. Nas execuções seguintes registra uma linha quando
+algo impede o dongle de funcionar. `-no-setup-check` desliga tudo isso.
+
 **Nenhum dongle encontrado?** `fd-datalink doctor` (ou `-check`) explica por quê e só lê: confere se o programa é de 64 bits,
 se a biblioteca está lá, é da arquitetura certa e carrega, se o dongle tem o driver USB certo (Windows: **WinUSB** na
 interface 0, instalado com o [Zadig](https://zadig.akeo.ie/); Linux: sem o driver de TV DVB-T segurando e com regra de acesso)
