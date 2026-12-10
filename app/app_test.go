@@ -257,3 +257,32 @@ func TestRecordingAddressFlags(t *testing.T) {
 		}
 	}
 }
+
+// TestStandalone_InterfaceIsGatedBeforeLogin: a standalone receiver with the login on gives a visitor without a
+// session only the sign-in page (first use: the page that chooses the password), never the interface.
+func TestStandalone_InterfaceIsGatedBeforeLogin(t *testing.T) {
+	m, err := config.Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := New(Options{Standalone: true, Config: m})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = r.Close() })
+	for _, path := range []string{"/", "/index.html"} {
+		rec := httptest.NewRecorder()
+		r.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		body := rec.Body.String()
+		if rec.Code != http.StatusOK || !strings.Contains(body, `data-mode="setup"`) || strings.Contains(body, "x-data") {
+			t.Fatalf("GET %s = %d: %.120s", path, rec.Code, body)
+		}
+	}
+	for _, path := range []string{"/js/app.js", "/locales/en.json", "/examples.json"} {
+		rec := httptest.NewRecorder()
+		r.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusUnauthorized || rec.Body.Len() != 0 {
+			t.Errorf("GET %s = %d with %d bytes", path, rec.Code, rec.Body.Len())
+		}
+	}
+}

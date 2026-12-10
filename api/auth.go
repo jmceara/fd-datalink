@@ -83,6 +83,36 @@ func (a *auth) allow(w http.ResponseWriter, r *http.Request) bool {
 	return false
 }
 
+// Access is what a request may be given of the interface itself (the HTML, scripts and styles; the API has its own
+// answer, see allow).
+type Access int
+
+const (
+	// AccessOpen: serve the interface (no login enforced, or r carries a valid session).
+	AccessOpen Access = iota
+	// AccessLogin: serve only the sign-in page.
+	AccessLogin
+	// AccessSetup: serve only the page that chooses the first administrator password.
+	AccessSetup
+)
+
+// AccessOf decides what r may be given of the interface. h must be the handler New returned; anything else is open.
+// The decision is made by the server before a byte of the interface is sent: a page that hides itself afterwards
+// has already been delivered to whoever asked.
+func AccessOf(h http.Handler, r *http.Request) Access {
+	hd, ok := h.(*handler)
+	if !ok || !hd.auth.active() {
+		return AccessOpen
+	}
+	switch {
+	case len(hd.auth.hash()) == 0:
+		return AccessSetup
+	case hd.auth.valid(r):
+		return AccessOpen
+	}
+	return AccessLogin
+}
+
 // valid checks and renews the session of r.
 func (a *auth) valid(r *http.Request) bool {
 	c, err := r.Cookie(SessionCookie)

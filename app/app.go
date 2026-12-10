@@ -223,8 +223,17 @@ func (r *Receiver) stationID() string {
 
 func (r *Receiver) mount(ao api.Options) http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle("/api/", api.New(ao))
-	mux.Handle("/", web.Handler())
+	a := api.New(ao)
+	mux.Handle("/api/", a)
+	mux.Handle("/", web.Protect(web.Handler(), func(r *http.Request) web.Access {
+		switch api.AccessOf(a, r) {
+		case api.AccessSetup:
+			return web.AccessSetup
+		case api.AccessLogin:
+			return web.AccessLogin
+		}
+		return web.AccessOpen
+	}))
 	return mux
 }
 

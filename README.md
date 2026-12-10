@@ -276,7 +276,10 @@ on Windows it says where to put `airspyhf.dll`.
 ## Login and configuration
 
 On first use the page asks for an administrator password (8 characters or more). Only its bcrypt hash is kept, in
-the configuration file, and it is never sent to the browser. Sessions live in memory: a restart signs everyone out.
+the configuration file, and it is never sent to the browser. Until someone signs in, the server sends nothing of the
+interface: a visitor without a session gets only a small sign-in page (or the choose-a-password page on first use);
+the scripts, styles, texts and data of the application are answered with 401, so nothing is there to read by a
+program either. Sessions live in memory: a restart signs everyone out.
 Five wrong passwords from one address block it for five minutes. The server speaks plain HTTP and listens only on
 this computer by default; before opening it to a network, choose the password, and put it behind HTTPS if the
 network is not yours. A forgotten password is reset by deleting `web.auth.password_hash` from the file.

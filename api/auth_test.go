@@ -191,3 +191,31 @@ func TestChannelsComeFromTheConfig(t *testing.T) {
 	}
 	c.want("PUT", "/api/channels/zz", `{}`, 404, "unknown_channel")
 }
+
+// TestAccessOfDecidesBeforeTheInterfaceIsSent: no password yet = the setup page; a password without a session = the
+// sign-in page; a valid session (or no login enforced) = the interface.
+func TestAccessOfDecidesBeforeTheInterfaceIsSent(t *testing.T) {
+	c, _, _ := standalone(t)
+	get := func() Access {
+		req := httptest.NewRequest("GET", "/", nil)
+		if c.cookie != nil {
+			req.AddCookie(c.cookie)
+		}
+		return AccessOf(c.h, req)
+	}
+	if got := get(); got != AccessSetup {
+		t.Fatalf("first use = %d, want setup", got)
+	}
+	c.want("POST", "/api/auth/setup", login(password), 200, "")
+	if got := get(); got != AccessOpen {
+		t.Fatalf("with a session = %d, want open", got)
+	}
+	c.cookie = nil
+	if got := get(); got != AccessLogin {
+		t.Fatalf("without a session = %d, want login", got)
+	}
+	open := New(Options{Standalone: false})
+	if got := AccessOf(open, httptest.NewRequest("GET", "/", nil)); got != AccessOpen {
+		t.Fatalf("host-authenticated = %d, want open", got)
+	}
+}

@@ -79,7 +79,7 @@ func TestPageHasNoInlineScriptNorOutsideResource(t *testing.T) {
 	if strings.Contains(html, "<!--plotkit:") || strings.Contains(files["css/datalink.css"], "/* plotkit:css */") {
 		t.Error("a plot kit marker was not replaced")
 	}
-	for _, want := range []string{`id="specWrap"`, `id="bandPanelTpl"`, `data-lvl="top"`, `data-lvl="min"`, `x-model="wfLevel"`, `id="demoBanner"`, `id="loginForm"`, `id="pwForm"`, `id="logoutBtn"`} {
+	for _, want := range []string{`id="specWrap"`, `id="bandPanelTpl"`, `data-lvl="top"`, `data-lvl="min"`, `x-model="wfLevel"`, `id="demoBanner"`, `id="pwForm"`, `id="logoutBtn"`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("index.html lacks %s", want)
 		}

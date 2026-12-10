@@ -1,8 +1,10 @@
-/* FD Datalink UI: the standalone login. The screen asks for the password (or, on first use, for a new one), covers
- * the page while nobody is signed in, and the Settings card changes it. A host application that authenticates by
- * itself answers api/auth with "enabled": false and none of this shows.
+/* FD Datalink UI: the session of the standalone login. Signing in is not done here: the server gives a visitor without
+ * a session only its own sign-in page (web.Protect), so this script runs only for a signed-in user. It keeps the
+ * Log out button and the password card of Settings, and when the session ends (a 401, a logout) it reloads, so the
+ * server answers with the sign-in page. A host application that authenticates by itself answers api/auth with
+ * "enabled": false and none of this shows.
  *
- *   DL.auth.refresh()   ask the server who we are and show or hide the screen (after any 401)
+ *   DL.auth.refresh()   ask the server who we are (after any 401)
  */
 (function (g) {
   "use strict";
@@ -15,19 +17,13 @@
   function $(id) { return d.getElementById(id); }
 
   function render() {
-    var locked = state.enabled && !state.logged_in, setup = !!state.setup_required;
+    if (state.enabled && !state.logged_in) {
+      g.location.reload(); // the server answers with the sign-in page
+      return;
+    }
     $("logoutBtn").hidden = !(state.enabled && state.logged_in);
     $("pwCard").hidden = !state.enabled;
-    $("loginTitle").textContent = DL.t(setup ? "login.setup_title" : "login.title");
-    $("loginText").hidden = !setup;
-    $("loginConfirmField").hidden = !setup;
-    $("loginSubmit").textContent = DL.t(setup ? "login.setup_submit" : "login.submit");
-    $("loginPassword").setAttribute("autocomplete", setup ? "new-password" : "current-password");
-    var was = !$("login").hidden;
-    $("login").hidden = !locked;
-    if (locked) DL.app.lock();
-    else DL.app.unlock();
-    if (locked && !was) $("loginPassword").focus();
+    DL.app.unlock();
   }
 
   function refresh() {
@@ -57,21 +53,6 @@
     return password === again ? "" : DL.t("login.mismatch");
   }
 
-  function submit(e) {
-    e.preventDefault();
-    var password = $("loginPassword").value, setup = !!state.setup_required;
-    var why = setup ? check(password, $("loginConfirm").value) : "";
-    say("loginError", why);
-    if (why) return;
-    DL.api.post(setup ? "auth/setup" : "auth/login", { password: password }).then(function () {
-      $("loginForm").reset();
-      return refresh();
-    }, function (err) {
-      if (err.code === "already_set" || err.code === "setup_required") return refresh();
-      say("loginError", reason(err));
-    });
-  }
-
   function change(e) {
     e.preventDefault();
     var next = $("pwNew").value, why = check(next, $("pwConfirm").value);
@@ -88,7 +69,6 @@
   }
 
   function start() {
-    $("loginForm").addEventListener("submit", submit);
     $("pwForm").addEventListener("submit", change);
     $("logoutBtn").addEventListener("click", logout);
   }

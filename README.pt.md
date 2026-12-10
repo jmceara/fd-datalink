@@ -282,7 +282,9 @@ regra USB; no Windows, diz onde colocar a `airspyhf.dll`.
 ## Login e configuração
 
 No primeiro uso a página pede uma senha de administrador (8 caracteres ou mais). Só o hash bcrypt dela é guardado,
-no arquivo de configuração, e ele nunca é enviado ao navegador. As sessões ficam na memória: reiniciar desconecta
+no arquivo de configuração, e ele nunca é enviado ao navegador. Enquanto ninguém entrou, o servidor não envia nada da interface: quem não tem
+sessão recebe só uma página pequena de login (ou a de escolher a senha, no primeiro uso); scripts, estilos, textos e
+dados do aplicativo respondem 401, então também não há o que um programa ler. As sessões ficam na memória: reiniciar desconecta
 todos. Cinco senhas erradas de um mesmo endereço o bloqueiam por cinco minutos. O servidor fala HTTP simples e, por
 padrão, só atende neste computador; antes de abri-lo a uma rede, escolha a senha, e coloque-o atrás de HTTPS se a
 rede não for sua. Senha esquecida se redefine apagando `web.auth.password_hash` do arquivo.
