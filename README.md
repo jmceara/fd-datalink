@@ -270,6 +270,11 @@ takes HFDL frequencies in MHz or kHz and warns when no HF receiver is on.
 
 `fd-datalink setup -check` reports what a local RTL-SDR needs; `sudo fd-datalink setup` installs it on
 Debian-like Linux (librtlsdr, the USB rule, the DVB-T driver block).
+**No dongle found?** `fd-datalink doctor` (or `-check`) explains why, and reads only: it checks that the program is
+64-bit, that the library is there, has the right architecture and loads, that the dongle has the right USB driver
+(Windows: **WinUSB** on interface 0, installed with [Zadig](https://zadig.akeo.ie/); Linux: no DVB-T television driver
+holding it, and an access rule) and what the drivers then list, with the steps to fix each problem. `-v` shows every
+place searched, `-json` writes a file. The report shows dongle serial numbers: check them before pasting it in public.
 For an **Airspy HF+** add `-hfplus`: it also checks `libairspyhf` (Debian package `libairspyhf1`) and its USB rule;
 on Windows it says where to put `airspyhf.dll`.
 

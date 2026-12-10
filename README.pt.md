@@ -276,6 +276,11 @@ UTC. A aba Canais aceita frequências HFDL em MHz ou kHz e avisa quando nenhum r
 
 `fd-datalink setup -check` mostra o que um RTL-SDR local precisa; `sudo fd-datalink setup` instala no Linux
 tipo Debian (librtlsdr, regra USB, bloqueio do driver de TV DVB-T).
+**Nenhum dongle encontrado?** `fd-datalink doctor` (ou `-check`) explica por quê e só lê: confere se o programa é de 64 bits,
+se a biblioteca está lá, é da arquitetura certa e carrega, se o dongle tem o driver USB certo (Windows: **WinUSB** na
+interface 0, instalado com o [Zadig](https://zadig.akeo.ie/); Linux: sem o driver de TV DVB-T segurando e com regra de acesso)
+e o que os drivers listam, com os passos para corrigir cada problema. `-v` mostra todos os lugares procurados, `-json` gera
+um arquivo. O relatório mostra números de série: confira antes de colar em público.
 Para um **Airspy HF+**, acrescente `-hfplus`: verifica também a `libairspyhf` (pacote Debian `libairspyhf1`) e a sua
 regra USB; no Windows, diz onde colocar a `airspyhf.dll`.
 

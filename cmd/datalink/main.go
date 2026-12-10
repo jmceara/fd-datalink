@@ -4,6 +4,7 @@
 //	datalink -config /path/file.json  another configuration file
 //	datalink -listen 0.0.0.0:8091     serve on every IPv4 address (overrides web.listen)
 //	datalink --demo                   walk through the interface with fictitious data (no file, no login)
+//	datalink doctor [-v] [-json]      why no dongle is found: library, USB driver, access rules (reads only); -check is the same
 package main
 
 import (
@@ -45,6 +46,9 @@ func main() {
 
 // run parses args and serves until ctx ends. onListen, when set, receives the bound address.
 func run(ctx context.Context, args []string, stdout, stderr io.Writer, onListen func(net.Addr)) error {
+	if len(args) > 0 && (args[0] == "doctor" || args[0] == "-check" || args[0] == "--check") {
+		return runDoctor(ctx, args[1:], stdout, stderr)
+	}
 	if len(args) > 0 && args[0] == "setup" {
 		sf := flag.NewFlagSet("datalink setup", flag.ContinueOnError)
 		sf.SetOutput(stderr)
