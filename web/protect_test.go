@@ -32,7 +32,9 @@ func TestProtect_NoInterfaceWithoutSession(t *testing.T) {
 				if rec.Code == http.StatusOK && p != "index.html" {
 					t.Errorf("access %d: GET %s = 200", a, path)
 				}
-				if bytes.Contains(rec.Body.Bytes(), body[:40]) || bytes.Contains(rec.Body.Bytes(), body[len(body)-40:]) {
+				// the middle and the end: the beginning of every HTML file is the same boilerplate
+				mid := len(body) / 2
+				if bytes.Contains(rec.Body.Bytes(), body[mid:mid+40]) || bytes.Contains(rec.Body.Bytes(), body[len(body)-40:]) {
 					t.Errorf("access %d: GET %s carries a part of %s", a, path, p)
 				}
 			}
