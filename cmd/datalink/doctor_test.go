@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"flag"
 	"os"
 	"path/filepath"
 	"strings"
@@ -48,5 +49,36 @@ func TestWantedDriversDefaultsToTheRTLSDR(t *testing.T) {
 	got := wantedDrivers(filepath.Join(t.TempDir(), "none.json"), true)
 	if strings.Join(got, ",") != "rtlsdr,airspyhf" {
 		t.Fatalf("%v", got)
+	}
+}
+
+// TestHelpListsEveryCommandAndOption: the help is the user's only manual; a command or option missing from it is a bug.
+func TestHelpListsEveryCommandAndOption(t *testing.T) {
+	for _, args := range [][]string{{"-h"}, {"--help"}} {
+		var out, errOut bytes.Buffer
+		if err := run(context.Background(), args, &out, &errOut, nil); !errors.Is(err, flag.ErrHelp) {
+			t.Fatalf("%v: %v", args, err)
+		}
+		for _, want := range []string{"datalink setup", "datalink doctor", "-check", "-config", "-listen", "-demo", "-no-setup-check", "-version", "first start"} {
+			if !strings.Contains(strings.ToLower(errOut.String()), strings.ToLower(want)) {
+				t.Errorf("%v: help lacks %q:\n%s", args, want, errOut.String())
+			}
+		}
+	}
+	for _, sub := range [][]string{{"doctor", "-h"}, {"setup", "-h"}} {
+		var out, errOut bytes.Buffer
+		if err := run(context.Background(), sub, &out, &errOut, nil); !errors.Is(err, flag.ErrHelp) {
+			t.Fatalf("%v: %v", sub, err)
+		}
+		if !strings.Contains(errOut.String(), "Usage: datalink "+sub[0]) {
+			t.Errorf("%v: %s", sub, errOut.String())
+		}
+	}
+	var out, errOut bytes.Buffer
+	_ = run(context.Background(), []string{"doctor", "-h"}, &out, &errOut, nil)
+	for _, want := range []string{"-config", "-lib", "-hfplus", "-json", "-v"} {
+		if !strings.Contains(errOut.String(), want) {
+			t.Errorf("doctor help lacks %q", want)
+		}
 	}
 }

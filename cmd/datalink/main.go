@@ -54,6 +54,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, onListen 
 	if len(args) > 0 && args[0] == "setup" {
 		sf := flag.NewFlagSet("datalink setup", flag.ContinueOnError)
 		sf.SetOutput(stderr)
+		sf.Usage = func() {
+			fmt.Fprint(stderr, "Usage: datalink setup [options]\n\nChecks what a local dongle needs; on Debian-like Linux, as root, installs the missing parts.\nExit code 1 when something required is missing.\n\nOptions:\n")
+			sf.PrintDefaults()
+		}
 		check := sf.Bool("check", false, "report only; change nothing")
 		hfplus := sf.Bool("hfplus", false, "also check what an Airspy HF+ needs")
 		if err := sf.Parse(args[1:]); err != nil {
@@ -76,11 +80,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, onListen 
 	demo := fs.Bool("demo", false, "show the interface with fictitious data (nothing is received)")
 	showVersion := fs.Bool("version", false, "print the version and exit")
 	noCheck := fs.Bool("no-setup-check", false, "do not check the dongle drivers when starting")
+	fs.Usage = func() { usage(stderr, fs) }
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() > 0 {
-		return fmt.Errorf("unexpected argument %q", fs.Arg(0))
+		return fmt.Errorf("unexpected argument %q (see datalink -h)", fs.Arg(0))
 	}
 	if *showVersion {
 		fmt.Fprintf(stdout, "FD Datalink %s (%s %s/%s)\n", version.String(), runtime.Version(), runtime.GOOS, runtime.GOARCH)

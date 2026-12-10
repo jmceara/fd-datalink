@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 
 	"github.com/jmceara/fd-datalink/config"
@@ -23,6 +24,10 @@ func runDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) err
 	hfplus := fs.Bool("hfplus", false, "also check an Airspy HF+")
 	verbose := fs.Bool("v", false, "every place searched for a library, and the environment")
 	asJSON := fs.Bool("json", false, "print the report as JSON")
+	fs.Usage = func() {
+		fmt.Fprint(stderr, "Usage: datalink doctor [options]\n\nExplains why no dongle is found. It reads only: nothing is installed or changed.\nExit code 1 when something stops a wanted dongle from working.\n\nOptions:\n")
+		fs.PrintDefaults()
+	}
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
