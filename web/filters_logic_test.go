@@ -77,7 +77,8 @@ eq(F.timeWindow({ time: "custom", tFrom: "", tTo: "" }, late), null, "no start, 
 
 // chips and their removal
 const c = q({ text: "PR", modes: ["hfdl"], pos: true });
-eq(F.chips(c).map((x) => x[0]), ["text", "mode:hfdl", "pos", "hideSq"], "chips");
+eq(F.chips(c).map((x) => x[0]), ["text", "mode:hfdl", "pos"], "chips: only HFDL chosen shows the link frames, no hide chip");
+eq(F.chips(q({ modes: ["acars"] })).map((x) => x[0]), ["mode:acars", "hideSq"], "chips: hide chip with any other mode");
 F.remove(c, "mode:hfdl"); F.remove(c, "pos"); F.remove(c, "hideSq");
 eq([c.q.modes, c.q.pos, c.q.hideSq, c.q.text], [[], false, false, "PR"], "chips removed");
 
