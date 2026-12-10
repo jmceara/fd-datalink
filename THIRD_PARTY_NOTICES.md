@@ -40,6 +40,8 @@
 | RTCA DO-258A / EUROCAE ED-100A, ARINC 618, 620, 622, 841, WMO-No. 306, ICAO Annex 3 and Annex 7 | public descriptions | Formats of labels, position groups, weather code forms and nationality marks (`apps`, `apps/wx`). |
 | ICAO Doc 9705 (Manual of Technical Provisions for the ATN), Sub-Volumes II and IV: the ASN.1 modules of CM, CPDLC, PM-CPDLC and the ULCS | specification | The type definitions, field names and message-element texts in `vdl2/atn/*_types.go`, generated from the module texts by `internal/asn1gen`. |
 | ITU-T X.691 (PER), X.225/X.226/X.227 with their efficiency amendments, X.224, X.233, ISO 8208, ETSI EN 301 841-2, ETSI EN 303 214 | specifications | The unaligned PER reader and writer (`vdl2/atn/per`), the short-form session and presentation units, ACSE, and the lower layers. |
+| acars-decoder (https://github.com/airframesio/acars-decoder), Airframes | MIT | Read: the public description of some message labels (flight events, `apps/flight.go`); the code is a new implementation. |
+| ASN.1 module texts of ICAO Doc 9705 (CM, CPDLC, ULCS) as shipped in the source tree of Wireshark (https://www.wireshark.org, `epan/dissectors/asn1/atn-*`) | the texts are the ICAO standard's; Wireshark is GPL-2.0-or-later | Read to generate the type descriptions of `vdl2/atn/*_types.go` with `internal/asn1gen`. The texts and no Wireshark code are used, and they are not included in this repository. |
 
 The MIT licence of libacars requires its copyright and permission notice in copies of substantial portions; the
 element-text table is such a portion, and this notice is that statement:
@@ -74,6 +76,13 @@ its BSD-2-Clause licence:
 > LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
 > CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 > SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+## Programs used only as separate programs
+
+acarsdec (Thierry Leconte, GPL-2.0), dumpvdl2 and dumphfdl (Tomasz Lemiech, GPL-3.0) were run as external programs
+on the same recordings and synthetic signals, to check the output of this program. No code of theirs was copied; the only part of
+dumpvdl2 that was reimplemented is the `src/asn1` folder, as stated above. Nothing of them is linked or distributed
+here.
 
 ## Weak copyleft: MPL-2.0
 

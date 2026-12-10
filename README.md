@@ -2,9 +2,15 @@
 
 *[Português](README.pt.md)*
 
-**A decoder of aeronautical datalink with a web interface**, written in Go on top of
-[fd-sdr](../fd-sdr). It decodes **VHF ACARS**, **VDL mode 2** and **HFDL** with inexpensive SDR receivers;
-satellite (Inmarsat Aero) is planned.
+**A decoder of aeronautical datalink with a web interface**, written in Go. It decodes **VHF ACARS**, **VDL mode 2**
+(including the ATN layers) and **HFDL** with inexpensive SDR receivers, keeps the messages in a database, shows them
+on a map and sends them wherever you want. It is a single binary with no cgo, and runs on anything from a desktop to a
+64-bit Raspberry Pi.
+
+FD Datalink is an **independent implementation, written from scratch in Go**. It is not a copy or a fork of
+[acarsdec](https://github.com/TLeconte/acarsdec), [dumpvdl2](https://github.com/szpajder/dumpvdl2) or
+[dumphfdl](https://github.com/szpajder/dumphfdl), which inspired it and against which it is measured
+(see [Acknowledgements](#acknowledgements)).
 
 > [!WARNING]
 > **This software was created with artificial intelligence tools. It comes with no warranty, and you use
@@ -12,9 +18,110 @@ satellite (Inmarsat Aero) is planned.
 > or sharing radio messages may be restricted where you live: complying with the law is your
 > responsibility. Read the full [disclaimer](DISCLAIMER.md).
 
+![Messages: the list and the decoded message](docs/images/messages.png)
+*The Messages tab. Messages, aircraft and signals in the screenshots are fictitious (`--demo`).*
+
+| ![Map](docs/images/map.png) | ![Channels](docs/images/channels.png) |
+|---|---|
+| Aircraft and ground stations on the map | Channels with spectrum and waterfall |
+
+[See all screenshots](docs/en/screenshots.md)
+
+## What it does
+
+**Receive**
+
+- **ACARS** on VHF (about 131 MHz), **VDL mode 2** (about 136.9 MHz) and **HFDL** (3 to 22 MHz), many channels at
+  once from one receiver, with a shared filter bank so the cost grows slowly with the channel count.
+- **RTL-SDR** (including HF by direct sampling), **Airspy HF+**, any **SoapySDR** receiver, `rtl_tcp`, **SpyServer**,
+  **KiwiSDR** (HFDL) and **OpenWebRX / OpenWebRX+**, or a recording. A dongle is used only when you choose it.
+- HFDL **band hopping** with a planner that learns which band delivers at each UTC hour.
+- Smart gain, frequency calibration on a known carrier with drift tracking, and IQ correction.
+
+**Decode**
+
+- The ACARS physical layer with checked CRC and parities and soft correction of weak bits; VDL2 down to the
+  application (AVLC, XID, ISO 8208, CLNP, transport, session, presentation, ACSE, Context Management, CPDLC, ADS-C v2);
+  HFDL link and network layers with the ground station table.
+- The application layer: labels, categories, country of the registration, positions, METAR/TAF/ATIS, FANS-1/A CPDLC
+  and ADS-C (ARINC 622), AFN, MIAM, media advisories and OHMA. Each flight gets a timeline of its OOOI times, ETA, fuel
+  and maintenance reports, and messages are grouped into conversations.
+
+**Keep and show**
+
+- SQLite by default, MariaDB or PostgreSQL by configuration; kept in RAM and written in batches to spare an SD card.
+- Counters that never expire, with a period filter and a reset that asks you to type RESET.
+- Interface in English, Portuguese and Spanish, ten colour themes, five layouts and two densities, on a computer or a
+  phone; a map that can work with no internet (your own PMTiles file).
+
+**Send**
+
+- UDP, TCP, MQTT, **airframes.io**, daily or hourly files, or a program, in the acarsdec JSON dialect, full JSON, text
+  or BaseStation, each output with its own filter and queue.
+
+**Practical**
+
+- Administrator password, HTTP and WebSocket API, one binary with the interface embedded; it can also run embedded in
+  another Go application.
+
+**Not yet available:** satellite (Inmarsat Aero).
+
+## Quick start
+
+**Ready-made programs** for Windows x64, Linux x64 and Linux ARM64 are on the
+[releases page](https://github.com/jmceara/fd-datalink/releases) (see
+[Running a ready-made binary](#running-a-ready-made-binary)). Only 64-bit systems are supported.
+
+To build from source, clone both repositories **side by side** (Go 1.25 or newer, 64-bit):
+
+```bash
+git clone https://github.com/jmceara/fd-sdr.git
+git clone https://github.com/jmceara/fd-datalink.git
+cd fd-datalink
+go run ./cmd/datalink --demo          # http://127.0.0.1:8091, fictitious data
+```
+
+Or, on Linux and macOS, let the script check what is missing, ask before installing, build and start:
+
+```bash
+./deploy/run.sh
+```
+
+On Windows (PowerShell): `.\deploy\run.ps1`. Open `http://127.0.0.1:8091` and create the administrator password.
+
+## Running a ready-made binary
+
+Download the package for your system from the [releases page](https://github.com/jmceara/fd-datalink/releases),
+unpack it and read the `README.md` inside. Check the download against `SHA256SUMS`.
+
+**Windows.** Put the folder where you like and start the program from it: it stores `datalink.json` and its database in
+the folder it is started from. For an RTL-SDR dongle run `.\fd-datalink-windows-amd64.exe setup`, which says what is
+missing (the RTL-SDR library, the WinUSB driver with [Zadig](https://zadig.akeo.ie/)); for an Airspy HF+ add `-hfplus`.
+The program is **not signed yet**, so SmartScreen may warn about it: *More info > Run anyway*, only for a file from a
+source you trust.
+
+**Linux and Raspberry Pi OS (64-bit).** Use `linux-amd64` on a PC and `linux-arm64` on a Raspberry Pi:
+
+```bash
+tar xzf fd-datalink-*-linux-arm64.tar.gz && cd fd-datalink-*-linux-arm64
+sudo ./fd-datalink-linux-arm64 setup        # librtlsdr, USB rule, DVB-T driver block
+./fd-datalink-linux-arm64
+```
+
+`deploy/fd-datalink.service` is a systemd unit for running it at boot. The server speaks plain HTTP and listens only on
+this computer by default; before opening it to a network, choose the password and put it behind HTTPS.
+
 ## Status
 
-**Early development.** The ACARS physical layer now decodes: from the baseband of a channel (or from AM audio) it
+First public release. Verified: the automated tests (including a race-detector pass), the decoders on real recordings
+of VHF ACARS, VDL2 and HFDL taken with RTL-SDR and Airspy HF+ receivers, against acarsdec and dumphfdl (numbers below),
+and the program on a desktop PC and on a Raspberry Pi 4. **Not verified:** the ATN applications of VDL2 (CPDLC and ADS-C)
+on a large amount of real traffic (they are tested on vectors built from the specifications and cross-checked with
+dumpvdl2), the Windows package on a freshly installed computer, and macOS on hardware.
+
+## How it works
+
+The ACARS physical layer decodes: from the baseband of a channel (or from AM audio) it
 delivers blocks whose check sequence and character parities are verified, correcting weak bits when the result is
 unambiguous. The application layer reads what a message says: label descriptions and categories in three
 languages, the country of a registration, position reports, METAR/TAF/ATIS found in the text and decoded (the raw
@@ -111,22 +218,6 @@ acarsdec on a Raspberry Pi 4: **6.1 % of one core** processing recordings at a f
 11.4 % live from a dongle at the default clock (acarsdec 11.9 %). Replaying at real-time pace at the fixed clock it
 costs more, 8.2 % against 6.3 %. It uses 7 to 10 MB of memory (acarsdec 4.5 MB). On a desktop PC (i7-7700K) it is
 2.5 % of one core.
-
-## Try it
-
-It builds next to the SDR library (`../fd-sdr`). Go, current stable release; 64-bit only (Linux
-amd64/arm64, Windows amd64, macOS amd64/arm64).
-
-```bash
-go run ./cmd/datalink --demo          # http://127.0.0.1:8091, fictitious data
-go run ./cmd/datalink                 # the empty interface, with ./datalink.json
-```
-
-| Flag | Default | |
-|---|---|---|
-| `-config` | `datalink.json` | configuration file, created on the first change |
-| `-listen` | `web.listen` of the file (`127.0.0.1:8091`) | address to serve on |
-| `--demo` | off | fictitious data, no file, no login |
 
 ## HF receivers
 
@@ -323,8 +414,44 @@ interface says so in red while it lasts. Without it the dongle stays on the band
 | Topic | |
 |---|---|
 | [Building and testing](docs/en/building.md) | platforms, tests, version number |
+| [Screenshots](docs/en/screenshots.md) | the interface, tab by tab |
 | [Contributing](CONTRIBUTING.md) | coding standards |
+
+## Acknowledgements
+
+FD Datalink stands on the work of others, and the project would be much poorer without them.
+
+- **Tomasz Lemiech ([szpajder](https://github.com/szpajder))**, author of [libacars](https://github.com/szpajder/libacars),
+  [dumpvdl2](https://github.com/szpajder/dumpvdl2) and [dumphfdl](https://github.com/szpajder/dumphfdl). Thank you:
+  - libacars (MIT) is what we read to learn the layouts of ARINC 622 (ADS-C, CPDLC), MIAM, media advisories and OHMA,
+    and the text of the CPDLC message elements; the code here is a new implementation, with provenance comments and the
+    licence notice in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+  - When we asked, he generously allowed the `src/asn1` type tables of dumpvdl2 (generated with asn1c) to be
+    reimplemented under a permissive licence. Without that permission ADS-C version 2 and CPDLC version 2 over VDL2 would
+    not be here. We used only that folder.
+  - dumpvdl2 and dumphfdl were run, as separate programs, on the same recordings and on synthetic signals, and were the
+    reference against which our VDL2 and HFDL decoders were checked, frame by frame.
+- **Thierry Leconte**, author of [acarsdec](https://github.com/TLeconte/acarsdec): the ACARS decoder that set the
+  standard we measure against (see the comparison above) and defined the JSON dialect that most ACARS tools read. It
+  was run as a separate program, never read.
+- **[Airframes](https://airframes.io)**: `acars-decoder` (MIT), whose public description of message labels informed the
+  flight events, and the airframes.io feed that the `airframes` output speaks to.
+- **[OpenWebRX / OpenWebRX+](https://www.openwebrx.de)**, **[KiwiSDR](http://kiwisdr.com)** and **Airspy's SpyServer**,
+  whose public protocols let this program use receivers that belong to volunteers; and **rtl_tcp**.
+- **[Wireshark](https://www.wireshark.org)**: the ASN.1 module texts of ICAO Doc 9705 (CM, CPDLC, ULCS) used to generate
+  the ATN type descriptions came from its source tree. They are not included in this repository (details in
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
+- **[asn1c](https://github.com/vlm/asn1c)** by Lev Walkin (BSD-2-Clause), which compiled the tables mentioned above.
+- The **RTL-SDR**, **Airspy** and **SoapySDR** projects, whose libraries this program loads at run time; the
+  [fd-sdr](https://github.com/jmceara/fd-sdr) library, which is ours.
+- **Alpine.js**, **Inter** and **JetBrains Mono**, bundled in the interface, and the Go modules listed in
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+The standards behind it all (ICAO, ARINC, RTCA/EUROCAE, ITU-T and ETSI) are listed there too. None of the GPL programs
+named above is linked, ported or copied: where they are mentioned, they were used as external programs.
 
 ## Licence
 
 [Apache License 2.0](LICENSE) · [third-party notices](THIRD_PARTY_NOTICES.md) · [disclaimer](DISCLAIMER.md)
+
+Copyright 2026 Jonis Maurin Ceará. Third-party components keep their own licences.
