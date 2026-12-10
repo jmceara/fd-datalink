@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -286,5 +287,44 @@ func TestDeviceFeedResamplesAnUnevenRate(t *testing.T) {
 	defer s.drop()
 	if st := e.Channel("u").Stats(); st.Blocks != 1 {
 		t.Fatalf("not decoded through the resampler: %+v", st)
+	}
+}
+
+// A stored message carries its flight events and its conversation: an airline OFF report gives the off time, the
+// fuel and the ETA of its flight, and the block that acknowledges an uplink joins the uplink's pair thread.
+func TestMessagesGetFlightEventsAndThreads(t *testing.T) {
+	e, st, ck := newEngine(t, nil)
+	off := blk("PR-XXX", "AD4393", "80", "2", "1102 OFFRP  4393/06 SBUL/SBKP .PR-XXX\r\nOT 1150/OF 1157/F 2661/ETA 1309")
+	e.Ingest(off)
+	up := message.Message{Time: t0, Mode: message.ModeACARS, Direction: message.DirUplink, Registration: "PR-XXX", Label: "H1",
+		BlockID: 'C', Text: "UPLINK TEXT", Blocks: 1, Copies: 1}
+	e.Ingest(up)
+	ck.t = ck.t.Add(3 * time.Second)
+	e.Tick()
+	ack := message.Message{Time: ck.t, Mode: message.ModeACARS, Direction: message.DirDownlink, Registration: "PR-XXX", Flight: "AD4393",
+		Label: "_d", BlockID: '3', Ack: 'C', Blocks: 1, Copies: 1, MsgNo: "M02A"}
+	e.Ingest(ack)
+	ck.t = ck.t.Add(3 * time.Second)
+	e.Tick()
+
+	tl, err := st.Timeline(store.TimelineQuery{Key: "PR-XXX_AD4393"})
+	if err != nil || tl.Total != 3 {
+		t.Fatalf("timeline %+v %v", tl, err)
+	}
+	if k := tl.Items[0]; k.Kind != "off" || k.Clock != "11:57" || k.Origin != "SBUL" || !k.At.Equal(time.Date(2026, 12, 6, 11, 57, 0, 0, time.UTC)) {
+		t.Errorf("off event %+v", k)
+	}
+	acks, _ := st.Query(store.Query{Label: "_d"})
+	if acks.Total != 1 || acks.Items[0].Thread == "" {
+		t.Fatalf("ack without a thread: %+v", acks)
+	}
+	thread := acks.Items[0].Thread
+	ups, _ := st.Query(store.Query{Direction: message.DirUplink})
+	if want := "m" + strconv.FormatInt(ups.Items[0].ID, 10); thread != want {
+		t.Fatalf("ack thread %q, want %q", thread, want)
+	}
+	pair, _ := st.Query(store.Query{Thread: thread, ThreadMessage: ups.Items[0].ID})
+	if pair.Total != 2 {
+		t.Errorf("pair thread has %d messages", pair.Total)
 	}
 }

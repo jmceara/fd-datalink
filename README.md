@@ -19,7 +19,7 @@ delivers blocks whose check sequence and character parities are verified, correc
 unambiguous. The application layer reads what a message says: label descriptions and categories in three
 languages, the country of a registration, position reports, METAR/TAF/ATIS found in the text and decoded (the raw
 text is always kept), FANS-1/A CPDLC and ADS-C (ARINC 622, with its CRC checked; ADS-C reports and contract
-requests), AFN logons, MIAM (single transfer and file transfer frames), media advisories and OHMA; on the real recordings every ARINC 622 message passed its CRC and every CPDLC message decoded. The receiver runs end to end: dongles (or a recording, or a [remote receiver](#remote-receivers)) feed the decoder, messages are
+requests), AFN logons, MIAM (single transfer and file transfer frames), media advisories and OHMA; on the real recordings every ARINC 622 message passed its CRC and every CPDLC message decoded. Each flight gets a timeline of its OOOI times (out, off, on, in), estimated arrival, fuel on board and maintenance reports, and messages are grouped into conversations (a CPDLC dialogue from request to answer, the ADS-C contracts of an aircraft with a facility, a message and its acknowledgement); both are served by the API. The receiver runs end to end: dongles (or a recording, or a [remote receiver](#remote-receivers)) feed the decoder, messages are
 stored (SQLite by default; MariaDB or PostgreSQL by configuration), kept in RAM and written out in batches so a
 small SD card is spared, searched and paged through the API, pushed live over a WebSocket, and sent out as
 UDP or TCP (acarsdec JSON, full JSON, text or BaseStation), to airframes.io, over MQTT, to daily or hourly files or

@@ -71,6 +71,11 @@ func (s *SQL) ensure() error {
 			return fmt.Errorf("store: adding column %s: %w", c.name, err)
 		}
 	}
+	for _, q := range afterColumns {
+		if _, err := s.db.Exec(q); err != nil {
+			return fmt.Errorf("store: schema: %w", err)
+		}
+	}
 	s.ready = true
 	return nil
 }
@@ -82,7 +87,8 @@ var schema = []string{
 		msgno VARCHAR(8) NOT NULL, freq DOUBLE PRECISION NOT NULL, channel INTEGER NOT NULL, level DOUBLE PRECISION NOT NULL,
 		corrected INTEGER NOT NULL, blocks INTEGER NOT NULL, incomplete SMALLINT NOT NULL, copies INTEGER NOT NULL,
 		station VARCHAR(64) NOT NULL, category VARCHAR(16) NOT NULL, country VARCHAR(8) NOT NULL, body TEXT NOT NULL,
-		icao VARCHAR(8) NOT NULL DEFAULT '', app VARCHAR(8) NOT NULL DEFAULT '', pos VARCHAR(48) NOT NULL DEFAULT '')`,
+		icao VARCHAR(8) NOT NULL DEFAULT '', app VARCHAR(8) NOT NULL DEFAULT '', pos VARCHAR(48) NOT NULL DEFAULT '',
+		thread VARCHAR(64) NOT NULL DEFAULT '')`,
 	`CREATE INDEX IF NOT EXISTS messages_ts ON messages (ts)`,
 	`CREATE INDEX IF NOT EXISTS messages_reg ON messages (reg)`,
 	`CREATE INDEX IF NOT EXISTS messages_flight ON messages (flight)`,
@@ -90,6 +96,16 @@ var schema = []string{
 		id BIGINT PRIMARY KEY, ts BIGINT NOT NULL, msg_id BIGINT NOT NULL,
 		rule VARCHAR(16) NOT NULL, matched VARCHAR(64) NOT NULL, seen SMALLINT NOT NULL)`,
 	`CREATE INDEX IF NOT EXISTS alerts_ts ON alerts (ts)`,
+	`CREATE TABLE IF NOT EXISTS flight_event (
+		msg_id BIGINT NOT NULL, seq SMALLINT NOT NULL, fkey VARCHAR(40) NOT NULL, ts BIGINT NOT NULL,
+		kind VARCHAR(16) NOT NULL, clock VARCHAR(8) NOT NULL, val VARCHAR(96) NOT NULL,
+		orig VARCHAR(8) NOT NULL, dest VARCHAR(8) NOT NULL, PRIMARY KEY (msg_id, seq))`,
+	`CREATE INDEX IF NOT EXISTS flight_event_key ON flight_event (fkey, ts)`,
+}
+
+// afterColumns are the statements that need the added columns.
+var afterColumns = []string{
+	`CREATE INDEX IF NOT EXISTS messages_thread ON messages (thread)`,
 }
 
 // addedColumns are the columns added after the first schema, with their definition.
@@ -97,9 +113,10 @@ var addedColumns = []struct{ name, def string }{
 	{"icao", "VARCHAR(8) NOT NULL DEFAULT ''"},
 	{"app", "VARCHAR(8) NOT NULL DEFAULT ''"},
 	{"pos", "VARCHAR(48) NOT NULL DEFAULT ''"},
+	{"thread", "VARCHAR(64) NOT NULL DEFAULT ''"},
 }
 
-const msgCols = "id, ts, mode, dir, reg, flight, label, sublabel, msgno, freq, channel, level, corrected, blocks, incomplete, copies, station, category, country, body, icao, app, pos"
+const msgCols = "id, ts, mode, dir, reg, flight, label, sublabel, msgno, freq, channel, level, corrected, blocks, incomplete, copies, station, category, country, body, icao, app, pos, thread"
 
 // ph builds a numbered argument list.
 type ph struct {
@@ -124,6 +141,13 @@ func (s *SQL) where(q Query, p *ph) string {
 	}
 	if q.Flight != "" {
 		w = append(w, "LOWER(flight) = "+p.add(strings.ToLower(q.Flight)))
+	}
+	if q.Thread != "" {
+		if q.ThreadMessage != 0 {
+			w = append(w, "(thread = "+p.add(q.Thread)+" OR id = "+p.add(q.ThreadMessage)+")")
+		} else {
+			w = append(w, "thread = "+p.add(q.Thread))
+		}
 	}
 	if q.Label != "" {
 		w = append(w, "label = "+p.add(q.Label))
@@ -200,7 +224,7 @@ func (s *SQL) Query(q Query) (Page[Record], error) {
 		var pos string
 		m := &r.Msg
 		if err := rows.Scan(&r.ID, &ts, &mode, &dr, &m.Registration, &m.Flight, &m.Label, &m.Sublabel, &m.MsgNo, &m.FreqHz,
-			&m.Channel, &m.LevelDB, &m.Corrected, &m.Blocks, &inc, &m.Copies, &m.Station, &r.Category, &r.Country, &m.Text, &m.ICAO, &m.App, &pos); err != nil {
+			&m.Channel, &m.LevelDB, &m.Corrected, &m.Blocks, &inc, &m.Copies, &m.Station, &r.Category, &r.Country, &m.Text, &m.ICAO, &m.App, &pos, &r.Thread); err != nil {
 			return pg, err
 		}
 		m.Time = time.UnixMilli(ts).UTC()
@@ -235,19 +259,71 @@ func (s *SQL) InsertBatch(recs []Record) error {
 		return err
 	}
 	defer stmt.Close()
+	var evStmt *sql.Stmt
 	for _, r := range recs {
 		m := r.Msg
+		if len(r.Events) > 0 && evStmt == nil {
+			if evStmt, err = tx.Prepare("INSERT INTO flight_event (" + eventCols + ") VALUES (" + strings.Join(marks[:9], ",") + ")"); err != nil {
+				tx.Rollback()
+				return err
+			}
+			defer evStmt.Close()
+		}
+		for i, e := range r.Events {
+			if _, err := evStmt.Exec(r.ID, i, e.Key, e.At.UnixMilli(), e.Kind, e.Clock, e.Value, e.Origin, e.Dest); err != nil {
+				tx.Rollback()
+				return err
+			}
+		}
 		inc := 0
 		if m.Incomplete {
 			inc = 1
 		}
 		if _, err := stmt.Exec(r.ID, m.Time.UnixMilli(), int(m.Mode), int(m.Direction), m.Registration, m.Flight, m.Label, m.Sublabel,
-			m.MsgNo, m.FreqHz, m.Channel, m.LevelDB, m.Corrected, m.Blocks, inc, m.Copies, m.Station, r.Category, r.Country, m.Text, m.ICAO, m.App, m.PosText()); err != nil {
+			m.MsgNo, m.FreqHz, m.Channel, m.LevelDB, m.Corrected, m.Blocks, inc, m.Copies, m.Station, r.Category, r.Country, m.Text, m.ICAO, m.App, m.PosText(), r.Thread); err != nil {
 			tx.Rollback()
 			return err
 		}
 	}
 	return tx.Commit()
+}
+
+const eventCols = "msg_id, seq, fkey, ts, kind, clock, val, orig, dest"
+
+// Timeline implements Backend.
+func (s *SQL) Timeline(q TimelineQuery) (Page[FlightEvent], error) {
+	if err := s.ensure(); err != nil {
+		return Page[FlightEvent]{}, err
+	}
+	off, lim := norm(q.Offset, q.Limit)
+	pg := Page[FlightEvent]{Offset: off, Limit: lim}
+	p := &ph{d: s.d}
+	w := " WHERE fkey = " + p.add(q.Key)
+	if !q.Since.IsZero() {
+		w += " AND ts >= " + p.add(q.Since.UnixMilli())
+	}
+	if !q.Until.IsZero() {
+		w += " AND ts <= " + p.add(q.Until.UnixMilli())
+	}
+	if err := s.db.QueryRow("SELECT COUNT(*) FROM flight_event"+w, p.args...).Scan(&pg.Total); err != nil {
+		return pg, err
+	}
+	rows, err := s.db.Query("SELECT "+eventCols+" FROM flight_event"+w+" ORDER BY ts ASC, msg_id ASC, seq ASC LIMIT "+
+		strconv.Itoa(lim)+" OFFSET "+strconv.Itoa(off), p.args...)
+	if err != nil {
+		return pg, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var e FlightEvent
+		var ts int64
+		if err := rows.Scan(&e.MessageID, &e.Seq, &e.Key, &ts, &e.Kind, &e.Clock, &e.Value, &e.Origin, &e.Dest); err != nil {
+			return pg, err
+		}
+		e.At = time.UnixMilli(ts).UTC()
+		pg.Items = append(pg.Items, e)
+	}
+	return pg, rows.Err()
 }
 
 // InsertAlerts implements Backend.
@@ -426,6 +502,9 @@ func (s *SQL) Prune(msgs, alerts time.Time) error {
 		return err
 	}
 	if !msgs.IsZero() {
+		if _, err := s.db.Exec("DELETE FROM flight_event WHERE msg_id IN (SELECT id FROM messages WHERE ts < "+s.d.Placeholder(1)+")", msgs.UnixMilli()); err != nil {
+			return err
+		}
 		if _, err := s.db.Exec("DELETE FROM messages WHERE ts < "+s.d.Placeholder(1), msgs.UnixMilli()); err != nil {
 			return err
 		}
@@ -448,7 +527,7 @@ func (s *SQL) Clear() error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }() // a no-op after Commit
-	for _, q := range []string{"DELETE FROM messages", "DELETE FROM alerts"} {
+	for _, q := range []string{"DELETE FROM flight_event", "DELETE FROM messages", "DELETE FROM alerts"} {
 		if _, err := tx.Exec(q); err != nil {
 			return err
 		}

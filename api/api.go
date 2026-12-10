@@ -208,6 +208,8 @@ func New(o Options) http.Handler {
 	h.mux.HandleFunc("GET /api/ws/spectrum", h.wsSpectrum)
 	h.mux.HandleFunc("GET /api/messages", h.messages)
 	h.mux.HandleFunc("GET /api/aircraft", h.aircraft)
+	h.mux.HandleFunc("GET /api/flights/{key}/timeline", h.timeline)
+	h.mux.HandleFunc("GET /api/threads/{id}", h.thread)
 	h.mux.HandleFunc("GET /api/stations", h.stations)
 	h.mux.HandleFunc("GET /api/receivers", h.receivers)
 	h.mux.HandleFunc("GET /api/alerts", h.alerts)

@@ -20,6 +20,53 @@ type Record struct {
 	Msg      message.Message
 	Category string // apps.Category as text
 	Country  string // ISO code of the registration, "" when unknown
+	// Thread is the conversation the message belongs to (a CPDLC dialogue, an ADS-C contract, a message and its
+	// acknowledgement), "" for none.
+	Thread string
+	// Events are the flight events read from the message; they are stored with it and deleted with it.
+	Events []FlightEvent
+}
+
+// FlightEvent is one event of a flight (an OOOI time, an ETA, fuel, a maintenance report), stored with the
+// message it was read from.
+type FlightEvent struct {
+	// MessageID is the id of that message (set by the store); Seq orders the events of one message.
+	MessageID int64
+	Seq       int
+	// Key names the flight (aircraft and flight identifier).
+	Key string
+	// Kind is the event kind ("out", "off", "on", "in", "eta", "fuel", "maintenance").
+	Kind string
+	// At is when the event happens; Clock is the reported time ("HH:MM", empty when none).
+	At    time.Time
+	Clock string
+	// Value is the fuel quantity or the maintenance text; Origin and Dest the airports when known.
+	Value        string
+	Origin, Dest string
+}
+
+// TimelineQuery selects the events of one flight, oldest first.
+type TimelineQuery struct {
+	Key          string
+	Since, Until time.Time
+	// Offset and Limit page the result as for messages.
+	Offset, Limit int
+}
+
+// Match reports whether an event satisfies the query.
+func (q TimelineQuery) Match(e FlightEvent) bool {
+	return e.Key == q.Key && (q.Since.IsZero() || !e.At.Before(q.Since)) && (q.Until.IsZero() || !e.At.After(q.Until))
+}
+
+// eventLess orders events by time, then message and position in the message.
+func eventLess(a, b FlightEvent) bool {
+	if c := a.At.Compare(b.At); c != 0 {
+		return c < 0
+	}
+	if a.MessageID != b.MessageID {
+		return a.MessageID < b.MessageID
+	}
+	return a.Seq < b.Seq
 }
 
 // Alert is one hit of a watch rule on a message.
@@ -45,6 +92,10 @@ type Query struct {
 	Mode         message.Mode
 	Direction    message.Direction
 	Since, Until time.Time
+	// Thread keeps the messages of one conversation; ThreadMessage, when not zero, adds the message with that id
+	// (the first message of a pair thread, which was stored before its thread existed).
+	Thread        string
+	ThreadMessage int64
 	// Filter is the compound condition of the interface (quick filters and filter builder), nil for none.
 	Filter *Filter
 	// Sort is one of SortColumns; Desc reverses it. The default is time, newest first.
@@ -115,15 +166,18 @@ type Backend interface {
 	InsertBatch(recs []Record) error
 	InsertAlerts(a []Alert) error
 	Query(q Query) (Page[Record], error)
+	// Timeline returns the events of one flight, oldest first.
+	Timeline(q TimelineQuery) (Page[FlightEvent], error)
 	Aircraft(q AircraftQuery) (Page[Aircraft], error)
 	Alerts(offset, limit int, onlyUnseen bool) (Page[Alert], error)
 	MarkAlertsSeen() error
 	Stats() (Stats, error)
 	// KnownRegistrations returns how many of regs have at least one stored message.
 	KnownRegistrations(regs []string) (int, error)
-	// Prune deletes messages older than msgs and alerts older than alerts (zero keeps all).
+	// Prune deletes messages older than msgs (with their flight events) and alerts older than alerts (zero keeps
+	// all).
 	Prune(msgs, alerts time.Time) error
-	// Clear deletes every message and every alert.
+	// Clear deletes every message, flight event and alert.
 	Clear() error
 	Close() error
 }
@@ -168,6 +222,9 @@ func (q Query) Match(r Record) bool {
 		return false
 	}
 	if q.Flight != "" && !strings.EqualFold(m.Flight, q.Flight) {
+		return false
+	}
+	if q.Thread != "" && r.Thread != q.Thread && (q.ThreadMessage == 0 || r.ID != q.ThreadMessage) {
 		return false
 	}
 	if q.Label != "" && m.Label != q.Label {

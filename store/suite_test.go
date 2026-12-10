@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -141,6 +142,77 @@ func runBackendSuite(t *testing.T, be Backend) {
 	}
 	if err := be.Prune(time.Time{}, time.Time{}); err != nil {
 		t.Fatal(err)
+	}
+	runThreadAndTimeline(t, be)
+}
+
+// runThreadAndTimeline checks conversations and flight events: a dialogue, a pair thread found by its first
+// message's id, the events of a flight in time order, a window and a page, and retention and deletion taking the
+// events with their messages.
+func runThreadAndTimeline(t *testing.T, be Backend) {
+	t.Helper()
+	h := t0.Add(time.Hour)
+	msg := func(d time.Duration, label string) message.Message {
+		return message.Message{Time: h.Add(d), Registration: "PR-XXX", Label: label, Blocks: 1, Copies: 1}
+	}
+	const key = "PR-XXX_AD4393"
+	conv := []Record{
+		{ID: 7000, Msg: msg(0, "BA"), Thread: "cpdlc-PR-XXX-1-D3"},
+		{ID: 7001, Msg: msg(time.Minute, "AA"), Thread: "cpdlc-PR-XXX-1-D3"},
+		{ID: 7002, Msg: msg(2*time.Minute, "H1")},
+		{ID: 7003, Msg: msg(3*time.Minute, "_d"), Thread: "m7002"},
+		{ID: 7004, Msg: msg(4*time.Minute, "80"), Events: []FlightEvent{
+			{Key: key, Kind: "off", At: h.Add(-time.Minute), Clock: "10:59", Origin: "SBUL", Dest: "SBKP"},
+			{Key: key, Kind: "fuel", At: h.Add(4 * time.Minute), Value: "2661", Origin: "SBUL", Dest: "SBKP"},
+			{Key: key, Kind: "eta", At: h.Add(70 * time.Minute), Clock: "12:10", Origin: "SBUL", Dest: "SBKP"},
+		}},
+		{ID: 7005, Msg: msg(-30*time.Minute, "80"), Events: []FlightEvent{{Key: key, Kind: "out", At: h.Add(-32 * time.Minute), Clock: "10:28"}}},
+	}
+	if err := be.InsertBatch(conv); err != nil {
+		t.Fatal(err)
+	}
+	tp, err := be.Query(Query{Thread: "cpdlc-PR-XXX-1-D3", Sort: "time", Desc: ptr(false)})
+	if err != nil || tp.Total != 2 || tp.Items[0].ID != 7000 || tp.Items[1].Thread != "cpdlc-PR-XXX-1-D3" {
+		t.Fatalf("thread: %+v %v", tp, err)
+	}
+	if pp, _ := be.Query(Query{Thread: "m7002", ThreadMessage: 7002, Sort: "time", Desc: ptr(false)}); pp.Total != 2 || pp.Items[0].ID != 7002 {
+		t.Fatalf("pair thread: %+v", pp)
+	}
+	tl, err := be.Timeline(TimelineQuery{Key: key})
+	if err != nil || tl.Total != 4 || len(tl.Items) != 4 {
+		t.Fatalf("timeline: %+v %v", tl, err)
+	}
+	var kinds []string
+	for _, e := range tl.Items {
+		kinds = append(kinds, e.Kind)
+	}
+	if strings.Join(kinds, ",") != "out,off,fuel,eta" {
+		t.Errorf("timeline order %v", kinds)
+	}
+	if e := tl.Items[1]; e.MessageID != 7004 || e.Seq != 0 || e.Clock != "10:59" || e.Origin != "SBUL" || e.Dest != "SBKP" || !e.At.Equal(h.Add(-time.Minute)) {
+		t.Errorf("event round trip %+v", e)
+	}
+	if e := tl.Items[2]; e.Seq != 1 || e.Value != "2661" {
+		t.Errorf("fuel event %+v", e)
+	}
+	if p, _ := be.Timeline(TimelineQuery{Key: key, Since: h, Limit: 1, Offset: 1}); p.Total != 2 || len(p.Items) != 1 || p.Items[0].Kind != "eta" {
+		t.Errorf("timeline window and page %+v", p)
+	}
+	if p, _ := be.Timeline(TimelineQuery{Key: "other"}); p.Total != 0 {
+		t.Errorf("other flight %+v", p)
+	}
+	// retention takes the events with their message (7005 is older than h, its out event goes)
+	if err := be.Prune(h, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := be.Timeline(TimelineQuery{Key: key}); p.Total != 3 {
+		t.Errorf("after prune %d events", p.Total)
+	}
+	if err := be.Clear(); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := be.Timeline(TimelineQuery{Key: key}); p.Total != 0 {
+		t.Errorf("after clear %d events", p.Total)
 	}
 }
 

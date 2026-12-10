@@ -248,6 +248,57 @@ func (b *Buffered) Query(q Query) (Page[Record], error) {
 	return pg, nil
 }
 
+// Timeline returns one page of the events of a flight, those in RAM merged with those in the database, oldest
+// first.
+func (b *Buffered) Timeline(q TimelineQuery) (Page[FlightEvent], error) {
+	off, lim := norm(q.Offset, q.Limit)
+	var mine []FlightEvent
+	for _, r := range b.snapshot() {
+		for i, e := range r.Events {
+			e.MessageID, e.Seq = r.ID, i
+			if q.Match(e) {
+				mine = append(mine, e)
+			}
+		}
+	}
+	if len(mine) == 0 {
+		return b.be.Timeline(q)
+	}
+	dq := q
+	dq.Offset, dq.Limit = 0, off+lim
+	if dq.Limit > MaxLimit*4 {
+		dq.Limit = MaxLimit * 4
+	}
+	dp, err := b.be.Timeline(dq)
+	if err != nil {
+		return Page[FlightEvent]{}, err
+	}
+	type evKey struct {
+		id  int64
+		seq int
+	}
+	seen := make(map[evKey]bool, len(mine))
+	merged := make([]FlightEvent, 0, len(mine)+len(dp.Items))
+	for _, e := range mine {
+		seen[evKey{e.MessageID, e.Seq}] = true
+		merged = append(merged, e)
+	}
+	dup := 0
+	for _, e := range dp.Items {
+		if seen[evKey{e.MessageID, e.Seq}] {
+			dup++
+			continue
+		}
+		merged = append(merged, e)
+	}
+	sort.SliceStable(merged, func(i, j int) bool { return eventLess(merged[i], merged[j]) })
+	pg := Page[FlightEvent]{Total: dp.Total + len(mine) - dup, Offset: off, Limit: lim}
+	if off < len(merged) {
+		pg.Items = merged[off:min(off+lim, len(merged))]
+	}
+	return pg, nil
+}
+
 // Aircraft merges the aircraft of the database with those of the RAM.
 func (b *Buffered) Aircraft(q AircraftQuery) (Page[Aircraft], error) {
 	if !validSort(q.Sort, AircraftSortColumns) {

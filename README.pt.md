@@ -20,7 +20,7 @@ fracos quando o resultado é inequívoco. A camada de aplicação lê o que a me
 matrícula, relatórios de posição, METAR/TAF/ATIS encontrados no texto e decodificados (o texto cru é sempre
 mantido), CPDLC e ADS-C FANS-1/A (ARINC 622, com o CRC conferido; relatórios e pedidos de contrato do ADS-C),
 logon AFN, MIAM (transferência única e quadros de transferência de arquivo), avisos de mídia e OHMA; nas gravações
-reais todas as mensagens ARINC 622 passaram no CRC e todas as de CPDLC foram decodificadas. O receptor funciona de ponta a ponta: dongles (ou uma gravação, ou um [receptor remoto](#receptores-remotos)) alimentam o
+reais todas as mensagens ARINC 622 passaram no CRC e todas as de CPDLC foram decodificadas. Cada voo ganha uma linha do tempo com os horários OOOI (saída, decolagem, pouso, chegada), a hora estimada de chegada, o combustível a bordo e os relatórios de manutenção, e as mensagens são agrupadas em conversas (um diálogo CPDLC do pedido à resposta, os contratos ADS-C de uma aeronave com um órgão, uma mensagem e a sua confirmação); a API entrega as duas coisas. O receptor funciona de ponta a ponta: dongles (ou uma gravação, ou um [receptor remoto](#receptores-remotos)) alimentam o
 decodificador, as mensagens são guardadas (SQLite por padrão; MariaDB ou PostgreSQL por configuração), ficam na RAM
 e vão ao disco em lotes para poupar o cartão SD, são pesquisadas e paginadas pela API, empurradas ao vivo por
 WebSocket e enviadas por UDP ou TCP (JSON do acarsdec, JSON completo, texto ou BaseStation), para o airframes.io, por

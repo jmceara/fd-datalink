@@ -103,6 +103,9 @@ type Engine struct {
 	fsubs frameSubs
 
 	frames, messages, dropped atomic.Uint64
+
+	// threads groups messages into conversations (CPDLC dialogues, ADS-C contracts, acknowledgements).
+	threads *apps.Threader
 }
 
 // New returns an Engine.
@@ -132,13 +135,14 @@ func New(cfg Config) (*Engine, error) {
 		cfg.HFDLCache = hfdl.NewCache(0)
 	}
 	return &Engine{
-		cfg:    cfg,
-		hfdl:   hfdlState{table: cfg.HFDLTable, cache: cfg.HFDLCache},
-		reass:  message.NewReassembler(cfg.Reassembler),
-		dedup:  message.NewDeduper(cfg.Dedup),
-		inputs: map[string]*Input{},
-		ground: map[string]*GroundStation{},
-		subs:   map[int]chan Event{},
+		cfg:     cfg,
+		hfdl:    hfdlState{table: cfg.HFDLTable, cache: cfg.HFDLCache},
+		reass:   message.NewReassembler(cfg.Reassembler),
+		dedup:   message.NewDeduper(cfg.Dedup),
+		inputs:  map[string]*Input{},
+		ground:  map[string]*GroundStation{},
+		subs:    map[int]chan Event{},
+		threads: apps.NewThreader(cfg.Now),
 	}, nil
 }
 
@@ -545,11 +549,18 @@ func (e *Engine) retention() {
 // finish runs the application layer, stores the message, evaluates the alerts and publishes it.
 func (e *Engine) finish(m message.Message) {
 	an := apps.Analyze(m, "en")
-	rec := store.Record{Msg: m, Category: string(an.Category)}
+	rec := store.Record{Msg: m, Category: string(an.Category), Thread: e.threads.Assign(m, an)}
 	if an.Country != nil {
 		rec.Country = an.Country.ISO
 	}
+	if key := apps.FlightKey(m); key != "" {
+		for _, fe := range apps.FlightEvents(m) {
+			rec.Events = append(rec.Events, store.FlightEvent{Key: key, Kind: string(fe.Kind), At: fe.At, Clock: fe.Clock,
+				Value: fe.Value, Origin: fe.Origin, Dest: fe.Dest})
+		}
+	}
 	rec = e.cfg.Store.Add(rec)
+	e.threads.Note(m, rec.ID, rec.Thread)
 	e.messages.Add(1)
 	if sq, ok := message.ParseSquitter(m); ok {
 		e.noteGround(m, sq)

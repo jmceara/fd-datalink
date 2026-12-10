@@ -347,15 +347,15 @@ func TestStatsCountAircraftOnceAcrossRAMAndDisk(t *testing.T) {
 	}
 }
 
-// A database made before the icao, app and pos columns existed gets them on open, keeps its rows and stores the
-// address, the application and the position from then on.
+// A database made before the icao, app, pos and thread columns existed gets them on open, keeps its rows and
+// stores the address, the application, the position and the thread from then on.
 func TestOldDatabaseGetsTheICAOColumn_RegressionMissingColumn(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "old.db")
 	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(path))
 	if err != nil {
 		t.Fatal(err)
 	}
-	old := strings.Replace(schema[0], ",\n\t\ticao VARCHAR(8) NOT NULL DEFAULT '', app VARCHAR(8) NOT NULL DEFAULT '', pos VARCHAR(48) NOT NULL DEFAULT '')", ")", 1)
+	old := strings.Replace(schema[0], ",\n\t\ticao VARCHAR(8) NOT NULL DEFAULT '', app VARCHAR(8) NOT NULL DEFAULT '', pos VARCHAR(48) NOT NULL DEFAULT '',\n\t\tthread VARCHAR(64) NOT NULL DEFAULT '')", ")", 1)
 	if old == schema[0] {
 		t.Fatal("the test no longer builds the old table")
 	}
@@ -374,8 +374,16 @@ func TestOldDatabaseGetsTheICAOColumn_RegressionMissingColumn(t *testing.T) {
 	r := rec(2)
 	r.ID, r.Msg.Mode, r.Msg.ICAO = 2, message.ModeVDL2, "E48C21"
 	r.Msg.App, r.Msg.Lat, r.Msg.Lon, r.Msg.AltFt, r.Msg.HasPos, r.Msg.HasAlt = "CPDLC", 52.5, -0.25, 35000, true, true
+	r.Thread = "cpdlc-E48C21-x"
+	r.Events = []FlightEvent{{Key: "E48C21_", Kind: "eta", At: t0, Clock: "10:00"}}
 	if err := s.InsertBatch([]Record{r}); err != nil {
 		t.Fatal(err)
+	}
+	if pg, err := s.Query(Query{Thread: "cpdlc-E48C21-x"}); err != nil || pg.Total != 1 || pg.Items[0].Thread != "cpdlc-E48C21-x" {
+		t.Fatalf("thread on an old database: %v %+v", err, pg)
+	}
+	if tl, err := s.Timeline(TimelineQuery{Key: "E48C21_"}); err != nil || tl.Total != 1 {
+		t.Fatalf("timeline on an old database: %v %+v", err, tl)
 	}
 	pg, err := s.Query(Query{Sort: "time"})
 	if err != nil || pg.Total != 2 {
@@ -388,4 +396,51 @@ func TestOldDatabaseGetsTheICAOColumn_RegressionMissingColumn(t *testing.T) {
 	if got[1] != "||" || got[2] != "E48C21|CPDLC|52.500000,-0.250000,35000" {
 		t.Errorf("%v", got)
 	}
+}
+
+// The RAM layer shows flight events and threads before the flush, merges them with the database after a partial
+// flush, and gives the same pages once everything is written.
+func TestBufferedTimelineAndThreadMergeRAMAndDisk(t *testing.T) {
+	b, _ := NewBuffered(openDisk(t), BufferedConfig{FlushAt: 1 << 20})
+	defer b.Close()
+	ev := func(kind string, d time.Duration) []FlightEvent {
+		return []FlightEvent{{Key: "PR-XXX_G30001", Kind: kind, At: t0.Add(d)}}
+	}
+	first := rec(1)
+	first.Events, first.Thread = ev("out", 0), "adsc-PR-XXX-1"
+	b.Add(first)
+	if err := b.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	second := rec(2)
+	second.Events, second.Thread = ev("off", 10*time.Minute), "adsc-PR-XXX-1"
+	second = b.Add(second)
+	third := rec(3)
+	third.Events = ev("in", 90*time.Minute)
+	third = b.Add(third)
+	check := func(stage string) {
+		t.Helper()
+		tl, err := b.Timeline(TimelineQuery{Key: "PR-XXX_G30001"})
+		if err != nil || tl.Total != 3 || len(tl.Items) != 3 || tl.Items[0].Kind != "out" || tl.Items[1].Kind != "off" || tl.Items[2].Kind != "in" {
+			t.Fatalf("%s: timeline %+v %v", stage, tl, err)
+		}
+		if tl.Items[1].MessageID != second.ID {
+			t.Errorf("%s: event message id %d, want %d", stage, tl.Items[1].MessageID, second.ID)
+		}
+		if p, _ := b.Timeline(TimelineQuery{Key: "PR-XXX_G30001", Offset: 1, Limit: 1}); p.Total != 3 || len(p.Items) != 1 || p.Items[0].Kind != "off" {
+			t.Errorf("%s: page %+v", stage, p)
+		}
+		th, err := b.Query(Query{Thread: "adsc-PR-XXX-1"})
+		if err != nil || th.Total != 2 {
+			t.Fatalf("%s: thread %+v %v", stage, th, err)
+		}
+		if p, _ := b.Query(Query{Thread: "m" + fmt.Sprint(third.ID), ThreadMessage: third.ID}); p.Total != 1 {
+			t.Errorf("%s: pair opener %+v", stage, p)
+		}
+	}
+	check("half in RAM")
+	if err := b.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	check("all on disk")
 }

@@ -41,7 +41,7 @@ func runExternal(t *testing.T, backend, key string) {
 	if err := s.ensure(); err != nil {
 		t.Fatal(err)
 	}
-	for _, tbl := range []string{"messages", "alerts", "counters", "counter_marks"} {
+	for _, tbl := range []string{"flight_event", "messages", "alerts", "counters", "counter_marks"} {
 		if _, err := s.db.Exec("DELETE FROM " + tbl); err != nil {
 			t.Fatal(err)
 		}

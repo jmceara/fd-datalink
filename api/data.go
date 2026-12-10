@@ -120,35 +120,39 @@ type weatherJSON struct {
 }
 
 type messageJSON struct {
-	ID           int64           `json:"id"`
-	Time         time.Time       `json:"time"`
-	Mode         string          `json:"mode"`
-	Direction    string          `json:"direction"`
-	Registration string          `json:"registration"`
-	Flight       string          `json:"flight"`
-	ICAO         string          `json:"icao,omitempty"`
-	App          string          `json:"app,omitempty"`
-	Label        string          `json:"label"`
-	Sublabel     string          `json:"sublabel,omitempty"`
-	Description  string          `json:"description,omitempty"`
-	MsgNo        string          `json:"msgno,omitempty"`
-	Text         string          `json:"text"`
-	FreqMHz      float64         `json:"freq_mhz"`
-	Channel      int             `json:"channel"`
-	LevelDB      float64         `json:"level_db"`
-	Corrected    int             `json:"corrected"`
-	Blocks       int             `json:"blocks"`
-	Incomplete   bool            `json:"incomplete"`
-	Copies       int             `json:"copies"`
-	Station      string          `json:"station,omitempty"`
-	Category     string          `json:"category"`
-	Country      *countryJSON    `json:"country,omitempty"`
-	Position     *positionJSON   `json:"position,omitempty"`
-	Weather      []weatherJSON   `json:"weather,omitempty"`
-	ARINC622     json.RawMessage `json:"arinc622,omitempty"`
-	MIAM         json.RawMessage `json:"miam,omitempty"`
-	Media        json.RawMessage `json:"media,omitempty"`
-	OHMA         json.RawMessage `json:"ohma,omitempty"`
+	ID           int64     `json:"id"`
+	Time         time.Time `json:"time"`
+	Mode         string    `json:"mode"`
+	Direction    string    `json:"direction"`
+	Registration string    `json:"registration"`
+	Flight       string    `json:"flight"`
+	ICAO         string    `json:"icao,omitempty"`
+	App          string    `json:"app,omitempty"`
+	Label        string    `json:"label"`
+	Sublabel     string    `json:"sublabel,omitempty"`
+	Description  string    `json:"description,omitempty"`
+	MsgNo        string    `json:"msgno,omitempty"`
+	Text         string    `json:"text"`
+	FreqMHz      float64   `json:"freq_mhz"`
+	Channel      int       `json:"channel"`
+	LevelDB      float64   `json:"level_db"`
+	Corrected    int       `json:"corrected"`
+	Blocks       int       `json:"blocks"`
+	Incomplete   bool      `json:"incomplete"`
+	Copies       int       `json:"copies"`
+	Station      string    `json:"station,omitempty"`
+	Category     string    `json:"category"`
+	// Thread is the conversation the message belongs to (GET /api/threads/{id}); FlightKey names its flight
+	// (GET /api/flights/{key}/timeline).
+	Thread    string          `json:"thread,omitempty"`
+	FlightKey string          `json:"flight_key,omitempty"`
+	Country   *countryJSON    `json:"country,omitempty"`
+	Position  *positionJSON   `json:"position,omitempty"`
+	Weather   []weatherJSON   `json:"weather,omitempty"`
+	ARINC622  json.RawMessage `json:"arinc622,omitempty"`
+	MIAM      json.RawMessage `json:"miam,omitempty"`
+	Media     json.RawMessage `json:"media,omitempty"`
+	OHMA      json.RawMessage `json:"ohma,omitempty"`
 	// Pretty is the text with an embedded XML document or JSON value laid out for reading, when it has one.
 	Pretty string `json:"pretty,omitempty"`
 	// Aircraft is what the aircraft data says of the address (type, operator, owner...), when known.
@@ -173,6 +177,7 @@ func (h *handler) toMessage(rec store.Record, lg string) messageJSON {
 		Registration: m.Registration, Flight: m.Flight, ICAO: m.ICAO, App: m.App, Label: m.Label, Sublabel: m.Sublabel, Description: an.Description,
 		MsgNo: m.MsgNo, Text: m.Text, FreqMHz: m.FreqHz / 1e6, Channel: m.Channel, LevelDB: m.LevelDB, Corrected: m.Corrected,
 		Blocks: m.Blocks, Incomplete: m.Incomplete, Copies: m.Copies, Station: m.Station, Category: string(an.Category),
+		Thread: rec.Thread, FlightKey: apps.FlightKey(m),
 	}
 	if an.Country != nil {
 		out.Country = &countryJSON{ISO: an.Country.ISO, Name: an.Country.Name}
@@ -281,6 +286,83 @@ func (h *handler) storeError(w http.ResponseWriter, err error) {
 	}
 	h.o.Logf("store: %v", err)
 	writeError(w, http.StatusInternalServerError, "store_failed", "the database could not answer")
+}
+
+type eventJSON struct {
+	MessageID int64     `json:"message_id"`
+	Time      time.Time `json:"time"`
+	Clock     string    `json:"clock,omitempty"`
+	Kind      string    `json:"kind"`
+	Value     string    `json:"value,omitempty"`
+	Origin    string    `json:"origin,omitempty"`
+	Dest      string    `json:"dest,omitempty"`
+}
+
+// validID reports whether s is a non-empty identifier of at most max letters, digits, "-" and "_".
+func validID(s string, max int) bool {
+	if s == "" || len(s) > max {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+// timeline answers GET /api/flights/{key}/timeline: the events of one flight, oldest first, paged.
+func (h *handler) timeline(w http.ResponseWriter, r *http.Request) {
+	if !h.needStore(w) {
+		return
+	}
+	key := r.PathValue("key")
+	if !validID(key, 40) || strings.Count(key, "_") != 1 {
+		writeError(w, http.StatusBadRequest, "bad_key", "the flight key is not valid")
+		return
+	}
+	v := r.URL.Query()
+	q := store.TimelineQuery{Key: key, Since: parseTime(v.Get("since")), Until: parseTime(v.Get("until"))}
+	q.Offset, q.Limit = paging(r)
+	pg, err := h.o.Store.Timeline(q)
+	if err != nil {
+		h.storeError(w, err)
+		return
+	}
+	items := make([]eventJSON, 0, len(pg.Items))
+	for _, e := range pg.Items {
+		items = append(items, eventJSON{e.MessageID, e.At.UTC(), e.Clock, e.Kind, e.Value, e.Origin, e.Dest})
+	}
+	writeJSON(w, http.StatusOK, envelope(items, pg.Total, pg.Offset, pg.Limit))
+}
+
+// thread answers GET /api/threads/{id}: the messages of one conversation, oldest first, paged.
+func (h *handler) thread(w http.ResponseWriter, r *http.Request) {
+	if !h.needStore(w) {
+		return
+	}
+	id := r.PathValue("id")
+	if !validID(id, 64) || strings.Contains(id, "_") {
+		writeError(w, http.StatusBadRequest, "bad_thread", "the thread id is not valid")
+		return
+	}
+	q := store.Query{Thread: id, Sort: "time", Desc: new(bool)}
+	if mid, ok := apps.ThreadMessageID(id); ok {
+		q.ThreadMessage = mid
+	}
+	q.Offset, q.Limit = paging(r)
+	pg, err := h.o.Store.Query(q)
+	if err != nil {
+		h.storeError(w, err)
+		return
+	}
+	lg := lang(r)
+	items := make([]messageJSON, 0, len(pg.Items))
+	for _, rec := range pg.Items {
+		items = append(items, h.toMessage(rec, lg))
+	}
+	writeJSON(w, http.StatusOK, envelope(items, pg.Total, pg.Offset, pg.Limit))
 }
 
 type aircraftJSON struct {
