@@ -289,6 +289,24 @@ um arquivo. O relatório mostra números de série: confira antes de colar em p�
 Para um **Airspy HF+**, acrescente `-hfplus`: verifica também a `libairspyhf` (pacote Debian `libairspyhf1`) e a sua
 regra USB; no Windows, diz onde colocar a `airspyhf.dll`.
 
+## Diagnóstico: comandos para achar problemas
+
+Nenhum destes inicia o receptor nem altera algo, salvo onde está dito.
+
+| Comando | O que faz |
+|---|---|
+| `fd-datalink doctor` (ou `-check`) | Explica por que nenhum dongle aparece e só lê (detalhes acima). Código de saída 1 quando algo impede um dongle desejado. |
+| `fd-datalink doctor -v` | Mostra também todos os lugares procurados para a biblioteca e o ambiente. |
+| `fd-datalink doctor -json` | O mesmo relatório em JSON, para um relato de problema (traz números de série: confira antes de colar em público). |
+| `fd-datalink doctor -lib <arquivo ou pasta>` | Confere uma biblioteca que não está nos lugares usuais. |
+| `fd-datalink doctor -hfplus` | Confere também um Airspy HF+. |
+| `fd-datalink setup -check` | Mostra o que um dongle local precisa e não altera nada. |
+| `fd-datalink -no-setup-check` | Inicia sem a verificação dos drivers do dongle (a primeira execução a mostra, as seguintes registram uma linha). |
+| `fd-datalink -h` | Todos os comandos e opções. |
+
+A ferramenta [`sdrprobe`](https://github.com/jmceara/fd-sdr) faz o mesmo a partir da biblioteca de drivers: `sdrprobe -list`
+lista os receptores e `sdrprobe -doctor` explica por que nenhum aparece.
+
 ## Login e configuração
 
 No primeiro uso a página pede uma senha de administrador (8 caracteres ou mais). Só o hash bcrypt dela é guardado,
