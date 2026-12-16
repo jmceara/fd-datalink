@@ -881,5 +881,13 @@
   "ac.ev.eta": "ETA",
   "ac.ev.fuel": "Combustível",
   "ac.ev.maintenance": "Manutenção",
-  "ac.ev.other": "Evento"
+  "ac.ev.other": "Evento",
+  "st.prop": "Propagação do HFDL",
+  "st.prop_band": "Faixa",
+  "st.prop_days": "Período",
+  "st.prop_d1": "Hoje (UTC)",
+  "st.prop_d7": "7 dias",
+  "st.prop_d31": "31 dias",
+  "st.prop_hint": "Estações de solo ouvidas na faixa escolhida, por hora UTC. Mais escuro = mais segmentos e squitters. O HF acompanha o sol: a melhor faixa muda com a hora.",
+  "st.prop_cell": "{gs}, {h}:00 UTC: {m} segmentos, {s} squitters, melhor SNR {snr} dB"
 }

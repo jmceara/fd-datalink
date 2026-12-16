@@ -881,5 +881,13 @@
   "ac.ev.eta": "ETA",
   "ac.ev.fuel": "Fuel",
   "ac.ev.maintenance": "Maintenance",
-  "ac.ev.other": "Event"
+  "ac.ev.other": "Event",
+  "st.prop": "HFDL propagation",
+  "st.prop_band": "Band",
+  "st.prop_days": "Period",
+  "st.prop_d1": "Today (UTC)",
+  "st.prop_d7": "7 days",
+  "st.prop_d31": "31 days",
+  "st.prop_hint": "Ground stations heard on the chosen band, by UTC hour. Darker = more segments and squitters. HF follows the sun: the best band changes with the hour.",
+  "st.prop_cell": "{gs}, {h}:00 UTC: {m} segments, {s} squitters, best SNR {snr} dB"
 }

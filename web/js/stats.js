@@ -195,6 +195,7 @@
     g.clearTimeout(timer);
     if (!live() || DL.app.locked() || DL.app.tab() !== "stats") return;
     loadCounters();
+    propLoad();
     Promise.all([DL.api.get("stats/detail?lang=" + DL.i18n.lang()), DL.api.get("stats")]).then(function (r) {
       var d = r[0];
       heatLive(d.heat, new Date());
@@ -208,11 +209,63 @@
     });
   }
 
+  // ---- HFDL propagation: ground station x UTC hour for one band (GET /api/hfdl/propagation) ----------------------------
+  // One hue, light to dark = how much was heard (square root, so a few strong cells do not flatten the rest); a cell
+  // with nothing is an empty outline, not the faintest shade. Every cell has its numbers in its tooltip.
+
+  var propCells = [];
+
+  function propLoad() {
+    if (!live()) { $("propCard").hidden = true; return; }
+    var days = parseInt($("propDays").value, 10) || 7;
+    DL.api.get("hfdl/propagation?days=" + days).then(function (r) {
+      propCells = r.cells || [];
+      propDraw();
+    }, function () { $("propCard").hidden = true; });
+  }
+
+  function propDraw() {
+    var bands = [], sel = parseInt($("propBand").value, 10), box = $("propBand");
+    propCells.forEach(function (c) { if (bands.indexOf(c.band_mhz) < 0) bands.push(c.band_mhz); });
+    bands.sort(function (a, b) { return a - b; });
+    $("propCard").hidden = !bands.length;
+    if (!bands.length) return;
+    if (bands.indexOf(sel) < 0) { // the busiest band until the operator picks one
+      sel = bands.reduce(function (best, b) { return propBandTotal(b) > propBandTotal(best) ? b : best; }, bands[0]);
+    }
+    box.innerHTML = bands.map(function (b) { return '<option value="' + b + '"' + (b === sel ? " selected" : "") + ">" + esc(b + " MHz") + "</option>"; }).join("");
+    var rows = {}, order = [], max = 1;
+    propCells.forEach(function (c) {
+      if (c.band_mhz !== sel) return;
+      if (!rows[c.station]) { rows[c.station] = { name: c.name || ("GS " + c.station), hours: {} }; order.push(c.station); }
+      rows[c.station].hours[c.hour] = c;
+      max = Math.max(max, c.messages + c.squitters);
+    });
+    order.sort(function (a, b) { return a - b; });
+    var h = "<span></span>", i;
+    for (i = 0; i < 24; i++) h += '<span class="lbl">' + (i % 6 ? "" : i) + "</span>";
+    order.forEach(function (id) {
+      h += '<span class="lbl" title="' + esc(rows[id].name) + '">' + esc(rows[id].name) + "</span>";
+      for (i = 0; i < 24; i++) {
+        var c = rows[id].hours[i], n = c ? c.messages + c.squitters : 0;
+        h += n ? '<span class="c" tabindex="0" title="' + esc(DL.t("st.prop_cell", { gs: rows[id].name, h: i, m: c.messages, s: c.squitters, snr: DL.num(c.best_snr_db.toFixed(1)) })) +
+          '" style="opacity:' + (0.15 + 0.85 * Math.sqrt(n / max)).toFixed(2) + '"></span>' : '<span class="c empty"></span>';
+      }
+    });
+    $("propHeat").innerHTML = h;
+  }
+
+  function propBandTotal(b) {
+    return propCells.reduce(function (t, c) { return t + (c.band_mhz === b ? c.messages + c.squitters : 0); }, 0);
+  }
+
   function start() {
     if (started) return;
     started = true;
     wireDialog();
     setupPeriod();
+    $("propDays").addEventListener("change", propLoad);
+    $("propBand").addEventListener("change", propDraw);
   }
 
   DL.app.onStatus(function (s) {
