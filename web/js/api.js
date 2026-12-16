@@ -37,6 +37,7 @@
     get: function (path) { return call("GET", path); },
     put: function (path, body) { return call("PUT", path, body); },
     post: function (path, body) { return call("POST", path, body); },
+    call: call,
     // blob fetches a binary answer (a map tile) with the same credentials as every other call.
     blob: function (path) {
       var o = { credentials: "same-origin", headers: {} }, tok = hostToken();

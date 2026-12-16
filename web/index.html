@@ -24,6 +24,7 @@
 <script src="js/period.js" defer></script>
 <script src="js/setshell.js" defer></script>
 <script src="js/stats.js" defer></script>
+<script src="js/failed.js" defer></script>
 <script src="js/panels.js" defer></script>
 <script src="js/config.js" defer></script>
 <script src="js/hfdl.js" defer></script>
@@ -220,6 +221,13 @@
       <select id="polarAlt" aria-label="Altitude" data-i18n-aria="st.polar_alt"><option value="" data-i18n="st.polar_alt_all">All altitudes</option><option value="0" data-i18n="st.polar_a0">Below 10 000 ft</option><option value="1">10 000 - 20 000 ft</option><option value="2">20 000 - 30 000 ft</option><option value="3">30 000 - 40 000 ft</option><option value="4" data-i18n="st.polar_a4">40 000 ft and above</option><option value="5" data-i18n="st.polar_a5">Unknown altitude</option></select>
       <select id="polarDays" aria-label="Period" data-i18n-aria="st.prop_days"><option value="7" data-i18n="st.prop_d7">7 days</option><option value="30" selected data-i18n="st.polar_d30">30 days</option></select></div>
       <div class="card-b polar-b"><svg id="polarSvg" viewBox="0 0 300 300" role="img" aria-label="Polar reach diagram" data-i18n-aria="st.polar_aria"></svg><p class="muted small" id="polarNote"></p></div></div>
+    <div class="card gap-top" id="failCard" hidden><div class="card-h"><h3 data-i18n="fail.title">Failed frames</h3><span class="sp"></span>
+      <select id="failMode" aria-label="Mode" data-i18n-aria="st.polar_mode"><option value="" data-i18n="fail.all">All modes</option><option value="acars">ACARS</option><option value="vdl2">VDL2</option><option value="hfdl">HFDL</option></select>
+      <button class="btn sm" type="button" id="failZip" data-i18n="fail.zip">Download all (.zip)</button><button class="btn sm danger" type="button" id="failDelete" data-i18n="fail.delete">Delete all…</button></div>
+      <div class="card-b"><p class="muted small" data-i18n="fail.hint">Transmissions the receiver locked on and could not read, kept as IQ samples for study. Turn the capture on in Settings, Diagnostics.</p><p class="small" id="failStats" role="status"></p>
+        <table class="tbl"><thead><tr><th data-i18n="fail.c_time">Time</th><th data-i18n="fail.c_mode">Mode</th><th data-i18n="fail.c_reason">Reason</th><th data-i18n="fail.c_channel">Channel</th><th data-i18n="fail.c_size">Size</th><th></th></tr></thead><tbody id="failBody"></tbody></table><div class="pager" id="failPager"></div></div></div>
+    <div class="card gap-top"><div class="card-h"><h3 data-i18n="fail.quality">Channel quality</h3><span class="muted small" data-i18n="fail.quality_sub">last hour</span></div><div class="card-b">
+      <table class="tbl"><thead><tr><th data-i18n="fail.q_channel">Channel</th><th data-i18n="fail.q_ok">Decoded</th><th data-i18n="fail.q_fail">Failed</th><th data-i18n="fail.q_corr">Corrected</th><th data-i18n="fail.q_ratio">Failure rate</th></tr></thead><tbody id="qualBody"></tbody></table></div></div>
     <div class="two gap-top">
       <div class="card"><div class="card-h"><h3 id="heatTitle" data-i18n="st.per_hour">Messages per hour (7 days)</h3></div><div class="card-b"><div class="heat" id="heat"></div></div></div>
       <div class="card"><div class="card-h"><h3 data-i18n="st.quality">Decoding quality</h3><span class="muted small" data-i18n="st.quality_sub">last 24 hours</span></div><div class="card-b">
@@ -313,6 +321,12 @@
         <div class="field"><label for="sRegion" data-i18n="set.region">Frequency region</label><select id="sRegion" data-cfg="station.region"><option value="">—</option><option value="sa" selected data-i18n="region.sa">South America</option><option value="na" data-i18n="region.na">North America</option><option value="eu" data-i18n="region.eu">Europe</option><option value="ap" data-i18n="region.ap">Asia/Pacific</option></select></div>
         <div class="field"><label for="sLat" data-i18n="set.lat">Station latitude</label><input type="text" id="sLat" data-cfg="station.lat" data-kind="float" value="-23.43" class="mono"><span class="hint" data-i18n="set.pos_hint">Degrees, negative south and west. Centres the map and chooses the suggested channels.</span></div>
         <div class="field"><label for="sLon" data-i18n="set.lon">Station longitude</label><input type="text" id="sLon" data-cfg="station.lon" data-kind="float" value="-46.47" class="mono"></div>
+      </div></div>
+      <div class="card set-sec" data-sec="diagnostics" data-ic="wave" data-live-only><div class="card-h"><div><h3 data-i18n="set.diag">Diagnostics</h3><div class="desc" data-i18n="set.diag_desc">Keep the transmissions that fail</div></div></div><div class="card-b form-grid-2">
+        <div class="field"><label class="toggle" for="sFailOn"><input type="checkbox" id="sFailOn" data-cfg="diagnostics.failed_iq.enabled" data-kind="bool"><span class="tr"></span><span data-i18n="set.fail_on">Capture failed frames</span></label><span class="hint" data-i18n="set.fail_on_hint">Writes the IQ samples of every transmission that was locked and failed its check, to the folder failed-iq next to the configuration file. Off by default; it changes nothing in what is decoded.</span></div>
+        <div class="field"><label for="sFailMb" data-i18n="set.fail_mb">Disk limit (MB)</label><input type="text" inputmode="numeric" id="sFailMb" data-cfg="diagnostics.failed_iq.max_mb" data-kind="int" placeholder="256" class="mono"><span class="hint" data-i18n="set.fail_mb_hint">The oldest captures are removed first. Empty = 256.</span></div>
+        <div class="field"><label for="sFailAge" data-i18n="set.fail_age">Keep for (days)</label><input type="text" inputmode="numeric" id="sFailAge" data-cfg="diagnostics.failed_iq.max_age_days" data-kind="int" placeholder="14" class="mono"></div>
+        <div class="field"><label for="sFailModes" data-i18n="set.fail_modes">Modes</label><input type="text" id="sFailModes" data-cfg="diagnostics.failed_iq.modes" data-kind="list" placeholder="acars, vdl2, hfdl" class="mono"><span class="hint" data-i18n="set.fail_modes_hint">Separated by commas. Empty = all three.</span></div>
       </div></div>
       <div class="card set-sec" data-sec="retention" data-ic="clock"><div class="card-h"><div><h3 data-i18n="set.retention">Retention</h3><div class="desc" data-i18n="set.retention_desc">How long things are kept</div></div></div><div class="card-b form-grid-2">
         <div class="field"><label for="sKeep" data-i18n="set.keep">Keep messages for</label><select id="sKeep" data-cfg="retention.messages_days" data-kind="int"><option value="30" data-i18n="set.d30">30 days</option><option value="7" data-i18n="set.d7">7 days</option><option value="90" data-i18n="set.d90">90 days</option></select></div>
