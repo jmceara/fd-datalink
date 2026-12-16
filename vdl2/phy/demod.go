@@ -3,6 +3,7 @@ package phy
 import (
 	"math"
 	"math/cmplx"
+	"slices"
 )
 
 // Rate is the sample rate Demod reads: ten samples per symbol.
@@ -59,14 +60,26 @@ type Burst struct {
 	// OffsetHz is the carrier error measured on the unique word.
 	OffsetHz float64
 	// Start is the index, in samples since the first Push, of the first
-	// unique word symbol.
-	Start int64
+	// unique word symbol; End is one past its last sample.
+	Start, End int64
+}
+
+// Lost is a burst whose header checked and whose data Reed-Solomon could not correct.
+type Lost struct {
+	// Reason is "rs".
+	Reason     string
+	Start, End int64 // as in Burst
+	LevelDB    float64
+	OffsetHz   float64
 }
 
 // Demod finds and decodes the bursts of one channel.
 type Demod struct {
-	out func(Burst)
-	buf []complex64
+	out  func(Burst)
+	lost func(Lost)
+	// lostEnd is the end of the last burst reported lost: the search may lock on it again a symbol later.
+	lostEnd int64
+	buf     []complex64
 	// dif[i] is the phase change from buf[i-sps] to buf[i] as a unit phasor (0 for the first sps samples and
 	// for silence): the unique word search reads it instead of dividing per candidate and symbol.
 	dif  []complex64
@@ -99,6 +112,25 @@ type Counters struct {
 
 // Counters returns the counts since New. Not safe to call concurrently with Push.
 func (d *Demod) Counters() Counters { return d.cnt }
+
+// SetLost sets the function told of each burst whose data could not be corrected (nil: none). Call it from the
+// goroutine that calls Push.
+func (d *Demod) SetLost(f func(Lost)) { d.lost = f }
+
+// IQ returns a copy of the samples [from, to) (indices as in Burst) still held. Inside the functions given to New
+// and SetLost the whole burst is held, with what came before it back to the last search position. Not safe to call
+// concurrently with Push.
+func (d *Demod) IQ(from, to int64) []complex64 {
+	from, to = max(from, d.base), min(to, d.base+int64(len(d.buf)))
+	if to <= from {
+		return nil
+	}
+	return slices.Clone(d.buf[from-d.base : to-d.base])
+}
+
+// NoiseDB is the channel's noise floor in dB of full scale (the mean power of its quietest millisecond of the last
+// two seconds); -inf before the first millisecond. Not safe to call concurrently with Push.
+func (d *Demod) NoiseDB() float64 { return 10 * math.Log10(d.floor) }
 
 // The search gate: a window whose mean power is under gateFactor times the floor holds no burst that could be read.
 const (
@@ -319,16 +351,22 @@ func (d *Demod) burst(t int, w float64) (used, need int) {
 		}
 	}
 	data, n, ok := l.decode(rx)
+	level, offset := 10*math.Log10(power/uwLen+1e-20), w*SymbolRate/(2*math.Pi)
 	if !ok {
 		d.cnt.BadBlocks++
+		if start := d.base + int64(t); d.lost != nil && start >= d.lostEnd {
+			d.lostEnd = d.base + int64(t+sym*sps)
+			d.lost(Lost{Reason: "rs", Start: d.base + int64(t), End: d.base + int64(t+sym*sps), LevelDB: level, OffsetHz: offset})
+		}
 		return 0, 0
 	}
 	d.cnt.Bursts++
 	d.out(Burst{
 		Data: data, Bits: length, Corrected: fixed + n,
-		LevelDB:  10 * math.Log10(power/uwLen+1e-20),
-		OffsetHz: w * SymbolRate / (2 * math.Pi),
+		LevelDB:  level,
+		OffsetHz: offset,
 		Start:    d.base + int64(t),
+		End:      d.base + int64(t+sym*sps),
 	})
 	return sym * sps, 0
 }

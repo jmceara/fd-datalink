@@ -165,6 +165,9 @@ type Input struct {
 	hdem *hfdlphy.Demod // HFDL channel (dem is nil)
 	hdec *hfdl.Decoder
 	hst  hfdlCounters
+	// ring keeps the latest input of an HFDL channel while the failed-frame capture wants HFDL (feeding goroutine).
+	ring *iqRing
+	q    quality
 
 	mu      sync.Mutex
 	t0      time.Time // time of sample 0 since the last Reset
@@ -186,12 +189,14 @@ type Input struct {
 // Input registers a channel and returns its entry. A second call with the same ID returns an error.
 func (e *Engine) Input(info ChannelInfo) (*Input, error) {
 	in := &Input{e: e, info: info}
+	in.q.init(info.Mode)
 	switch info.Mode {
 	case message.ModeVDL2:
 		if info.SampleRate != vdl2phy.Rate {
 			return nil, fmt.Errorf("engine: a VDL mode 2 channel needs %d samples/s, not %.0f", vdl2phy.Rate, info.SampleRate)
 		}
 		in.vdem, in.vdec = vdl2phy.New(in.onBurst), vdl2.NewDecoder()
+		in.vdem.SetLost(in.onVDL2Lost)
 	case message.ModeHFDL:
 		if info.SampleRate != hfdlphy.InputRate {
 			return nil, fmt.Errorf("engine: an HFDL channel needs %d samples/s, not %.0f", hfdlphy.InputRate, info.SampleRate)
@@ -242,6 +247,7 @@ func (in *Input) IQ(src []complex64, at time.Time) {
 	}
 	in.retap()
 	in.dem.ProcessIQ(src)
+	in.noteACARSFails()
 }
 
 // Audio feeds AM-demodulated audio at the channel's sample rate.
@@ -253,6 +259,7 @@ func (in *Input) Audio(src []float32, at time.Time) {
 	}
 	in.retap()
 	in.dem.ProcessAudio(src)
+	in.noteACARSFails()
 }
 
 // maxStreamLag is how far behind the clock of the blocks the count of samples may fall before the samples in
@@ -297,6 +304,13 @@ func (in *Input) onBurst(b vdl2phy.Burst) {
 	in.mu.Lock()
 	t := in.t0.Add(time.Duration(float64(b.Start) / in.info.SampleRate * float64(time.Second)))
 	in.mu.Unlock()
+	snr := b.LevelDB - in.vdem.NoiseDB()
+	if bad > 0 {
+		in.q.failed(in.e.cfg.Now(), 1)
+		in.captureVDL2("fcs", t, b.Start, b.End, b.LevelDB, snr, b.OffsetHz)
+	} else if len(frames) > 0 {
+		in.q.note(in.e.cfg.Now(), b.Corrected > 0, snr, true)
+	}
 	meta := message.Meta{Time: t, FreqHz: float64(in.info.FreqHz), Channel: in.info.Number}
 	if in.info.Station != "" {
 		meta.Origin, meta.Station = message.OriginRemote, in.info.Station
@@ -419,6 +433,7 @@ func (in *Input) onFrame(f *phy.Frame) {
 	if in.info.Station != "" {
 		meta.Origin, meta.Station = message.OriginRemote, in.info.Station
 	}
+	in.q.note(in.e.cfg.Now(), f.Corrected > 0, f.LevelDB, true)
 	m := message.FromFrame(f, meta)
 	in.e.frames.Add(1)
 	in.e.Ingest(m)

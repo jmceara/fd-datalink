@@ -182,7 +182,9 @@ carrier frequency error in Hz and ppm, and the blocks whose check did not close,
 
 For a collection kept with nobody watching, `diagnostics.failed_iq` writes the samples of every transmission that
 failed its check (ACARS, VDL mode 2 and HFDL) to disk, within a size and age limit: see
-[Capturing the transmissions that fail](docs/en/failed-iq.md).
+[Capturing the transmissions that fail](docs/en/failed-iq.md). Every channel also counts, over the last hour, what it
+decoded, what failed and what needed a correction, with the decoded ones by SNR or level
+(`GET /api/channels/{id}/quality`, from memory, always on).
 
 The Statistics page keeps counters that never expire: messages (from and to aircraft, positions, alerts), distinct
 aircraft, flights and ground stations, messages per mode (VHF ACARS, VDL2, HFDL), decoding quality (correct CRC,

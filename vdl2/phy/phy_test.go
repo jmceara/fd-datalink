@@ -125,3 +125,52 @@ func TestDemodWeakBurstAfterNoise(t *testing.T) {
 		t.Error("no noise floor")
 	}
 }
+
+// A burst whose header checks and whose data cannot be corrected is reported lost once, with its samples still held.
+func TestDemodReportsALostBurst(t *testing.T) {
+	r := rand.New(rand.NewSource(3))
+	data := make([]byte, 249)
+	r.Read(data)
+	x := transmit(data, 0)
+	// garble the data after the header: far more octets than Reed-Solomon corrects
+	from := 500 + (uwLen+headerBits/3+40)*sps
+	for i := from; i < from+300*sps; i++ {
+		x[i] = complex64(0.3 * cmplx.Rect(1, r.Float64()*2*math.Pi))
+	}
+	var got []Burst
+	var lost []Lost
+	var iq []complex64
+	var d *Demod
+	d = New(func(b Burst) { got = append(got, b) })
+	d.SetLost(func(l Lost) {
+		lost = append(lost, l)
+		iq = d.IQ(l.Start, l.End)
+	})
+	for i := 0; i < len(x); i += 777 {
+		d.Push(x[i:min(i+777, len(x))])
+	}
+	d.Push(make([]complex64, 4000))
+	if len(got) != 0 || len(lost) != 1 || lost[0].Reason != "rs" || d.Counters().BadBlocks == 0 {
+		t.Fatalf("%d bursts, lost %+v, %+v", len(got), lost, d.Counters())
+	}
+	l := lost[0]
+	if l.Start < 400 || l.Start > 600 || l.End <= l.Start || int64(len(iq)) != l.End-l.Start {
+		t.Fatalf("%+v, %d samples", l, len(iq))
+	}
+	d.Push(make([]complex64, 4*keep))
+	if d.IQ(0, 10) != nil {
+		t.Error("samples long gone are still returned")
+	}
+}
+
+func TestDemodBurstEnd(t *testing.T) {
+	data := make([]byte, 50)
+	x := transmit(data, 0)
+	var got []Burst
+	d := New(func(b Burst) { got = append(got, b) })
+	d.Push(x)
+	d.Push(make([]complex64, 4000))
+	if len(got) != 1 || got[0].End <= got[0].Start || got[0].End > int64(len(x)) {
+		t.Fatalf("%+v", got)
+	}
+}

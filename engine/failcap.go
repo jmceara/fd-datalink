@@ -73,7 +73,7 @@ type FailedFrame struct {
 	CenterHz int64
 	Rate     float64
 	Time     time.Time
-	// Reason names the check that failed: crc, parity (ACARS), header, rs, fcs (VDL mode 2), fcs (HFDL).
+	// Reason names the check that failed: crc, parity (ACARS), rs, fcs (VDL mode 2), fcs (HFDL).
 	Reason string
 	// LevelDB is the signal level in dB of full scale, SNRdB its ratio to the noise floor; valid when Has… is set.
 	LevelDB, SNRdB   float64
@@ -381,18 +381,9 @@ func (f *FailCap) writeFile(fr *FailedFrame) (string, int64, error) {
 	if !fr.HasLevel && len(fr.IQ) > 0 {
 		fr.LevelDB, fr.HasLevel = 10*math.Log10(power/float64(len(fr.IQ))+1e-20), true
 	}
-	if fr.HasLevel {
-		v := round1(fr.LevelDB)
-		ext.LevelDB = &v
-	}
-	if fr.HasSNR {
-		v := round1(fr.SNRdB)
-		ext.SNRdB = &v
-	}
-	if fr.HasFreq {
-		v := round1(fr.FreqErrorHz)
-		ext.FreqErrorHz = &v
-	}
+	ext.LevelDB = finite(fr.LevelDB, fr.HasLevel)
+	ext.SNRdB = finite(fr.SNRdB, fr.HasSNR)
+	ext.FreqErrorHz = finite(fr.FreqErrorHz, fr.HasFreq)
 	if err := writeJSONFile(iqfile.SidecarPath(path), ext); err != nil {
 		_ = os.Remove(path)
 		_ = os.Remove(iqfile.SidecarPath(path))
@@ -401,7 +392,14 @@ func (f *FailCap) writeFile(fr *FailedFrame) (string, int64, error) {
 	return path, int64(len(raw)), nil
 }
 
-func round1(v float64) float64 { return math.Round(v*10) / 10 }
+// finite is v rounded to a tenth, or nil when it is not known or not a finite number (a noise floor of silence).
+func finite(v float64, known bool) *float64 {
+	if !known || math.IsNaN(v) || math.IsInf(v, 0) {
+		return nil
+	}
+	v = math.Round(v*10) / 10
+	return &v
+}
 
 // writeJSONFile writes v atomically (temporary file and rename).
 func writeJSONFile(path string, v any) error {

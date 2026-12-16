@@ -45,8 +45,27 @@ kept only in memory has no folder, and the option does nothing there.
 Each capture is two files with the same base name, `<time>_<mode>_<reason>_<channel>`:
 
 - `.cf32`: the samples, interleaved little-endian float32 I and Q, at the channel's own rate (ACARS: the channel
-  rate, usually 12 kS/s; VDL mode 2: 105 kS/s; HFDL: 12 kS/s centred on the carrier).
+  rate, usually 12 kS/s; VDL mode 2: 105 kS/s, the burst and 2 ms around it; HFDL: 12 kS/s centred on the carrier,
+  the burst and 0.5 s around it).
 - `.json`: the sidecar of the fd-sdr `iqfile` format (`center_hz`, `rate`, `format`, `captured_at`, `samples`), so the
   file replays through the `iqfile` driver as it is, plus `mode`, `channel`, `freq_hz` (the listed frequency),
-  `reason` (`crc`, `parity`, `header`, `rs`, `fcs`), `level_db`, `snr_db` and `freq_error_hz` when known, and `text`
+  `reason` (ACARS `crc` or `parity`; VDL mode 2 `rs` or `fcs`; HFDL `fcs`), `level_db`, `snr_db` and `freq_error_hz` when known, and `text`
   (what was read, unverified, for ACARS).
+
+## Channel quality
+
+Independently of the capture, every channel counts, over the last hour, the transmissions that passed their check,
+those that failed it and those read only thanks to a correction (ACARS bits flipped, VDL mode 2 header bits or
+Reed-Solomon octets fixed, HFDL chips the Viterbi decoder corrected), with a histogram of the decoded ones by SNR (VDL
+mode 2, HFDL: dB over the channel's noise floor) or by level (ACARS: dB of full scale; its demodulator keeps no noise
+floor). It costs a few counters per transmission and answers from memory:
+
+`GET /api/channels/{id}/quality`
+
+```json
+{"running": true, "window_s": 3600, "decoded": 412, "failed": 37, "corrected": 58, "fail_ratio": 0.0824,
+ "kind": "snr", "hist": [{"from_db": 0, "count": 3}, {"from_db": 3, "count": 25}, ...]}
+```
+
+`hist` has 11 bins: SNR from 0 dB in steps of 3, level from -60 dB in steps of 6; the first bin also holds everything
+below it, the last everything above.

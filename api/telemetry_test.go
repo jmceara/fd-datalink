@@ -90,3 +90,25 @@ type frameList struct {
 	Running bool          `json:"running"`
 	Frames  []frameAnswer `json:"frames"`
 }
+
+func TestChannelQuality_FromMemory(t *testing.T) {
+	h, e, ck := live(t, 0, nil)
+	if a, code := get[qualityAnswer](t, h, "/api/channels/nope/quality"); code != http.StatusOK || a.Running || a.Hist == nil || a.WindowSeconds != 3600 {
+		t.Fatalf("%d %+v", code, a)
+	}
+	in, err := e.Input(engine.ChannelInfo{ID: "ch-131550", FreqHz: 131550000, SampleRate: 12000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	block := siggen.Block{Mode: '2', Addr: ".N123AB", Ack: 0x15, Label: "H1", BlockID: '3', Text: "M01AXYZ123/HELLO"}
+	in.IQ(siggen.Baseband(block, siggen.Params{Rate: 12000, SNRdB: 35, Lead: 3000, Tail: 3000, Seed: 1}), ck.now())
+	a, _ := get[qualityAnswer](t, h, "/api/channels/ch-131550/quality")
+	if !a.Running || a.Decoded != 1 || a.Failed != 0 || a.Kind != "level" || len(a.Hist) != 11 {
+		t.Fatalf("%+v", a)
+	}
+	// asking for the quality does not turn the eye diagram on
+	in.IQ(siggen.Baseband(block, siggen.Params{Rate: 12000, SNRdB: 35, Lead: 3000, Tail: 3000, Seed: 2}), ck.now())
+	if tel, _ := e.Telemetry("ch-131550"); tel.Eye != nil || tel.Quality.Decoded != 2 {
+		t.Fatalf("eye %v, quality %+v", tel.Eye, tel.Quality)
+	}
+}

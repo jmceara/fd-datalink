@@ -59,6 +59,7 @@ func (in *Input) newHFDL() {
 
 // hfdlIQ feeds one block of an HFDL channel.
 func (in *Input) hfdlIQ(src []complex64) {
+	in.keepHFDL(in.hst.samples.Load(), src) // before Push: a burst it completes is cut from the ring at once
 	in.hst.samples.Add(uint64(len(src)))
 	in.hdem.Push(src)
 	in.hst.noise.Store(floatBits(in.hdem.NoiseDB()))
@@ -76,6 +77,12 @@ func (in *Input) onHFDLBurst(b hfdlphy.Burst) {
 		meta.Origin, meta.Station = message.OriginRemote, in.info.Station
 	}
 	dd := in.hdec.Decode(b.Data, meta)
+	if hfdlOK(dd) {
+		in.q.note(in.e.cfg.Now(), b.Errors > 0, b.SNRdB, true)
+	} else {
+		in.q.failed(in.e.cfg.Now(), 1)
+		in.captureHFDL(t, b.Start, b.End, b.SignalDB, b.SNRdB, b.OffsetHz)
+	}
 	in.noteHFDL(dd, t, b)
 	if gs, ok := dd.Station(); ok && dd.Uplink() && dd.Err == nil {
 		in.e.noteHFDLStation(gs, dd.Table, float64(in.info.FreqHz)/1e6, t)

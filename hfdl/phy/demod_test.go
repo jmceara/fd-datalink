@@ -253,3 +253,24 @@ func BenchmarkDemodBurst(b *testing.B) {
 		d.Push(x)
 	}
 }
+
+// Start and End of a burst bound its samples at the input rate.
+func TestBurstEnd(t *testing.T) {
+	m := phy.Mode{BitRate: 1800}
+	x, err := siggen.HFDL(payload(m, 5), m, siggen.HFDLParams{Rate: phy.InputRate, SNRdB: 30, Lead: lead, Tail: 6000, Seed: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []phy.Burst
+	d := phy.New(func(b phy.Burst) { got = append(got, b) })
+	d.Push(x)
+	d.Push(make([]complex64, 8000))
+	if len(got) != 1 {
+		t.Fatalf("%d bursts", len(got))
+	}
+	b := got[0]
+	// the burst ends where the tail of silence begins; it starts after the lead and the pre-key
+	if end := int64(len(x) - 6000); b.Start <= lead || math.Abs(float64(b.End-end)) > 400 {
+		t.Fatalf("start %d end %d, signal from %d to %d", b.Start, b.End, lead, end)
+	}
+}

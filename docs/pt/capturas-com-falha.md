@@ -46,8 +46,27 @@ mantida só em memória não tem pasta, e a opção não faz nada nesse caso.
 Cada captura são dois arquivos com o mesmo nome-base, `<hora>_<modo>_<motivo>_<canal>`:
 
 - `.cf32`: as amostras, I e Q intercalados em float32 little-endian, na taxa do próprio canal (ACARS: a taxa do
-  canal, em geral 12 kS/s; VDL modo 2: 105 kS/s; HFDL: 12 kS/s centrado na portadora).
+  canal, em geral 12 kS/s; VDL modo 2: 105 kS/s, a rajada e 2 ms em volta; HFDL: 12 kS/s centrado na portadora, a
+  rajada e 0,5 s em volta).
 - `.json`: o sidecar do formato `iqfile` do fd-sdr (`center_hz`, `rate`, `format`, `captured_at`, `samples`), para o
   arquivo tocar pelo driver `iqfile` como está, mais `mode`, `channel`, `freq_hz` (a frequência listada), `reason`
-  (`crc`, `parity`, `header`, `rs`, `fcs`), `level_db`, `snr_db` e `freq_error_hz` quando conhecidos, e `text` (o
+  (ACARS `crc` ou `parity`; VDL modo 2 `rs` ou `fcs`; HFDL `fcs`), `level_db`, `snr_db` e `freq_error_hz` quando conhecidos, e `text` (o
   que foi lido, sem verificação, no ACARS).
+
+## Qualidade por canal
+
+Independente da captura, cada canal conta, na última hora, as transmissões que passaram na verificação, as que
+falharam e as que só foram lidas graças a uma correção (bits invertidos no ACARS, bits do cabeçalho ou octetos do
+Reed-Solomon no VDL modo 2, chips corrigidos pelo Viterbi no HFDL), com um histograma das decodificadas por SNR (VDL
+modo 2, HFDL: dB acima do piso de ruído do canal) ou por nível (ACARS: dB do fundo de escala; o demodulador não
+mantém piso de ruído). Custa alguns contadores por transmissão e responde da memória:
+
+`GET /api/channels/{id}/quality`
+
+```json
+{"running": true, "window_s": 3600, "decoded": 412, "failed": 37, "corrected": 58, "fail_ratio": 0.0824,
+ "kind": "snr", "hist": [{"from_db": 0, "count": 3}, {"from_db": 3, "count": 25}, ...]}
+```
+
+`hist` tem 11 faixas: SNR a partir de 0 dB de 3 em 3, nível a partir de -60 dB de 6 em 6; a primeira faixa também
+guarda tudo abaixo dela, a última tudo acima.

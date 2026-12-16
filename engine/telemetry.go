@@ -40,6 +40,8 @@ type Telemetry struct {
 	Lost       []LostBlock  // newest first; IQ is left out, see LostIQ
 	// Frames are the latest AVLC frames of a VDL mode 2 channel, newest first.
 	Frames []VDL2Frame
+	// Quality is how well the channel decoded over the last hour (always counted, see Engine.Quality).
+	Quality Quality
 }
 
 // MaxFrames is how many recent frames a VDL mode 2 channel keeps.
@@ -165,7 +167,7 @@ func (e *Engine) Telemetry(id string) (Telemetry, bool) {
 		return Telemetry{}, false
 	}
 	in.tel.until.Store(e.cfg.Now().Add(TelemetryLease).UnixNano())
-	out := Telemetry{FreqHz: in.info.FreqHz, SampleRate: in.info.SampleRate}
+	out := Telemetry{FreqHz: in.info.FreqHz, SampleRate: in.info.SampleRate, Quality: in.q.read(e.cfg.Now())}
 	in.tel.mu.Lock()
 	defer in.tel.mu.Unlock()
 	out.Eye = in.tel.eye // written whole, never changed: safe to share

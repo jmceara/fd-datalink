@@ -101,8 +101,8 @@ type Burst struct {
 	Data []byte
 	Bits int
 	// Start is the index, in samples at InputRate since the first Push, of the first symbol of the preamble (the
-	// delay of the demodulator's own filters taken out).
-	Start int64
+	// delay of the demodulator's own filters taken out); End is one past the last symbol, counted the same way.
+	Start, End int64
 	// OffsetHz is the carrier error: the PSK carrier sits CarrierHz + OffsetHz above the channel frequency.
 	OffsetHz float64
 	// SignalDB is the mean power over the preamble and NoiseDB the channel's noise floor before the burst, both in dB
@@ -481,6 +481,7 @@ func (d *Demod) decode(p pending, sp spec, nsym int) Burst {
 	b := Burst{
 		Mode:     sp.Mode,
 		Start:    int64(math.Round(float64(d.base+int64(p.t))*InputRate/rate - d.lag)),
+		End:      int64(math.Round(float64(d.base+int64(p.t+sps*nsym))*InputRate/rate - d.lag)),
 		OffsetHz: p.w * SymbolRate / (2 * math.Pi),
 		SignalDB: 10 * math.Log10(power+1e-30), NoiseDB: 10 * math.Log10(d.floor+1e-30),
 	}

@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strconv"
 	"time"
+
+	"github.com/jmceara/fd-datalink/engine"
 )
 
 // The channel telemetry of the advanced mode: eye diagram, carrier offset and lost blocks. Asking for it turns it on
@@ -17,6 +19,40 @@ func (h *handler) telemetryRoutes() {
 	h.mux.HandleFunc("GET /api/channels/{id}/lost", h.channelLost)
 	h.mux.HandleFunc("GET /api/channels/{id}/lost/{n}", h.channelLostIQ)
 	h.mux.HandleFunc("GET /api/channels/{id}/frames", h.channelFrames)
+	h.mux.HandleFunc("GET /api/channels/{id}/quality", h.channelQuality)
+}
+
+type qualityBin struct {
+	FromDB float64 `json:"from_db"`
+	Count  uint64  `json:"count"`
+}
+
+type qualityAnswer struct {
+	Running       bool         `json:"running"`
+	WindowSeconds int          `json:"window_s"`
+	Decoded       uint64       `json:"decoded"`
+	Failed        uint64       `json:"failed"`
+	Corrected     uint64       `json:"corrected"`
+	FailRatio     float64      `json:"fail_ratio"`
+	Kind          string       `json:"kind"` // snr or level
+	Hist          []qualityBin `json:"hist"`
+}
+
+// channelQuality reports how well a channel decoded over the last hour: transmissions decoded, failed and corrected,
+// and the decoded ones by SNR (VDL mode 2, HFDL) or level (ACARS). From memory; it does not turn the telemetry on.
+func (h *handler) channelQuality(w http.ResponseWriter, r *http.Request) {
+	out := qualityAnswer{WindowSeconds: int(engine.QualityWindow / time.Second), Hist: []qualityBin{}}
+	if h.o.Engine != nil {
+		if q, ok := h.o.Engine.Quality(r.PathValue("id")); ok {
+			out.Running = true
+			out.Decoded, out.Failed, out.Corrected, out.Kind = q.Decoded, q.Failed, q.Corrected, q.Kind
+			out.FailRatio = round(q.FailRatio, 4)
+			for _, b := range q.Hist {
+				out.Hist = append(out.Hist, qualityBin{FromDB: b.FromDB, Count: b.Count})
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 type eyeAnswer struct {
