@@ -227,6 +227,7 @@ func New(o Options) http.Handler {
 	h.mux.HandleFunc("GET /api/remotes/directory", h.directory)
 	h.hfdlRoutes()
 	h.countersRoutes()
+	h.coverageRoutes()
 	return h
 }
 

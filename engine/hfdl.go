@@ -87,6 +87,11 @@ func (in *Input) onHFDLBurst(b hfdlphy.Burst) {
 	if gs, ok := dd.Station(); ok && dd.Uplink() && dd.Err == nil {
 		in.e.noteHFDLStation(gs, dd.Table, float64(in.info.FreqHz)/1e6, t)
 	}
+	if cv := in.e.cfg.Coverage; cv != nil && dd.Err == nil {
+		if gs, ok := dd.Station(); ok {
+			cv.NoteHFDL(gs, hfdl.StationName(dd.Table, gs), float64(in.info.FreqHz), dd.SPDU != nil, b.SNRdB, t)
+		}
+	}
 	for _, m := range dd.Messages(meta) {
 		m.LevelDB = b.SignalDB
 		in.e.frames.Add(1)

@@ -21,6 +21,9 @@ import (
 // bandsFile is where the band planner keeps what it learnt, next to the configuration file.
 const bandsFile = "hfdl-bands.json"
 
+// coverageFile is where the propagation and reach aggregators keep their memory, next to the configuration file.
+const coverageFile = "coverage.json"
+
 // hfdlParts is the HFDL state of a receiver: the system table (kept in a file), the aircraft identifiers and the
 // band planner of the HF receivers.
 type hfdlParts struct {

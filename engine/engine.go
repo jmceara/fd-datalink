@@ -82,7 +82,12 @@ type Config struct {
 	Counters *counters.Counter
 	// FailCap, when set, writes the samples of the transmissions that failed their check to disk (see FailCap).
 	FailCap *FailCap
+	// Coverage, when set, aggregates HFDL propagation and VHF reach (see Coverage).
+	Coverage *Coverage
 }
+
+// Coverage returns the propagation and reach aggregator (nil when none).
+func (e *Engine) Coverage() *Coverage { return e.cfg.Coverage }
 
 // FailCap returns the failed-frame capture (nil when none).
 func (e *Engine) FailCap() *FailCap { return e.cfg.FailCap }

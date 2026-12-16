@@ -108,6 +108,7 @@ type Receiver struct {
 	cnt   *counters.Counter
 	// fail writes the samples of the failed transmissions (nil when the configuration lives only in memory).
 	fail *engine.FailCap
+	cov  *engine.Coverage
 	// cntDB is the database of the counters when the message database cannot hold them (closed by Close).
 	cntDB store.Backend
 
@@ -170,10 +171,11 @@ func New(o Options) (*Receiver, error) {
 	cur := func() *config.Config { return r.cfg.Current() }
 	r.hf = newHFDLParts(cur(), r.cfg.Path(), o.Logf)
 	r.fail = newFailCap(r.cfg.Path(), o)
+	r.cov = engine.NewCoverage(beside(r.cfg.Path(), coverageFile), o.Now)
 	r.eng, err = engine.New(engine.Config{Store: st, Now: o.Now, Logf: o.Logf, HFDLTable: r.hf.table, HFDLCache: r.hf.cache,
 		Alerts:    func() config.Alerts { return cur().Alerts },
 		Retention: func() config.Retention { return cur().Retention },
-		Counters:  r.cnt, FailCap: r.fail})
+		Counters:  r.cnt, FailCap: r.fail, Coverage: r.cov})
 	if err != nil {
 		st.Close()
 		r.closeCounters()
@@ -392,6 +394,9 @@ func (r *Receiver) follow(ctx context.Context) {
 		if err := r.hf.bands.save(r.o.Now(), true); err != nil {
 			r.o.Logf("hfdl: saving the band planner: %v", err)
 		}
+		if err := r.cov.Save(r.o.Now(), true); err != nil {
+			r.o.Logf("coverage: saving: %v", err)
+		}
 		r.air.close()
 	}()
 	var lastOut [32]byte
@@ -410,6 +415,9 @@ func (r *Receiver) follow(ctx context.Context) {
 		r.syncRemotes(ctx, c, remotes)
 		if err := r.hf.bands.save(r.o.Now(), false); err != nil {
 			r.o.Logf("hfdl: saving the band planner: %v", err)
+		}
+		if err := r.cov.Save(r.o.Now(), false); err != nil {
+			r.o.Logf("coverage: saving: %v", err)
 		}
 		select {
 		case <-ctx.Done():
