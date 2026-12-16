@@ -181,7 +181,7 @@ carrier frequency error in Hz and ppm, and the blocks whose check did not close,
 `/lost/{n}`); decoding is the same with it on or off.
 
 For a collection kept with nobody watching, `diagnostics.failed_iq` writes the samples of every transmission that
-failed its check (ACARS, VDL mode 2 and HFDL) to disk, within a size and age limit: see
+failed its check (ACARS, VDL mode 2 and HFDL) to disk, within a size and age limit, downloadable one by one or as a zip (`GET /api/failed-iq`, `/api/failed-iq.zip`): see
 [Capturing the transmissions that fail](docs/en/failed-iq.md). Every channel also counts, over the last hour, what it
 decoded, what failed and what needed a correction, with the decoded ones by SNR or level
 (`GET /api/channels/{id}/quality`, from memory, always on).

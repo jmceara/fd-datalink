@@ -185,7 +185,7 @@ erro de frequência da portadora em Hz e ppm, e os blocos que não fecharam a ve
 `/lost/{n}`); a decodificação é a mesma com ou sem.
 
 Para uma coleção juntada sem ninguém olhando, `diagnostics.failed_iq` grava em disco as amostras de cada transmissão
-que falhou na verificação (ACARS, VDL modo 2 e HFDL), dentro de um limite de tamanho e de idade: veja
+que falhou na verificação (ACARS, VDL modo 2 e HFDL), dentro de um limite de tamanho e de idade, baixáveis uma a uma ou em zip (`GET /api/failed-iq`, `/api/failed-iq.zip`): veja
 [Captura das transmissões que falham](docs/pt/capturas-com-falha.md). Cada canal também conta, na última hora, o que
 decodificou, o que falhou e o que precisou de correção, com as decodificadas por SNR ou nível
 (`GET /api/channels/{id}/quality`, da memória, sempre ligado).

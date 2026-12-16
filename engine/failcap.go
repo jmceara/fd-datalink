@@ -317,10 +317,15 @@ func (f *FailCap) write(fr *FailedFrame) {
 	}
 }
 
-// failName is the base name of a capture: time first (names sort by time), then the mode and the reason, then the
-// channel (which may hold underscores).
-func failName(fr *FailedFrame) string {
-	return fr.Time.UTC().Format(failTimeLayout) + "_" + fr.Mode.String() + "_" + safeName(fr.Reason) + "_" + safeName(fr.Channel)
+// failName is the base name of a capture: time first (names sort by time), then the mode and the reason (with
+// ".n" when another capture of the same channel took the name in the same millisecond), then the channel (which may
+// hold underscores).
+func failName(fr *FailedFrame, n int) string {
+	reason := strings.ReplaceAll(safeName(fr.Reason), "_", "-")
+	if n > 0 {
+		reason += fmt.Sprintf(".%d", n)
+	}
+	return fr.Time.UTC().Format(failTimeLayout) + "_" + fr.Mode.String() + "_" + reason + "_" + safeName(fr.Channel)
 }
 
 const failTimeLayout = "20060102T150405.000Z"
@@ -349,13 +354,12 @@ func (f *FailCap) writeFile(fr *FailedFrame) (string, int64, error) {
 	if err := os.MkdirAll(day, 0o755); err != nil {
 		return "", 0, err
 	}
-	base := filepath.Join(day, failName(fr))
-	path := base + failCapExt
+	path := filepath.Join(day, failName(fr, 0)+failCapExt)
 	for i := 1; i < 100; i++ {
 		if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
 			break
 		}
-		path = fmt.Sprintf("%s-%d%s", base, i, failCapExt)
+		path = filepath.Join(day, failName(fr, i)+failCapExt)
 	}
 	raw := make([]byte, 8*len(fr.IQ))
 	var power float64

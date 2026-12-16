@@ -53,6 +53,26 @@ Cada captura são dois arquivos com o mesmo nome-base, `<hora>_<modo>_<motivo>_<
   (ACARS `crc` ou `parity`; VDL modo 2 `rs` ou `fcs`; HFDL `fcs`), `level_db`, `snr_db` e `freq_error_hz` quando conhecidos, e `text` (o
   que foi lido, sem verificação, no ACARS).
 
+## API
+
+Nada disto é consultado periodicamente; o operador pede.
+
+| Pedido | |
+|---|---|
+| `GET /api/failed-iq?mode=&channel=&from=&to=&offset=&limit=` | as capturas, mais novas primeiro: `items` (`path`, `time`, `mode`, `reason`, `channel`, `bytes`), `total`, `offset`, `limit` (padrão 100, no máximo 1000) e `stats` (`enabled`, `files`, `bytes`, `kept_bytes`, `dropped`, `skipped`, `disk_low`). `from` e `to` são horas RFC 3339, `to` excluído. |
+| `GET /api/failed-iq/file?path=` | uma captura (`path` da lista) ou o sidecar dela (o mesmo caminho com `.json`); qualquer outro caminho é recusado. |
+| `GET /api/failed-iq.zip?mode=&channel=&from=&to=` | as capturas que os filtros escolhem, cada uma com o sidecar, num zip escrito enquanto é enviado. |
+| `DELETE /api/failed-iq` com `{"confirm": true}` | apaga todas as capturas; responde `{"removed": n}`. |
+
+Respondem 404 quando o receptor não guarda capturas (configuração só em memória, ou um host que não as oferece).
+
+## Reproduzir as capturas
+
+`engine.ReadFailedSidecar` e `engine.ReplayCapture` passam uma captura de novo por este decodificador, num canal só
+dela, e dizem quantas transmissões passaram e falharam na verificação e quantas mensagens saíram. Uma bancada feita com
+elas diz, para cada captura de uma pasta ou de um zip, se agora decodifica, se ainda falha ou se nem sincroniza mais:
+é assim que uma mudança no decodificador é medida contra os casos que falharam em campo.
+
 ## Qualidade por canal
 
 Independente da captura, cada canal conta, na última hora, as transmissões que passaram na verificação, as que
