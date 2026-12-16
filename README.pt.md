@@ -184,6 +184,10 @@ erro de frequência da portadora em Hz e ppm, e os blocos que não fecharam a ve
 (cf32, 12 kHz). O demodulador só registra isso enquanto a página pede (`GET /api/channels/{id}/eye`, `/lost` e
 `/lost/{n}`); a decodificação é a mesma com ou sem.
 
+Para uma coleção juntada sem ninguém olhando, `diagnostics.failed_iq` grava em disco as amostras de cada transmissão
+que falhou na verificação (ACARS, VDL modo 2 e HFDL), dentro de um limite de tamanho e de idade: veja
+[Captura das transmissões que falham](docs/pt/capturas-com-falha.md).
+
 A tela Estatísticas guarda contadores que nunca expiram: mensagens (da aeronave e para a aeronave, posições,
 alertas), aeronaves, voos e estações de solo distintos, mensagens por modo (VHF ACARS, VDL2, HFDL), qualidade da
 decodificação (CRC correto, salvas pela correção, perdidas, duplicadas descartadas), labels e códigos de companhia
@@ -452,6 +456,7 @@ a interface avisa em vermelho enquanto durar. Sem isso o dongle fica na faixa co
 |---|---|
 | [Compilação e testes](docs/pt/compilacao.md) | plataformas, testes, número de versão |
 | [Capturas de tela](docs/pt/screenshots.md) | a interface, aba por aba |
+| [Captura das transmissões que falham](docs/pt/capturas-com-falha.md) | amostras dos quadros com falha em disco, para o corpus do decodificador |
 | [Como contribuir](CONTRIBUTING.pt.md) | padrões de código |
 
 ## Agradecimentos

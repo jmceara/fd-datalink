@@ -40,9 +40,11 @@ type Config struct {
 	Retention  Retention `json:"retention"`
 	Alerts     Alerts    `json:"alerts"`
 	HFDL       HFDL      `json:"hfdl,omitzero"`
-	Display    Display   `json:"display,omitzero"`
-	Map        Map       `json:"map,omitzero"`
-	Web        Web       `json:"web"`
+	// Diagnostics are aids for finding out why messages are missed (off by default).
+	Diagnostics Diagnostics `json:"diagnostics,omitzero"`
+	Display     Display     `json:"display,omitzero"`
+	Map         Map         `json:"map,omitzero"`
+	Web         Web         `json:"web"`
 }
 
 // Map chooses the background of the map page. Source is "" (automatic: OpenStreetMap standalone, the host map when

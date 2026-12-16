@@ -78,6 +78,7 @@ func (c *Config) Validate() error {
 	c.validateOutputs(add)
 	c.validateRemotes(add)
 	c.validateHFDL(add)
+	c.validateDiagnostics(add)
 	c.validateStorage(add)
 	validateDays(add, "retention.messages_days", c.Retention.MessagesDays)
 	validateDays(add, "retention.alerts_days", c.Retention.AlertsDays)

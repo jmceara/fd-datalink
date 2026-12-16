@@ -180,6 +180,10 @@ carrier frequency error in Hz and ppm, and the blocks whose check did not close,
 12 kHz). The demodulator records this only while the page asks for it (`GET /api/channels/{id}/eye`, `/lost` and
 `/lost/{n}`); decoding is the same with it on or off.
 
+For a collection kept with nobody watching, `diagnostics.failed_iq` writes the samples of every transmission that
+failed its check (ACARS, VDL mode 2 and HFDL) to disk, within a size and age limit: see
+[Capturing the transmissions that fail](docs/en/failed-iq.md).
+
 The Statistics page keeps counters that never expire: messages (from and to aircraft, positions, alerts), distinct
 aircraft, flights and ground stations, messages per mode (VHF ACARS, VDL2, HFDL), decoding quality (correct CRC,
 saved by correction, lost, duplicates dropped), labels and airline codes. They live in tables of their own in the
@@ -446,6 +450,7 @@ interface says so in red while it lasts. Without it the dongle stays on the band
 |---|---|
 | [Building and testing](docs/en/building.md) | platforms, tests, version number |
 | [Screenshots](docs/en/screenshots.md) | the interface, tab by tab |
+| [Capturing the transmissions that fail](docs/en/failed-iq.md) | samples of the failed frames on disk, for the decoder's corpus |
 | [Contributing](CONTRIBUTING.md) | coding standards |
 
 ## Acknowledgements

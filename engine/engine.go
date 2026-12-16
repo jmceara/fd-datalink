@@ -80,7 +80,12 @@ type Config struct {
 	HFDLCache *hfdl.Cache
 	// Counters, when set, keeps the statistics counters of every message, ground station and channel.
 	Counters *counters.Counter
+	// FailCap, when set, writes the samples of the transmissions that failed their check to disk (see FailCap).
+	FailCap *FailCap
 }
+
+// FailCap returns the failed-frame capture (nil when none).
+func (e *Engine) FailCap() *FailCap { return e.cfg.FailCap }
 
 // Engine is the receive pipeline. It is safe for concurrent use.
 type Engine struct {

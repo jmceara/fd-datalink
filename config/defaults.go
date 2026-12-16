@@ -121,6 +121,7 @@ func (c *Config) Clone() *Config {
 	n.Remotes = slices.Clone(c.Remotes)
 	n.Alerts.Watched = slices.Clone(c.Alerts.Watched)
 	n.Alerts.Words = slices.Clone(c.Alerts.Words)
+	n.Diagnostics = c.Diagnostics.clone()
 	d := &n.Display
 	d.SpectrumTopDB, d.SpectrumRangeDB = clonePtr(d.SpectrumTopDB), clonePtr(d.SpectrumRangeDB)
 	d.WaterfallMinDB, d.WaterfallMaxDB = clonePtr(d.WaterfallMinDB), clonePtr(d.WaterfallMaxDB)

@@ -106,6 +106,8 @@ type Receiver struct {
 	hf    *hfdlParts
 	air   *aircraftData
 	cnt   *counters.Counter
+	// fail writes the samples of the failed transmissions (nil when the configuration lives only in memory).
+	fail *engine.FailCap
 	// cntDB is the database of the counters when the message database cannot hold them (closed by Close).
 	cntDB store.Backend
 
@@ -167,10 +169,11 @@ func New(o Options) (*Receiver, error) {
 	}
 	cur := func() *config.Config { return r.cfg.Current() }
 	r.hf = newHFDLParts(cur(), r.cfg.Path(), o.Logf)
+	r.fail = newFailCap(r.cfg.Path(), o)
 	r.eng, err = engine.New(engine.Config{Store: st, Now: o.Now, Logf: o.Logf, HFDLTable: r.hf.table, HFDLCache: r.hf.cache,
 		Alerts:    func() config.Alerts { return cur().Alerts },
 		Retention: func() config.Retention { return cur().Retention },
-		Counters:  r.cnt})
+		Counters:  r.cnt, FailCap: r.fail})
 	if err != nil {
 		st.Close()
 		r.closeCounters()
@@ -347,6 +350,7 @@ func (r *Receiver) Start(ctx context.Context) {
 	}
 	ctx, r.cancel = context.WithCancel(ctx)
 	r.goroutine(func() { r.eng.Run(ctx) })
+	r.fail.Start(ctx)
 	r.goroutine(func() { r.out.Run(ctx, r.eng) })
 	r.goroutine(func() { r.mgr.Run(ctx) })
 	r.goroutine(func() { r.countRemotes(ctx) })
@@ -400,6 +404,7 @@ func (r *Receiver) follow(ctx context.Context) {
 			r.out.Apply(c.Outputs)
 		}
 		r.hf.cache.SetTTL(cacheTTL(c))
+		configureFailCap(r.fail, c.Diagnostics.FailedIQ)
 		r.air.follow(aircraftPath(c, r.cfg.Path()))
 		r.syncDevices(ctx, c, runs)
 		r.syncRemotes(ctx, c, remotes)
@@ -427,6 +432,7 @@ func (r *Receiver) Close() error {
 			r.cancel()
 		}
 		r.wg.Wait()
+		r.fail.Close()
 		if r.out != nil {
 			r.out.Close()
 		}

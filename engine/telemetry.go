@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jmceara/fd-datalink/acars/phy"
+	"github.com/jmceara/fd-datalink/message"
 )
 
 // Channel telemetry: the eye diagram, the carrier offset and the lost blocks of one channel. The demodulator
@@ -74,11 +75,14 @@ type telemetry struct {
 func (in *Input) retap() {
 	until := in.tel.until.Load()
 	watched := until != 0 && in.e.cfg.Now().UnixNano() < until
-	// drift tracking needs the carrier error of every block, watched or not; lost blocks only while watched
+	// drift tracking needs the carrier error of every block, watched or not; lost blocks while watched or while the
+	// failed-frame capture wants them
 	want := tapOff
 	switch {
 	case watched:
 		want = tapFull
+	case in.e.cfg.FailCap.Wants(message.ModeACARS):
+		want = tapLost
 	case in.onCarrier != nil:
 		want = tapCarrier
 	}
@@ -91,6 +95,12 @@ func (in *Input) retap() {
 		in.dem.SetTap(nil)
 	case tapCarrier:
 		in.dem.SetTap(&phy.Tap{Eye: in.onEye})
+	case tapLost:
+		t := &phy.Tap{Lost: in.onLost}
+		if in.onCarrier != nil {
+			t.Eye = in.onEye
+		}
+		in.dem.SetTap(t)
 	default:
 		in.dem.SetTap(&phy.Tap{Eye: in.onEye, Lost: in.onLost})
 	}
@@ -100,6 +110,7 @@ func (in *Input) retap() {
 const (
 	tapOff = iota
 	tapCarrier
+	tapLost // lost blocks for the failed-frame capture (and the carrier when drift tracking is on)
 	tapFull
 )
 
@@ -122,6 +133,15 @@ func (in *Input) onEye(e phy.Eye) {
 
 func (in *Input) onLost(l phy.Lost) {
 	t := in.at(l.StartSample)
+	if fc := in.e.cfg.FailCap; fc.Wants(message.ModeACARS) {
+		reason := "crc"
+		if l.Parity {
+			reason = "parity"
+		}
+		// the samples are written once and only read afterwards: the capture and the list below share them
+		fc.Offer(&FailedFrame{Mode: message.ModeACARS, Channel: in.info.ID, FreqHz: in.info.FreqHz, CenterHz: in.info.FreqHz,
+			Rate: in.info.SampleRate, Time: t, Reason: reason, Text: l.Text, FreqErrorHz: l.FreqErrorHz, HasFreq: l.HasFreq, IQ: l.IQ})
+	}
 	in.tel.mu.Lock()
 	defer in.tel.mu.Unlock()
 	in.tel.n++
