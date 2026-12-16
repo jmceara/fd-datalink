@@ -867,5 +867,6 @@
   "set.look_density": "Density",
   "set.look_density_hint": "Compact fits more on a small screen.",
   "set.look_lang": "Language",
-  "set.look_lang_hint": "The page reloads in the chosen language."
+  "set.look_lang_hint": "The page reloads in the chosen language.",
+  "map.p_min": "min ago"
 }

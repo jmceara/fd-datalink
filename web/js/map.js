@@ -85,13 +85,19 @@
 
   // popupHTML is the card: the lines of the host's aircraft card (name, altitude and speed, squawk and signal, country),
   // then what the datalink knows (registration and type, position source, last message, messages in the window).
+  // posAge is " · N min": how old the position is, so an indication is never read as a live track.
+  function posAge(a) {
+    var t = Date.parse(a.time);
+    return isNaN(t) ? "" : " · " + DL.count(Math.max(0, Math.round((Date.now() - t) / 60000))) + " " + esc(DL.t("map.p_min"));
+  }
+
   function popupHTML(a, pinned) {
     var dash = "—", alt = a.alt != null ? DL.count(a.alt) + " ft" : dash, sig = a.level != null ? DL.num(a.level.toFixed(1)) + " dB" : dash;
     var h = (pinned ? '<span class="pin-tag">' + esc(DL.t("map.p_pinned")) + "</span>" : "") + "<b>" + esc(a.flight || a.reg) + "</b><br>" +
       esc(DL.t("map.p_alt")) + ": " + alt + " | " + esc(DL.t("map.p_gs")) + ": " + dash + "<br>" +
       esc(DL.t("map.p_squawk")) + ": " + dash + " | " + esc(DL.t("map.p_signal")) + ": " + sig;
     if (a.country && a.country.name) h += '<br><span class="flag">' + esc(a.country.iso || "") + "</span>" + esc(a.country.name);
-    h += "<hr>" + esc([a.reg, a.type].filter(Boolean).join(" · ")) + "<br>" + esc(DL.t(SOURCE[a.source] || SOURCE.acars)) +
+    h += "<hr>" + esc([a.reg, a.type].filter(Boolean).join(" · ")) + "<br>" + esc(DL.t(SOURCE[a.source] || SOURCE.acars)) + posAge(a) +
       "<br>" + esc(DL.t("map.p_last")) + ": " + esc([a.label, a.clock].filter(Boolean).join(" · ")) +
       (a.mode ? " (" + esc(String(a.mode).toUpperCase()) + (a.freq ? " " + esc(DL.num(a.freq)) : "") + ")" : "") +
       "<br>" + esc(DL.t("map.p_msgs")) + ": " + DL.count(a.count || 1);
