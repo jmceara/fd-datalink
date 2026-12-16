@@ -215,6 +215,11 @@
       <select id="propBand" aria-label="Band" data-i18n-aria="st.prop_band"></select>
       <select id="propDays" aria-label="Period" data-i18n-aria="st.prop_days"><option value="1" data-i18n="st.prop_d1">Today (UTC)</option><option value="7" selected data-i18n="st.prop_d7">7 days</option><option value="31" data-i18n="st.prop_d31">31 days</option></select></div>
       <div class="card-b"><p class="muted small" data-i18n="st.prop_hint">Ground stations heard on the chosen band, by UTC hour. Darker = more segments and squitters. HF follows the sun: the best band changes with the hour.</p><div class="heat" id="propHeat"></div></div></div>
+    <div class="card gap-top" id="polarCard" hidden><div class="card-h"><h3 data-i18n="st.polar">VHF reach</h3><span class="sp"></span>
+      <select id="polarMode" aria-label="Mode" data-i18n-aria="st.polar_mode"><option value="all" data-i18n="st.polar_all">ACARS + VDL2</option><option value="acars">ACARS</option><option value="vdl2">VDL2</option></select>
+      <select id="polarAlt" aria-label="Altitude" data-i18n-aria="st.polar_alt"><option value="" data-i18n="st.polar_alt_all">All altitudes</option><option value="0" data-i18n="st.polar_a0">Below 10 000 ft</option><option value="1">10 000 - 20 000 ft</option><option value="2">20 000 - 30 000 ft</option><option value="3">30 000 - 40 000 ft</option><option value="4" data-i18n="st.polar_a4">40 000 ft and above</option><option value="5" data-i18n="st.polar_a5">Unknown altitude</option></select>
+      <select id="polarDays" aria-label="Period" data-i18n-aria="st.prop_days"><option value="7" data-i18n="st.prop_d7">7 days</option><option value="30" selected data-i18n="st.polar_d30">30 days</option></select></div>
+      <div class="card-b polar-b"><svg id="polarSvg" viewBox="0 0 300 300" role="img" aria-label="Polar reach diagram" data-i18n-aria="st.polar_aria"></svg><p class="muted small" id="polarNote"></p></div></div>
     <div class="two gap-top">
       <div class="card"><div class="card-h"><h3 id="heatTitle" data-i18n="st.per_hour">Messages per hour (7 days)</h3></div><div class="card-b"><div class="heat" id="heat"></div></div></div>
       <div class="card"><div class="card-h"><h3 data-i18n="st.quality">Decoding quality</h3><span class="muted small" data-i18n="st.quality_sub">last 24 hours</span></div><div class="card-b">

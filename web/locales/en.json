@@ -889,5 +889,18 @@
   "st.prop_d7": "7 days",
   "st.prop_d31": "31 days",
   "st.prop_hint": "Ground stations heard on the chosen band, by UTC hour. Darker = more segments and squitters. HF follows the sun: the best band changes with the hour.",
-  "st.prop_cell": "{gs}, {h}:00 UTC: {m} segments, {s} squitters, best SNR {snr} dB"
+  "st.prop_cell": "{gs}, {h}:00 UTC: {m} segments, {s} squitters, best SNR {snr} dB",
+  "st.polar": "VHF reach",
+  "st.polar_mode": "Mode",
+  "st.polar_alt": "Altitude",
+  "st.polar_all": "ACARS + VDL2",
+  "st.polar_alt_all": "All altitudes",
+  "st.polar_a0": "Below 10 000 ft",
+  "st.polar_a4": "40 000 ft and above",
+  "st.polar_a5": "Unknown altitude",
+  "st.polar_d30": "30 days",
+  "st.polar_aria": "Polar diagram of the farthest aircraft heard in each 10 degree sector",
+  "st.polar_cell": "{a}°–{b}°: farthest {km} km, {n} positions",
+  "st.polar_total": "{n} positions; the scale ends at {km} km (a farther position is a decoding error and is dropped).",
+  "st.polar_none": "No position heard yet (the station position must be set)."
 }

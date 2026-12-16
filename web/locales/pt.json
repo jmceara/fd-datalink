@@ -889,5 +889,18 @@
   "st.prop_d7": "7 dias",
   "st.prop_d31": "31 dias",
   "st.prop_hint": "Estações de solo ouvidas na faixa escolhida, por hora UTC. Mais escuro = mais segmentos e squitters. O HF acompanha o sol: a melhor faixa muda com a hora.",
-  "st.prop_cell": "{gs}, {h}:00 UTC: {m} segmentos, {s} squitters, melhor SNR {snr} dB"
+  "st.prop_cell": "{gs}, {h}:00 UTC: {m} segmentos, {s} squitters, melhor SNR {snr} dB",
+  "st.polar": "Alcance em VHF",
+  "st.polar_mode": "Modo",
+  "st.polar_alt": "Altitude",
+  "st.polar_all": "ACARS + VDL2",
+  "st.polar_alt_all": "Todas as altitudes",
+  "st.polar_a0": "Abaixo de 10 000 ft",
+  "st.polar_a4": "40 000 ft ou mais",
+  "st.polar_a5": "Altitude desconhecida",
+  "st.polar_d30": "30 dias",
+  "st.polar_aria": "Diagrama polar da aeronave mais distante ouvida em cada setor de 10 graus",
+  "st.polar_cell": "{a}°–{b}°: mais distante {km} km, {n} posições",
+  "st.polar_total": "{n} posições; a escala termina em {km} km (posição mais distante é erro de decodificação e é descartada).",
+  "st.polar_none": "Nenhuma posição ouvida ainda (a posição da estação precisa estar definida)."
 }

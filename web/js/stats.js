@@ -196,6 +196,7 @@
     if (!live() || DL.app.locked() || DL.app.tab() !== "stats") return;
     loadCounters();
     propLoad();
+    polarLoad();
     Promise.all([DL.api.get("stats/detail?lang=" + DL.i18n.lang()), DL.api.get("stats")]).then(function (r) {
       var d = r[0];
       heatLive(d.heat, new Date());
@@ -259,6 +260,54 @@
     return propCells.reduce(function (t, c) { return t + (c.band_mhz === b ? c.messages + c.squitters : 0); }, 0);
   }
 
+  // ---- VHF reach: the farthest aircraft per 10 degree sector (GET /api/coverage/polar) --------------------------------
+  // A wedge per sector, its radius the farthest distance heard (fixed scale 0..limit_km so two views compare); the
+  // altitude filter picks one band of by_alt. One hue; the rings are the recessive grid.
+
+  var polarData = null;
+
+  function polarLoad() {
+    if (!live()) { $("polarCard").hidden = true; return; }
+    var q = "coverage/polar?mode=" + $("polarMode").value + "&days=" + ($("polarDays").value || 30);
+    DL.api.get(q).then(function (r) {
+      polarData = r;
+      polarDraw();
+    }, function () { $("polarCard").hidden = true; });
+  }
+
+  function polarPoint(cx, cy, r, deg) {
+    var a = (deg - 90) * Math.PI / 180; // 0 degrees is north, clockwise
+    return (cx + r * Math.cos(a)).toFixed(1) + "," + (cy + r * Math.sin(a)).toFixed(1);
+  }
+
+  function polarDraw() {
+    var d = polarData, alt = $("polarAlt").value, S = 300, cx = S / 2, cy = S / 2, R = S / 2 - 22, lim = d.limit_km || 450, out = [], i, total = 0;
+    var vals = d.sectors.map(function (s) {
+      var c = alt === "" ? s : (s.by_alt[parseInt(alt, 10)] || { max_km: 0, n: 0 });
+      total += c.n;
+      return { from: s.from_deg, km: c.max_km, n: c.n };
+    });
+    $("polarCard").hidden = false;
+    [0.25, 0.5, 0.75, 1].forEach(function (f) {
+      out.push('<circle cx="' + cx + '" cy="' + cy + '" r="' + (R * f).toFixed(1) + '" fill="none" stroke="var(--border)" stroke-width="1"/>' +
+        '<text x="' + (cx + 3) + '" y="' + (cy - R * f - 2).toFixed(1) + '" font-size="9" fill="var(--text2)">' + Math.round(lim * f) + " km</text>");
+    });
+    for (i = 0; i < 4; i++) out.push('<line x1="' + cx + '" y1="' + cy + '" x2="' + polarPoint(cx, cy, R, i * 90).replace(",", '" y2="') + '" stroke="var(--border)"/>');
+    ["N", "E", "S", "W"].forEach(function (l, k) {
+      var p = polarPoint(cx, cy, R + 12, k * 90).split(",");
+      out.push('<text x="' + p[0] + '" y="' + (parseFloat(p[1]) + 3) + '" text-anchor="middle" font-size="10" fill="var(--text2)">' + l + "</text>");
+    });
+    vals.forEach(function (v) {
+      if (!v.n) return;
+      var r = R * Math.min(1, v.km / lim);
+      out.push('<path d="M' + cx + "," + cy + " L" + polarPoint(cx, cy, r, v.from) + " L" + polarPoint(cx, cy, r, v.from + 10) + ' Z" fill="var(--accent)" fill-opacity=".55" stroke="var(--accent)" stroke-width="1">' +
+        "<title>" + esc(DL.t("st.polar_cell", { a: v.from, b: v.from + 10, km: DL.num(v.km.toFixed(0)), n: DL.count(v.n) })) + "</title></path>");
+    });
+    out.push('<circle cx="' + cx + '" cy="' + cy + '" r="3" fill="var(--text)"/>');
+    $("polarSvg").innerHTML = out.join("");
+    $("polarNote").textContent = total ? DL.t("st.polar_total", { n: DL.count(total), km: DL.num(d.limit_km) }) : DL.t("st.polar_none");
+  }
+
   function start() {
     if (started) return;
     started = true;
@@ -266,6 +315,8 @@
     setupPeriod();
     $("propDays").addEventListener("change", propLoad);
     $("propBand").addEventListener("change", propDraw);
+    ["polarMode", "polarDays"].forEach(function (id) { $(id).addEventListener("change", polarLoad); });
+    $("polarAlt").addEventListener("change", function () { if (polarData) polarDraw(); });
   }
 
   DL.app.onStatus(function (s) {
