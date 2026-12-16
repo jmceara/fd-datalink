@@ -25,6 +25,9 @@ type Coverage struct {
 	dirty bool
 	saved time.Time
 	prop  map[string]map[propKey]*propCell // by UTC day "2006-01-02"
+	polar map[string]*polarDay             // by UTC day
+	// station gives the position of the antenna; false until it is known.
+	station func() (lat, lon float64, ok bool)
 }
 
 type propKey struct {
@@ -46,7 +49,7 @@ func NewCoverage(path string, now func() time.Time) *Coverage {
 	if now == nil {
 		now = time.Now
 	}
-	c := &Coverage{now: now, path: path, prop: map[string]map[propKey]*propCell{}}
+	c := &Coverage{now: now, path: path, prop: map[string]map[propKey]*propCell{}, polar: map[string]*polarDay{}}
 	if path != "" {
 		if raw, err := os.ReadFile(path); err == nil {
 			var f coverageFile
@@ -106,6 +109,11 @@ func (c *Coverage) pruneLocked(at time.Time) {
 	for day := range c.prop {
 		if day <= old {
 			delete(c.prop, day)
+		}
+	}
+	for day := range c.polar {
+		if day <= old {
+			delete(c.polar, day)
 		}
 	}
 }
@@ -171,7 +179,8 @@ func (c *Coverage) Propagation(days int) []PropCell {
 
 // coverageFile is the memory on disk.
 type coverageFile struct {
-	Prop map[string][]propRow `json:"prop"`
+	Prop  map[string][]propRow  `json:"prop"`
+	Polar map[string][]polarRow `json:"polar,omitempty"`
 }
 
 type propRow struct {
@@ -202,6 +211,20 @@ func (c *Coverage) load(f coverageFile) {
 		}
 		c.prop[day] = d
 	}
+	for day, rows := range f.Polar {
+		if _, err := time.Parse(time.DateOnly, day); err != nil {
+			continue
+		}
+		d := &polarDay{}
+		for _, r := range rows {
+			if r.Mode < 0 || r.Mode >= polarModes || r.Sector < 0 || r.Sector >= PolarSectors || r.Alt < 0 || r.Alt >= PolarAlts ||
+				!(r.MaxKm >= 0 && r.MaxKm <= MaxVHFKm) {
+				continue
+			}
+			d[r.Mode][r.Sector][r.Alt] = polarCell{MaxKm: float32(r.MaxKm), N: r.N}
+		}
+		c.polar[day] = d
+	}
 	c.pruneLocked(c.now().UTC())
 }
 
@@ -218,7 +241,20 @@ func (c *Coverage) Save(now time.Time, force bool) error {
 		c.mu.Unlock()
 		return nil
 	}
-	f := coverageFile{Prop: map[string][]propRow{}}
+	f := coverageFile{Prop: map[string][]propRow{}, Polar: map[string][]polarRow{}}
+	for day, d := range c.polar {
+		var rows []polarRow
+		for m := range d {
+			for sec := range d[m] {
+				for a, cell := range d[m][sec] {
+					if cell.N > 0 {
+						rows = append(rows, polarRow{m, sec, a, float64(cell.MaxKm), cell.N})
+					}
+				}
+			}
+		}
+		f.Polar[day] = rows
+	}
 	for day, d := range c.prop {
 		rows := make([]propRow, 0, len(d))
 		for k, cell := range d {
@@ -242,4 +278,163 @@ func (c *Coverage) Save(now time.Time, force bool) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// The VHF polar diagram: the farthest aircraft heard in each 10 degree sector of bearing from the antenna, by
+// altitude band, for ACARS and VDL mode 2, from the positions the messages carry.
+
+// Polar diagram geometry.
+const (
+	// PolarSectors is the number of bearing sectors (10 degrees each, sector 0 from north).
+	PolarSectors = 36
+	// PolarAlts is the number of altitude bands: below 10000 ft, 10000-20000, 20000-30000, 30000-40000, 40000 and above,
+	// and unknown altitude.
+	PolarAlts = 6
+	// MaxVHFKm is the farthest a position is believed on VHF (line of sight from FL450 is about 480 km, the radio
+	// horizon of a good antenna less): a position beyond is a decoding or parsing error and is dropped.
+	MaxVHFKm = 450
+)
+
+const polarModes = 2 // 0 ACARS, 1 VDL mode 2
+
+type polarCell struct {
+	MaxKm float32
+	N     uint32
+}
+
+type polarDay [polarModes][PolarSectors][PolarAlts]polarCell
+
+type polarRow struct {
+	Mode   int     `json:"m"`
+	Sector int     `json:"s"`
+	Alt    int     `json:"a"`
+	MaxKm  float64 `json:"km"`
+	N      uint32  `json:"n"`
+}
+
+// SetStation tells where the antenna is: f is called for every position noted (it must be cheap), false while unknown.
+func (c *Coverage) SetStation(f func() (lat, lon float64, ok bool)) {
+	c.mu.Lock()
+	c.station = f
+	c.mu.Unlock()
+}
+
+// altBand is the altitude band of a position (PolarAlts-1 when the altitude is unknown).
+func altBand(altFt int, has bool) int {
+	if !has {
+		return PolarAlts - 1
+	}
+	return max(0, min(altFt/10000, PolarAlts-2))
+}
+
+// greatCircle returns the distance in km and the initial bearing in degrees [0, 360) from point 1 to point 2.
+func greatCircle(lat1, lon1, lat2, lon2 float64) (km, bearing float64) {
+	const r = 6371.0088
+	p1, p2 := lat1*math.Pi/180, lat2*math.Pi/180
+	dl := (lon2 - lon1) * math.Pi / 180
+	a := math.Sin((p2-p1)/2)*math.Sin((p2-p1)/2) + math.Cos(p1)*math.Cos(p2)*math.Sin(dl/2)*math.Sin(dl/2)
+	km = 2 * r * math.Asin(math.Min(1, math.Sqrt(a)))
+	y := math.Sin(dl) * math.Cos(p2)
+	x := math.Cos(p1)*math.Sin(p2) - math.Sin(p1)*math.Cos(p2)*math.Cos(dl)
+	bearing = math.Mod(math.Atan2(y, x)*180/math.Pi+360, 360)
+	return km, bearing
+}
+
+// NotePosition counts an aircraft position heard by this station on ACARS (vdl2 false) or VDL mode 2. A position
+// farther than MaxVHFKm, outside the globe, or heard while the station position is unknown is dropped.
+func (c *Coverage) NotePosition(vdl2 bool, lat, lon float64, altFt int, hasAlt bool, at time.Time) {
+	if c == nil || math.IsNaN(lat) || math.IsNaN(lon) || math.Abs(lat) > 90 || math.Abs(lon) > 180 {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.station == nil {
+		return
+	}
+	slat, slon, ok := c.station()
+	if !ok {
+		return
+	}
+	km, br := greatCircle(slat, slon, lat, lon)
+	if km > MaxVHFKm {
+		return
+	}
+	at = at.UTC()
+	day := at.Format(time.DateOnly)
+	d := c.polar[day]
+	if d == nil {
+		d = &polarDay{}
+		c.polar[day] = d
+		c.pruneLocked(at)
+	}
+	m := 0
+	if vdl2 {
+		m = 1
+	}
+	cell := &d[m][min(int(br/10), PolarSectors-1)][altBand(altFt, hasAlt)]
+	cell.N++
+	cell.MaxKm = max(cell.MaxKm, float32(km))
+	c.dirty = true
+}
+
+// PolarSector is one 10 degree sector of the diagram.
+type PolarSector struct {
+	FromDeg int `json:"from_deg"`
+	// MaxKm and N are the farthest distance and the positions counted over every altitude.
+	MaxKm float64 `json:"max_km"`
+	N     uint32  `json:"n"`
+	// ByAlt has PolarAlts entries, one per altitude band (the last is unknown altitude).
+	ByAlt []PolarCell `json:"by_alt"`
+}
+
+// PolarCell is the reach of one sector in one altitude band.
+type PolarCell struct {
+	MaxKm float64 `json:"max_km"`
+	N     uint32  `json:"n"`
+}
+
+// Polar is the reach diagram over the last days days. mode is "acars", "vdl2" or "" for both; Lat and Lon are the
+// station position (HasStation false when unknown).
+type Polar struct {
+	Sectors    []PolarSector
+	HasStation bool
+	Lat, Lon   float64
+}
+
+// Polar returns the reach diagram; days is clamped to 1..CoverageDays.
+func (c *Coverage) Polar(mode string, days int) Polar {
+	days = max(1, min(days, CoverageDays))
+	first := c.now().UTC().AddDate(0, 0, 1-days).Format(time.DateOnly)
+	out := Polar{Sectors: make([]PolarSector, PolarSectors)}
+	for i := range out.Sectors {
+		out.Sectors[i] = PolarSector{FromDeg: i * 10, ByAlt: make([]PolarCell, PolarAlts)}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.station != nil {
+		out.Lat, out.Lon, out.HasStation = c.station()
+	}
+	for day, d := range c.polar {
+		if day < first {
+			continue
+		}
+		for m := range d {
+			if mode == "acars" && m != 0 || mode == "vdl2" && m != 1 {
+				continue
+			}
+			for sec := range d[m] {
+				for a, cell := range d[m][sec] {
+					if cell.N == 0 {
+						continue
+					}
+					s := &out.Sectors[sec]
+					s.N += cell.N
+					s.MaxKm = max(s.MaxKm, float64(cell.MaxKm))
+					s.ByAlt[a].N += cell.N
+					s.ByAlt[a].MaxKm = max(s.ByAlt[a].MaxKm, float64(cell.MaxKm))
+				}
+			}
+		}
+	}
+	return out
 }

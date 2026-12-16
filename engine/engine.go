@@ -600,7 +600,22 @@ func (e *Engine) finish(m message.Message) {
 	if c := e.cfg.Counters; c != nil {
 		c.Message(m, an.Position != nil || m.HasPos, len(ev.Alerts))
 	}
+	e.noteReach(m, an)
 	e.publish(ev)
+}
+
+// noteReach feeds the VHF polar diagram with the position of a message heard by this station (not by a remote one).
+func (e *Engine) noteReach(m message.Message, an apps.Analysis) {
+	cv := e.cfg.Coverage
+	if cv == nil || m.Origin != message.OriginLocal || m.Mode != message.ModeACARS && m.Mode != message.ModeVDL2 {
+		return
+	}
+	switch {
+	case an.Position != nil:
+		cv.NotePosition(m.Mode == message.ModeVDL2, an.Position.Lat, an.Position.Lon, an.Position.AltFt, an.Position.HasAlt, m.Time)
+	case m.HasPos:
+		cv.NotePosition(m.Mode == message.ModeVDL2, m.Lat, m.Lon, m.AltFt, m.HasAlt, m.Time)
+	}
 }
 
 // phyTotals reads what the physical layer of every channel counted since it started (not since the records were

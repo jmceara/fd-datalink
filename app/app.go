@@ -172,6 +172,7 @@ func New(o Options) (*Receiver, error) {
 	r.hf = newHFDLParts(cur(), r.cfg.Path(), o.Logf)
 	r.fail = newFailCap(r.cfg.Path(), o)
 	r.cov = engine.NewCoverage(beside(r.cfg.Path(), coverageFile), o.Now)
+	r.cov.SetStation(r.stationPos)
 	r.eng, err = engine.New(engine.Config{Store: st, Now: o.Now, Logf: o.Logf, HFDLTable: r.hf.table, HFDLCache: r.hf.cache,
 		Alerts:    func() config.Alerts { return cur().Alerts },
 		Retention: func() config.Retention { return cur().Retention },
@@ -224,6 +225,18 @@ func (r *Receiver) stationID() string {
 		return s.ID
 	}
 	return r.cfg.Current().Station.ID
+}
+
+// stationPos is the antenna position: the host's when it gives one, else the configuration's.
+func (r *Receiver) stationPos() (lat, lon float64, ok bool) {
+	st := r.cfg.Current().Station
+	if s := r.o.Station; s != nil && s.Lat != nil && s.Lon != nil {
+		return *s.Lat, *s.Lon, true
+	}
+	if st.Lat == nil || st.Lon == nil {
+		return 0, 0, false
+	}
+	return *st.Lat, *st.Lon, true
 }
 
 func (r *Receiver) mount(ao api.Options) http.Handler {
