@@ -219,6 +219,14 @@ pre.raw{margin:0;padding:10px 12px;background:var(--surface2);border:1px solid v
 .bub.up{align-self:flex-end;border-top-right-radius:3px;background:color-mix(in srgb,var(--warn) 10%,var(--surface2))}
 .bub .m{font-size:11px;color:var(--text2);display:flex;gap:6px;align-items:center;margin-bottom:3px}
 .bub .x{font-family:var(--mono);font-size:12px;white-space:pre-wrap}
+.flight-strip{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--border);font-size:12px}
+.flight-strip .evs{display:flex;gap:8px;flex-wrap:wrap}
+.ev{display:inline-flex;gap:4px;align-items:baseline;padding:2px 8px;border:1px solid var(--border);border-radius:999px;background:var(--surface2)}
+.ev-out,.ev-off,.ev-on,.ev-in{border-color:var(--accent)}
+.ev-maintenance{border-color:var(--warn)}
+.thread-open{border-bottom:2px solid var(--accent)}
+.thread-open .lh{display:flex;align-items:center;gap:8px;padding:8px 14px}
+.bub .thr{padding:0 6px;font-size:11px}
 .bub .ack{font-size:11px;color:var(--success);margin-top:3px}
 /* map */
 .mapbox{position:relative;border-radius:var(--radius-lg);overflow:hidden;border:1px solid var(--border);background:var(--spec-bg)}

@@ -868,5 +868,18 @@
   "set.look_density_hint": "Compact fits more on a small screen.",
   "set.look_lang": "Language",
   "set.look_lang_hint": "The page reloads in the chosen language.",
-  "map.p_min": "min ago"
+  "map.p_min": "min ago",
+  "ac.flight": "Flight",
+  "ac.thread": "Conversation",
+  "ac.thread_open": "Open the whole conversation",
+  "ac.thread_close": "Close",
+  "ac.thread_n": "{n} messages",
+  "ac.ev.out": "Out",
+  "ac.ev.off": "Off",
+  "ac.ev.on": "On",
+  "ac.ev.in": "In",
+  "ac.ev.eta": "ETA",
+  "ac.ev.fuel": "Fuel",
+  "ac.ev.maintenance": "Maintenance",
+  "ac.ev.other": "Event"
 }

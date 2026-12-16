@@ -868,5 +868,18 @@
   "set.look_density_hint": "Compacta cabe más en una pantalla pequeña.",
   "set.look_lang": "Idioma",
   "set.look_lang_hint": "La página se recarga en el idioma elegido.",
-  "map.p_min": "min atrás"
+  "map.p_min": "min atrás",
+  "ac.flight": "Vuelo",
+  "ac.thread": "Conversación",
+  "ac.thread_open": "Abrir la conversación completa",
+  "ac.thread_close": "Cerrar",
+  "ac.thread_n": "{n} mensajes",
+  "ac.ev.out": "Salida (calzos)",
+  "ac.ev.off": "Despegue",
+  "ac.ev.on": "Aterrizaje",
+  "ac.ev.in": "Llegada (calzos)",
+  "ac.ev.eta": "ETA",
+  "ac.ev.fuel": "Combustible",
+  "ac.ev.maintenance": "Mantenimiento",
+  "ac.ev.other": "Evento"
 }

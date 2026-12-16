@@ -12,9 +12,16 @@
   var REFRESH_MS = 1000;
   var acPager = null, thPager = null, acOff = 0, thOff = 0, sortKey = "recent", seq = 0, timer = 0, dirty = false;
 
+  // a message that belongs to a conversation (a CPDLC dialogue, an ADS-C contract, a message and its acknowledgement)
+  // shows a button that opens the whole conversation above the thread
+  function threadBtn(m) {
+    var id = m.api && m.api.thread;
+    return id ? ' <button class="btn sm thr" type="button" data-thread="' + esc(id) + '" title="' + esc(DL.t("ac.thread_open")) + '">⇄ ' + esc(DL.t("ac.thread")) + "</button>" : "";
+  }
+
   function bubble(m) {
     return '<div class="bub ' + m.dir + '"><div class="m"><span class="lab ' + m.cls + '">' + esc(m.label) + "</span>" +
-      esc(m.desc || DL.t("lbl." + m.label)) + ' · <span class="mono">' + esc(m.time) + '</span></div><div class="x">' + esc(m.text || DL.t("msg.ack_only")) + "</div>" +
+      esc(m.desc || DL.t("lbl." + m.label)) + ' · <span class="mono">' + esc(m.time) + "</span>" + threadBtn(m) + '</div><div class="x">' + esc(m.text || DL.t("msg.ack_only")) + "</div>" +
       (m.dir === "up" ? '<div class="ack">' + esc(DL.t("ac.acked")) + "</div>" : "") + "</div>";
   }
 
@@ -52,12 +59,51 @@
       '<span class="chip">' + esc(DL.num(a.freq_mhz.toFixed(3))) + "</span></span></div>";
   }
 
+  // ---- the flight timeline (OOOI, ETA, fuel, maintenance) and the open conversation ---------------------------------
+
+  var EVENTS = ["out", "off", "on", "in", "eta", "fuel", "maintenance"];
+
+  // eventHTML is one event: its name, the time the aircraft reported (UTC) or the time it was heard, and its value.
+  function eventHTML(e) {
+    var kind = EVENTS.indexOf(e.kind) >= 0 ? e.kind : "other";
+    var when = e.clock ? e.clock.replace(/^(\d\d)(\d\d)$/, "$1:$2") : hhmm(e.time);
+    return '<span class="ev ev-' + kind + '"><b>' + esc(DL.t("ac.ev." + kind)) + '</b> <span class="mono">' + esc(when) + "</span>" +
+      (e.value ? ' <span class="muted small">' + esc(e.value) + "</span>" : "") + "</span>";
+  }
+
+  // flightHTML is the strip above the thread: the route when an event names it, then the events oldest first.
+  function flightHTML(items) {
+    var route = "";
+    items.forEach(function (e) { if (e.origin && e.dest) route = e.origin + " → " + e.dest; });
+    return (route ? '<span class="ev"><b>' + esc(route) + "</b></span>" : "") + items.map(eventHTML).join("");
+  }
+
+  function loadTimeline(key, n) {
+    if (!key) { $("flightPanel").hidden = true; return Promise.resolve(); }
+    return DL.api.get("flights/" + encodeURIComponent(key) + "/timeline?limit=100").then(function (r) {
+      if (n !== seq) return;
+      $("flightPanel").hidden = !r.items.length;
+      $("flightEvents").innerHTML = flightHTML(r.items);
+    }, function () { $("flightPanel").hidden = true; });
+  }
+
+  function openThread(id) {
+    return DL.api.get("threads/" + encodeURIComponent(id) + "?limit=100&lang=" + DL.i18n.lang()).then(function (r) {
+      var items = r.items.map(DL.messages.fromAPI);
+      $("threadPanel").hidden = false;
+      $("threadTitle").textContent = DL.t("ac.thread") + " · " + DL.t("ac.thread_n", { n: DL.count(r.total) });
+      $("threadBody").innerHTML = items.map(bubble).join("");
+    }, function () { /* the status poll shows the server is away */ });
+  }
+
   function loadThread(n) {
     if (!sel) { $("thread").innerHTML = ""; $("thHead").textContent = ""; thPager.set(0, 0); return Promise.resolve(); }
     var lim = thPager.limit();
     return DL.api.get("messages?filter_registration=" + encodeURIComponent(sel) + "&limit=" + lim + "&offset=" + thOff + "&lang=" + DL.i18n.lang()).then(function (r) {
       if (n !== seq) return;
       var items = r.items.map(DL.messages.fromAPI);
+      var withKey = items.filter(function (m) { return m.api && m.api.flight_key; })[0];
+      loadTimeline(withKey ? withKey.api.flight_key : "", n);
       $("thHead").textContent = sel + (items[0] && items[0].flight ? " · " + items[0].flight : "");
       $("thread").innerHTML = items.slice().reverse().map(bubble).join("");
       thPager.set(r.total, r.offset);
@@ -107,6 +153,13 @@
     acPager = DL.pager($("acPager"), { key: "aircraft", onChange: function (off) { acOff = off; render(); } });
     thPager = DL.pager($("thPager"), { key: "thread", onChange: function (off) { thOff = off; render(); } });
     $("acList").addEventListener("click", pick);
+    function openFrom(e) {
+      var b = e.target.closest ? e.target.closest("[data-thread]") : null;
+      if (b) openThread(b.getAttribute("data-thread"));
+    }
+    $("thread").addEventListener("click", openFrom);
+    $("threadBody").addEventListener("click", openFrom);
+    $("threadClose").addEventListener("click", function () { $("threadPanel").hidden = true; });
     $("acList").addEventListener("keydown", function (e) { if (e.key === "Enter") pick(e); });
     $("acOnMap").addEventListener("click", function () { if (DL.map && sel) DL.map.focus(sel); });
     $("acSort").addEventListener("change", function () { sortKey = $("acSort").value; acOff = 0; render(); });
