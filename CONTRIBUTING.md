@@ -43,6 +43,9 @@ All of them must pass. A data race is a bug to fix, never to silence.
 - The package must keep working when embedded in a host application: do not assume the root path or the
   built-in login.
 
+## Windows icon and version
+The Windows executables of `cmd/datalink` carry an icon and a VERSIONINFO resource. Each command has `winres/icon.ico` and `winres/versioninfo.json` (name, description, company) and a generated, committed `resource_windows_amd64.syso` that the Go linker embeds, so nobody needs a tool to build. `go run ./internal/dev build` regenerates the `.syso` with the current `version/` number when `goversioninfo` is installed (`go install github.com/josephspurrier/goversioninfo/cmd/goversioninfo@latest`); commit the result with the build number. To change the icon, replace `winres/icon.ico` (16 to 256 px) and rebuild. The interface favicon (`web/icon.ico`, `icon-32.png`, `icon-180.png`, and the same three in `web/login/`) is replaced the same way.
+
 ## Tests
 
 - Every feature ships with tests; a bug fix ships with a regression test.
