@@ -459,6 +459,7 @@ a interface avisa em vermelho enquanto durar. Sem isso o dongle fica na faixa co
 | [Compilação e testes](docs/pt/compilacao.md) | plataformas, testes, número de versão |
 | [Capturas de tela](docs/pt/screenshots.md) | a interface, aba por aba |
 | [Captura das transmissões que falham](docs/pt/capturas-com-falha.md) | amostras dos quadros com falha em disco, para o corpus do decodificador |
+| [Canais de pacotes por satélite](docs/pt/satcom.md) | os blocos de `satcom`: demoduladores, codificação, unidades |
 | [Como contribuir](CONTRIBUTING.pt.md) | padrões de código |
 
 ## Agradecimentos

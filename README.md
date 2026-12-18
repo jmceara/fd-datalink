@@ -453,6 +453,7 @@ interface says so in red while it lasts. Without it the dongle stays on the band
 | [Building and testing](docs/en/building.md) | platforms, tests, version number |
 | [Screenshots](docs/en/screenshots.md) | the interface, tab by tab |
 | [Capturing the transmissions that fail](docs/en/failed-iq.md) | samples of the failed frames on disk, for the decoder's corpus |
+| [Satellite packet channels](docs/en/satcom.md) | the `satcom` building blocks: demodulators, coding, units |
 | [Contributing](CONTRIBUTING.md) | coding standards |
 
 ## Acknowledgements
