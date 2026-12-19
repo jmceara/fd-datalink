@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,7 +19,7 @@ import (
 func newFailCap(t *testing.T, mut func(*FailCapOptions), hooks ...func(*FailCap)) (*FailCap, chan string) {
 	t.Helper()
 	files := make(chan string, 64)
-	o := FailCapOptions{Dir: t.TempDir(), Now: func() time.Time { return t0 },
+	o := FailCapOptions{Dir: testtmp.Dir(t), Now: func() time.Time { return t0 },
 		FreeMB: func(string) (int64, error) { return 1 << 20, nil },
 		OnFile: func(p string) { files <- p }, Logf: t.Logf}
 	if mut != nil {

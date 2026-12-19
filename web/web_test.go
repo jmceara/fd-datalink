@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -101,7 +102,7 @@ func TestScriptsParse(t *testing.T) {
 	if err != nil {
 		t.Skip("node is not installed")
 	}
-	dir := t.TempDir()
+	dir := testtmp.Dir(t)
 	for name, body := range readAll(t) {
 		if !strings.HasSuffix(name, ".js") {
 			continue

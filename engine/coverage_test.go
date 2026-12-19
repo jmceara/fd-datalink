@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"github.com/jmceara/fd-datalink/message"
 	"math"
 	"path/filepath"
@@ -36,7 +37,7 @@ func TestCoverageIgnoresNoSNRAndClampsDays(t *testing.T) {
 }
 
 func TestCoverageSaveAndLoadRoundTrip(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "coverage.json")
+	path := filepath.Join(testtmp.Dir(t), "coverage.json")
 	now := t0
 	c := NewCoverage(path, func() time.Time { return now })
 	c.NoteHFDL(13, "Brasilia", 8_977_000, false, 14, t0)
@@ -122,7 +123,7 @@ func TestPolarNeedsStationAndKeepsDaysApart(t *testing.T) {
 }
 
 func TestPolarSaveAndLoad(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "c.json")
+	path := filepath.Join(testtmp.Dir(t), "c.json")
 	c := NewCoverage(path, func() time.Time { return t0 })
 	polarStation(c)
 	c.NotePosition(true, 0, 1, 31000, true, t0)

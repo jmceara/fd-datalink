@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -143,7 +144,7 @@ func TestMapProviderAddressIsInOneFile(t *testing.T) {
 }
 
 func TestTilesComeFromAPMTilesFile(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "m.pmtiles")
+	file := filepath.Join(testtmp.Dir(t), "m.pmtiles")
 	if err := pmtest.Write(file, []pmtest.Tile{{ID: 0, Data: []byte("\x89PNGworld")}}, pmtest.Options{Gzip: true, Metadata: `{"attribution":"Someone"}`, MaxZoom: 1}); err != nil {
 		t.Fatal(err)
 	}

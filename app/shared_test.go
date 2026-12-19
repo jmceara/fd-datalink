@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -90,7 +91,7 @@ func getBody(t *testing.T, url string) string {
 // A device of driver "shared" decodes what the host's other receiver's dongle carries, with no dongle of its own,
 // and the status says it is a share.
 func TestSharedDeviceDecodesFromTheHostsDongle(t *testing.T) {
-	dir := t.TempDir()
+	dir := testtmp.Dir(t)
 	rec := writeRecording(t, dir)
 	var asked share.Request
 	r, err := New(Options{Config: sharedConfig(t, dir), Shared: recordingProvider(t, rec, &asked), Logf: t.Logf})
@@ -128,7 +129,7 @@ func TestSharedDeviceDecodesFromTheHostsDongle(t *testing.T) {
 // Without a host (the standalone program) the driver cannot work, the status says sharing is not available, and
 // a refused request is retried and reported, never fatal.
 func TestSharedDeviceNeedsAHostAndReportsARefusal(t *testing.T) {
-	dir := t.TempDir()
+	dir := testtmp.Dir(t)
 	r, err := New(Options{Config: sharedConfig(t, dir), Logf: t.Logf})
 	if err != nil {
 		t.Fatal(err)
@@ -151,7 +152,7 @@ func TestSharedDeviceNeedsAHostAndReportsARefusal(t *testing.T) {
 }
 
 func TestSharedRefusalIsRetried(t *testing.T) {
-	dir := t.TempDir()
+	dir := testtmp.Dir(t)
 	refuse := share.ProviderFunc(func(share.Request) (share.Lease, error) {
 		return nil, errors.Join(share.ErrRefused, errors.New("the voice receiver scans"))
 	})
@@ -176,7 +177,7 @@ func TestSharedRefusalIsRetried(t *testing.T) {
 // A time-shared device reports the measured fraction, the reason and the stretch it was time-shared, and only
 // runs when the configuration allows it.
 func TestTimeSharedDeviceReportsFractionAndPeriod(t *testing.T) {
-	dir := t.TempDir()
+	dir := testtmp.Dir(t)
 	rec := writeRecording(t, dir)
 	var asked share.Request
 	m := sharedConfig(t, dir)

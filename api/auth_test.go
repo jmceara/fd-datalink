@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -65,7 +66,7 @@ func login(p string) string { return `{"password":"` + p + `"}` }
 
 func standalone(t *testing.T) (*client, *config.Manager, *clock) {
 	t.Helper()
-	m, err := config.Open(filepath.Join(t.TempDir(), "datalink.json"))
+	m, err := config.Open(filepath.Join(testtmp.Dir(t), "datalink.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -67,7 +68,7 @@ func writeRecording(t *testing.T, dir string) string {
 // The whole receiver, standalone: a recording through the device manager's opener path, decoded, stored in the
 // SQLite file next to the configuration, served by the API and read back after a restart.
 func TestReceiverDecodesARecordingAndKeepsIt(t *testing.T) {
-	dir := t.TempDir()
+	dir := testtmp.Dir(t)
 	rec := writeRecording(t, dir)
 	cfgPath := filepath.Join(dir, "datalink.json")
 	c := config.Default()

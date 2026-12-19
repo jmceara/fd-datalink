@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -145,7 +146,7 @@ func TestMessageLogicWithoutABrowser(t *testing.T) {
 	if err != nil {
 		t.Skip("node is not installed")
 	}
-	dir := t.TempDir()
+	dir := testtmp.Dir(t)
 	for _, name := range []string{"pager.js", "filters.js", "messages.js", "map.js", "devices.js", "config.js"} {
 		b, err := os.ReadFile(filepath.Join("js", name))
 		if err != nil {
@@ -155,7 +156,7 @@ func TestMessageLogicWithoutABrowser(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	script := filepath.Join(t.TempDir(), "logic.js")
+	script := filepath.Join(testtmp.Dir(t), "logic.js")
 	if err := os.WriteFile(script, []byte(logicScript), 0o600); err != nil {
 		t.Fatal(err)
 	}

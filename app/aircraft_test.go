@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,7 +18,7 @@ func TestAircraftDataPrefersTheHostAndFollowsTheFile(t *testing.T) {
 	}
 	var logs []string
 	a := newAircraftData(nil, func(f string, v ...any) { logs = append(logs, f) })
-	missing := filepath.Join(t.TempDir(), "BaseStation.sqb")
+	missing := filepath.Join(testtmp.Dir(t), "BaseStation.sqb")
 	a.follow(missing)
 	a.follow(missing)
 	if len(logs) != 1 || !strings.Contains(logs[0], "aircraft data") {

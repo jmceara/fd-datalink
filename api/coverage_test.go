@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"net/http"
 	"path/filepath"
 	"testing"
@@ -11,7 +12,7 @@ import (
 
 func liveCoverage(t *testing.T) (http.Handler, *engine.Coverage) {
 	t.Helper()
-	be, err := store.OpenSQLite(filepath.Join(t.TempDir(), "a.db"))
+	be, err := store.OpenSQLite(filepath.Join(testtmp.Dir(t), "a.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

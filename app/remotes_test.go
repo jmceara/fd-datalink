@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -75,7 +76,7 @@ func until(t *testing.T, what string, f func() (string, bool)) {
 // each with its site as the source; a second entry for the same site waits; a restart opens a new session.
 func TestRemoteReceiversDeliverMessages(t *testing.T) {
 	site := fakeSite(t)
-	rec := writeRecording(t, t.TempDir())
+	rec := writeRecording(t, testtmp.Dir(t))
 	c := config.Default()
 	c.Web.Auth.Enabled = false
 	c.Remotes = []config.Remote{

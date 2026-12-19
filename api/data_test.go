@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -31,7 +32,7 @@ func (c *clk) now() time.Time { return c.t }
 // live returns a handler over a real engine and a real SQLite store, with n messages ingested.
 func live(t *testing.T, n int, mut func(*Options)) (http.Handler, *engine.Engine, *clk) {
 	t.Helper()
-	be, err := store.OpenSQLite(filepath.Join(t.TempDir(), "a.db"))
+	be, err := store.OpenSQLite(filepath.Join(testtmp.Dir(t), "a.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

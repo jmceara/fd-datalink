@@ -1,6 +1,7 @@
 package web
 
 import (
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -113,7 +114,7 @@ func TestFilterEngineAndSavedFiltersWithoutABrowser(t *testing.T) {
 	if err != nil {
 		t.Skip("node is not installed")
 	}
-	dir := t.TempDir()
+	dir := testtmp.Dir(t)
 	b, err := os.ReadFile(filepath.Join("js", "filters.js"))
 	if err != nil {
 		t.Fatal(err)
@@ -121,7 +122,7 @@ func TestFilterEngineAndSavedFiltersWithoutABrowser(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "filters.js"), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	script := filepath.Join(t.TempDir(), "filters.js")
+	script := filepath.Join(testtmp.Dir(t), "filters.js")
 	if err := os.WriteFile(script, []byte(filtersScript), 0o600); err != nil {
 		t.Fatal(err)
 	}

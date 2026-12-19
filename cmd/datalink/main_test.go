@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"io"
 	"net"
 	"net/http"
@@ -55,7 +56,7 @@ func TestRunServesThePageAndStops(t *testing.T) {
 func TestRunAsksForAPasswordAtFirst(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	path := filepath.Join(t.TempDir(), "datalink.json")
+	path := filepath.Join(testtmp.Dir(t), "datalink.json")
 	addr := make(chan net.Addr, 1)
 	done := make(chan error, 1)
 	go func() {
@@ -87,7 +88,7 @@ func TestRunAsksForAPasswordAtFirst(t *testing.T) {
 }
 
 func TestRunRefusesABrokenConfig(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "datalink.json")
+	path := filepath.Join(testtmp.Dir(t), "datalink.json")
 	if err := os.WriteFile(path, []byte(`{"chanels":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}

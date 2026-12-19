@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"os"
 	"path/filepath"
 	"strings"
@@ -45,7 +46,7 @@ func full() *Config {
 }
 
 func TestSaveLoadRoundTripIsAtomic(t *testing.T) {
-	dir := t.TempDir()
+	dir := testtmp.Dir(t)
 	path := filepath.Join(dir, "datalink.json")
 	if err := Save(path, full()); err != nil {
 		t.Fatal(err)
@@ -145,7 +146,7 @@ func TestPublicAndKeepSecrets(t *testing.T) {
 }
 
 func TestManagerUpdateIsAllOrNothing(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "datalink.json")
+	path := filepath.Join(testtmp.Dir(t), "datalink.json")
 	m, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
@@ -170,7 +171,7 @@ func TestManagerUpdateIsAllOrNothing(t *testing.T) {
 }
 
 func TestMemoryManagerTouchesNoFile(t *testing.T) {
-	t.Chdir(t.TempDir())
+	t.Chdir(testtmp.Dir(t))
 	m, err := Open("")
 	if err != nil {
 		t.Fatal(err)
@@ -187,7 +188,7 @@ func TestMemoryManagerTouchesNoFile(t *testing.T) {
 }
 
 func TestWatchSeesAnOutsideEdit(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "datalink.json")
+	path := filepath.Join(testtmp.Dir(t), "datalink.json")
 	if err := Save(path, Default()); err != nil {
 		t.Fatal(err)
 	}

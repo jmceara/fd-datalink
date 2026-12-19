@@ -1,6 +1,7 @@
 package web
 
 import (
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -76,7 +77,7 @@ func TestPeriodAndResetLogicWithoutABrowser(t *testing.T) {
 	if err != nil {
 		t.Skip("node is not installed")
 	}
-	dir, files := t.TempDir(), readAll(t) // period.js is the plot kit's: take the files as served
+	dir, files := testtmp.Dir(t), readAll(t) // period.js is the plot kit's: take the files as served
 	for _, name := range []string{"period.js", "stats.js"} {
 		b, ok := files["js/"+name]
 		if !ok {
@@ -86,7 +87,7 @@ func TestPeriodAndResetLogicWithoutABrowser(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	script := filepath.Join(t.TempDir(), "period.js")
+	script := filepath.Join(testtmp.Dir(t), "period.js")
 	if err := os.WriteFile(script, []byte(periodScript), 0o600); err != nil {
 		t.Fatal(err)
 	}

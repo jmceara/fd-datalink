@@ -2,6 +2,7 @@ package pmtiles
 
 import (
 	"errors"
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"os"
 	"path/filepath"
 	"testing"
@@ -23,7 +24,7 @@ func TestTileID_FollowsTheSpecification(t *testing.T) {
 func TestTilesAreRead(t *testing.T) {
 	for _, o := range []pmtest.Options{{}, {Gzip: true}, {Gzip: true, Leaf: true}, {Leaf: true, Type: 3}} {
 		o.MaxZoom, o.Metadata = 2, `{"attribution":"<a href=\"x\">&copy; Someone</a>"}`
-		p := filepath.Join(t.TempDir(), "m.pmtiles")
+		p := filepath.Join(testtmp.Dir(t), "m.pmtiles")
 		if err := pmtest.Write(p, []pmtest.Tile{{ID: 0, Data: []byte("world")}, {ID: 1, Data: []byte("nw")}, {ID: 3, Data: []byte("se")}, {ID: 5, Data: []byte("z2")}}, o); err != nil {
 			t.Fatal(err)
 		}
@@ -51,7 +52,7 @@ func TestTilesAreRead(t *testing.T) {
 }
 
 func TestOpenRefusesWhatItCannotShow(t *testing.T) {
-	dir := t.TempDir()
+	dir := testtmp.Dir(t)
 	v := filepath.Join(dir, "v.pmtiles")
 	if err := pmtest.Write(v, nil, pmtest.Options{Type: 1}); err != nil {
 		t.Fatal(err)
@@ -71,12 +72,12 @@ func TestOpenRefusesWhatItCannotShow(t *testing.T) {
 
 // A damaged archive must give an error, never a crash.
 func FuzzOpen(f *testing.F) {
-	p := filepath.Join(f.TempDir(), "s.pmtiles")
+	p := filepath.Join(testtmp.Dir(f), "s.pmtiles")
 	pmtest.Write(p, []pmtest.Tile{{ID: 0, Data: []byte("world")}}, pmtest.Options{Gzip: true, Leaf: true})
 	seed, _ := os.ReadFile(p)
 	f.Add(seed)
 	f.Fuzz(func(t *testing.T, b []byte) {
-		p := filepath.Join(t.TempDir(), "f.pmtiles")
+		p := filepath.Join(testtmp.Dir(t), "f.pmtiles")
 		os.WriteFile(p, b, 0o644)
 		if a, err := Open(p); err == nil {
 			a.Tile(a.MinZoom, 0, 0)

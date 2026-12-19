@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -25,14 +26,14 @@ type failedList struct {
 
 func failedAPI(t *testing.T) (http.Handler, *engine.FailCap) {
 	t.Helper()
-	be, err := store.OpenSQLite(filepath.Join(t.TempDir(), "a.db"))
+	be, err := store.OpenSQLite(filepath.Join(testtmp.Dir(t), "a.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	st, _ := store.NewBuffered(be, store.BufferedConfig{})
 	t.Cleanup(func() { st.Close() })
 	files := make(chan string, 8)
-	fc := engine.NewFailCap(engine.FailCapOptions{Dir: t.TempDir(), FreeMB: func(string) (int64, error) { return 1 << 20, nil },
+	fc := engine.NewFailCap(engine.FailCapOptions{Dir: testtmp.Dir(t), FreeMB: func(string) (int64, error) { return 1 << 20, nil },
 		OnFile: func(p string) { files <- p }})
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(func() { cancel(); fc.Close() })

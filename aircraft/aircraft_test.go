@@ -2,6 +2,7 @@ package aircraft
 
 import (
 	"database/sql"
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,7 +11,7 @@ import (
 // baseStation makes a small BaseStation.sqb with the columns real files have (and some they have that are not read).
 func baseStation(t *testing.T) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "BaseStation.sqb")
+	path := filepath.Join(testtmp.Dir(t), "BaseStation.sqb")
 	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(path))
 	if err != nil {
 		t.Fatal(err)
@@ -56,10 +57,10 @@ func TestBaseStationLookup(t *testing.T) {
 }
 
 func TestBaseStationRefusesOtherFiles(t *testing.T) {
-	if _, err := OpenBaseStation(filepath.Join(t.TempDir(), "none.sqb")); err == nil {
+	if _, err := OpenBaseStation(filepath.Join(testtmp.Dir(t), "none.sqb")); err == nil {
 		t.Fatal("a missing file opened")
 	}
-	path := filepath.Join(t.TempDir(), "other.sqb")
+	path := filepath.Join(testtmp.Dir(t), "other.sqb")
 	db, _ := sql.Open("sqlite", "file:"+filepath.ToSlash(path))
 	_, _ = db.Exec(`CREATE TABLE x (a int)`)
 	db.Close()

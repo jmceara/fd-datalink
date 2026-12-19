@@ -1,6 +1,7 @@
 package config
 
 import (
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,7 +10,7 @@ import (
 
 // An applied change survives the watcher seeing our own save again, and goes away when the file is edited by hand.
 func TestManagerApplyKeptUntilTheFileChanges(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "datalink.json")
+	path := filepath.Join(testtmp.Dir(t), "datalink.json")
 	m, err := Open(path)
 	if err != nil {
 		t.Fatal(err)

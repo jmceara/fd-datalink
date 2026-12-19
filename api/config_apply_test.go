@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -12,7 +13,7 @@ import (
 // The settings page's three buttons: Apply (PUT api/config?persist=0) puts the change in force without writing the
 // file, Cancel (POST api/config/revert) goes back to the file, Save (a plain PUT) writes everything in force.
 func TestConfigApplyRevertSave(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "datalink.json")
+	path := filepath.Join(testtmp.Dir(t), "datalink.json")
 	m, err := config.Open(path)
 	if err != nil {
 		t.Fatal(err)

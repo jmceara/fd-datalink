@@ -3,6 +3,7 @@ package output
 import (
 	"bufio"
 	"encoding/json"
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"net"
 	"os"
 	"path/filepath"
@@ -147,7 +148,7 @@ func TestFramesOnlyWhenAsked(t *testing.T) {
 }
 
 func TestRouterSendsFramesAndTracksWhoWantsThem(t *testing.T) {
-	dir := t.TempDir()
+	dir := testtmp.Dir(t)
 	r := NewRouter(Options{Backoff: fast, Aircraft: lookup})
 	defer r.Close()
 	r.Apply([]config.Output{{ID: "f", Type: "file", Enabled: true, Dir: dir, Format: FormatJSON, IncludeFrames: true}})
@@ -213,7 +214,7 @@ func TestTCPOutputReconnects(t *testing.T) {
 }
 
 func TestHourlyFilesKeepTheirFormat(t *testing.T) {
-	dir := t.TempDir()
+	dir := testtmp.Dir(t)
 	for _, n := range []string{"datalink-2026-11-01-05.txt", "datalink-2026-11-01-05.jsonl", "datalink-2026-12-05-23.txt"} {
 		_ = os.WriteFile(filepath.Join(dir, n), []byte("x\n"), 0o600)
 	}

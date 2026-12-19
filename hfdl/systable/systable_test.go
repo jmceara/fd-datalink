@@ -1,6 +1,7 @@
 package systable_test
 
 import (
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"math"
 	"os"
 	"path/filepath"
@@ -128,7 +129,7 @@ func TestStoreUpdatesFromTheAir(t *testing.T) {
 func TestSaveLoadJSON(t *testing.T) {
 	want := hfdlvec.Table()
 	want.Stations[0].Name = "Alpha"
-	name := filepath.Join(t.TempDir(), "systable.json")
+	name := filepath.Join(testtmp.Dir(t), "systable.json")
 	if err := want.Save(name); err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +161,7 @@ stations = (
 `
 
 func TestLoadConf(t *testing.T) {
-	name := filepath.Join(t.TempDir(), "systable.conf")
+	name := filepath.Join(testtmp.Dir(t), "systable.conf")
 	if err := os.WriteFile(name, []byte(conf), 0o644); err != nil {
 		t.Fatal(err)
 	}

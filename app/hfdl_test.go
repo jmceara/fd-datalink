@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -136,7 +137,7 @@ func TestBandPlannerLearnsTheHours(t *testing.T) {
 }
 
 func TestBandPlannerKeepsWhatItLearnt(t *testing.T) {
-	path := filepath.Join(t.TempDir(), bandsFile)
+	path := filepath.Join(testtmp.Dir(t), bandsFile)
 	p := newBandPlanner(path)
 	p.learn(map[int64]uint64{8_927_500: 30}, 10*time.Minute, hfT0)
 	if err := p.save(hfT0, false); err != nil {

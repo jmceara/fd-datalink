@@ -3,6 +3,7 @@ package output
 import (
 	"bufio"
 	"encoding/json"
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"io"
 	"net"
 	"os"
@@ -152,7 +153,7 @@ func TestUDPAndAirframesSendTheStationID(t *testing.T) {
 }
 
 func TestFilterAppliesPerOutputAndAHotReloadReplacesOutputs(t *testing.T) {
-	dir := t.TempDir()
+	dir := testtmp.Dir(t)
 	r := NewRouter(Options{Backoff: fast})
 	defer r.Close()
 	r.Apply([]config.Output{{ID: "f", Type: "file", Enabled: true, Dir: dir, Filter: "label=80"}})
@@ -174,7 +175,7 @@ func TestFilterAppliesPerOutputAndAHotReloadReplacesOutputs(t *testing.T) {
 
 // An ATN message is not ACARS: it never goes out in the acarsdec dialect.
 func TestATNMessagesStayInTheReceiver(t *testing.T) {
-	dir := t.TempDir()
+	dir := testtmp.Dir(t)
 	r := NewRouter(Options{Backoff: fast})
 	defer r.Close()
 	r.Apply([]config.Output{{ID: "f", Type: "file", Enabled: true, Dir: dir}})
@@ -210,7 +211,7 @@ func TestBadOutputIsReportedNotFatal(t *testing.T) {
 }
 
 func TestFileRotationAndRetention(t *testing.T) {
-	dir := t.TempDir()
+	dir := testtmp.Dir(t)
 	for _, d := range []string{"2026-11-01", "2026-12-04"} {
 		_ = os.WriteFile(filepath.Join(dir, "datalink-"+d+".jsonl"), []byte("x\n"), 0o600)
 	}
@@ -238,7 +239,7 @@ func TestSlowOutputDropsTheOldestAndNeverBlocks(t *testing.T) {
 	// a listener that accepts but never reads: the program sink writes into a pipe nobody drains
 	r := NewRouter(Options{Backoff: fast})
 	defer r.Close()
-	dir := t.TempDir()
+	dir := testtmp.Dir(t)
 	blocker := filepath.Join(dir, "blocked")
 	if err := os.Mkdir(blocker, 0o700); err != nil { // a directory where the file should go: every write fails
 		t.Fatal(err)
@@ -334,7 +335,7 @@ func TestProgramReceivesLinesOnStdin(t *testing.T) {
 	if os.Getenv("FD_OUTPUT_HELPER") != "" {
 		return
 	}
-	out := filepath.Join(t.TempDir(), "out.txt")
+	out := filepath.Join(testtmp.Dir(t), "out.txt")
 	t.Setenv("FD_OUTPUT_HELPER", out)
 	exe, _ := os.Executable()
 	s, err := newProgram(exe + " -test.run=TestHelperProcess")

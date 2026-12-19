@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"math"
 	"os"
 	"path/filepath"
@@ -29,7 +30,7 @@ func (c *fakeClock) now() time.Time { return c.t }
 
 func newEngine(t *testing.T, mut func(*Config)) (*Engine, *store.Buffered, *fakeClock) {
 	t.Helper()
-	be, err := store.OpenSQLite(filepath.Join(t.TempDir(), "e.db"))
+	be, err := store.OpenSQLite(filepath.Join(testtmp.Dir(t), "e.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +213,7 @@ func writeRecording(t *testing.T, dir string, blocks []siggen.Block) string {
 }
 
 func TestDeviceFeedDecodesARecording(t *testing.T) {
-	path := writeRecording(t, t.TempDir(), []siggen.Block{
+	path := writeRecording(t, testtmp.Dir(t), []siggen.Block{
 		{Mode: '2', Addr: ".PR-MHZ", Ack: 0x15, Label: "H1", BlockID: '3', Text: "3M01AG31234POSN-23.4S046.5W"},
 		{Mode: '2', Addr: ".PT-ABC", Ack: 0x15, Label: "80", BlockID: '4', Text: "4M02AG30001FREE TEXT"},
 	})
@@ -246,7 +247,7 @@ func TestDeviceFeedDecodesARecording(t *testing.T) {
 }
 
 func TestDeviceFeedRefusesAChannelOutsideTheBand(t *testing.T) {
-	path := writeRecording(t, t.TempDir(), []siggen.Block{{Mode: '2', Addr: ".PR-MHZ", Ack: 0x15, Label: "H1", BlockID: '3', Text: "3M01AG31234X"}})
+	path := writeRecording(t, testtmp.Dir(t), []siggen.Block{{Mode: '2', Addr: ".PR-MHZ", Ack: 0x15, Label: "H1", BlockID: '3', Text: "3M01AG31234X"}})
 	dev, err := iqfile.Open(iqfile.Options{Path: path})
 	if err != nil {
 		t.Fatal(err)

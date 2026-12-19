@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"path/filepath"
 	"testing"
 
@@ -12,7 +13,7 @@ func TestFailCap_FollowsTheConfiguration(t *testing.T) {
 	if newFailCap("", Options{}) != nil {
 		t.Fatal("a configuration in memory has no capture folder")
 	}
-	cfgPath := filepath.Join(t.TempDir(), "datalink.json")
+	cfgPath := filepath.Join(testtmp.Dir(t), "datalink.json")
 	fc := newFailCap(cfgPath, Options{})
 	if fc.Dir() != filepath.Join(filepath.Dir(cfgPath), config.DefaultFailedIQDir) {
 		t.Fatal(fc.Dir())

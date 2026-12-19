@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -40,7 +41,7 @@ func (c *clock) add(d time.Duration) {
 
 func openDisk(t *testing.T) *SQL {
 	t.Helper()
-	s, err := OpenSQLite(filepath.Join(t.TempDir(), "d.db"))
+	s, err := OpenSQLite(filepath.Join(testtmp.Dir(t), "d.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +76,7 @@ func TestFlushWaitsForTheInterval(t *testing.T) {
 }
 
 func TestCloseWritesEverything(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "d.db")
+	path := filepath.Join(testtmp.Dir(t), "d.db")
 	be, _ := OpenSQLite(path)
 	b, _ := NewBuffered(be, BufferedConfig{})
 	var last int64
@@ -325,7 +326,7 @@ func TestGuardKeepsRecordsInRAM(t *testing.T) {
 }
 
 func TestFreeDiskMB(t *testing.T) {
-	mb, err := FreeDiskMB(filepath.Join(t.TempDir(), "x.db"))
+	mb, err := FreeDiskMB(filepath.Join(testtmp.Dir(t), "x.db"))
 	if err != nil || mb <= 0 {
 		t.Fatalf("%d %v", mb, err)
 	}
@@ -350,7 +351,7 @@ func TestStatsCountAircraftOnceAcrossRAMAndDisk(t *testing.T) {
 // A database made before the icao, app, pos and thread columns existed gets them on open, keeps its rows and
 // stores the address, the application, the position and the thread from then on.
 func TestOldDatabaseGetsTheICAOColumn_RegressionMissingColumn(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "old.db")
+	path := filepath.Join(testtmp.Dir(t), "old.db")
 	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(path))
 	if err != nil {
 		t.Fatal(err)

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"net/http"
 	"path/filepath"
 	"testing"
@@ -15,7 +16,7 @@ import (
 // withCounters returns a handler over an engine that keeps counters, with n messages ingested.
 func withCounters(t *testing.T, n int) (http.Handler, *engine.Engine, *clk) {
 	t.Helper()
-	be, err := store.OpenSQLite(filepath.Join(t.TempDir(), "c.db"))
+	be, err := store.OpenSQLite(filepath.Join(testtmp.Dir(t), "c.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

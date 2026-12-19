@@ -1,6 +1,7 @@
 package web
 
 import (
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -58,7 +59,7 @@ func TestSettingsApplySaveCancelCalls(t *testing.T) {
 	if err != nil {
 		t.Skip("node is not installed")
 	}
-	dir := t.TempDir()
+	dir := testtmp.Dir(t)
 	b, err := os.ReadFile(filepath.Join("js", "api.js"))
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +67,7 @@ func TestSettingsApplySaveCancelCalls(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "api.js"), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	script := filepath.Join(t.TempDir(), "run.js")
+	script := filepath.Join(testtmp.Dir(t), "run.js")
 	if err := os.WriteFile(script, []byte(settingsBarScript), 0o600); err != nil {
 		t.Fatal(err)
 	}

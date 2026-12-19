@@ -1,6 +1,7 @@
 package web
 
 import (
+	"github.com/jmceara/fd-datalink/internal/testtmp"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -59,7 +60,7 @@ func TestDeviceRulesWithoutABrowser(t *testing.T) {
 	if err != nil {
 		t.Skip("node is not installed")
 	}
-	dir := t.TempDir()
+	dir := testtmp.Dir(t)
 	b, err := os.ReadFile(filepath.Join("js", "devices.js"))
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +68,7 @@ func TestDeviceRulesWithoutABrowser(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "devices.js"), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	script := filepath.Join(t.TempDir(), "devices.js")
+	script := filepath.Join(testtmp.Dir(t), "devices.js")
 	if err := os.WriteFile(script, []byte(devicesScript), 0o600); err != nil {
 		t.Fatal(err)
 	}
