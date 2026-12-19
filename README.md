@@ -307,6 +307,13 @@ None of these starts the receiver or changes anything unless it says so.
 The tool [`sdrprobe`](https://github.com/jmceara/fd-sdr) does the same from the driver library: `sdrprobe -list` lists the
 receivers and `sdrprobe -doctor` explains why none is found.
 
+## Serving the dongle to other programs
+
+`serve` in `datalink.json` publishes the IQ of one device the receiver already uses to SDR++, GQRX or another receiver, as
+a read-only rtl_tcp and/or SpyServer server (`rtl_tcp`, `spyserver` = listen addresses, `device`, `allow` = who may
+connect, `max_clients`). It is off unless an address is set, read at start, and nobody may connect until `allow` lists the
+addresses or ranges. Clients cannot retune the dongle. Details: [fd-sdr serve](https://github.com/jmceara/fd-sdr/blob/main/docs/en/serve.md).
+
 ## Login and configuration
 
 On first use the page asks for an administrator password (8 characters or more). Only its bcrypt hash is kept, in

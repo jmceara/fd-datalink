@@ -45,6 +45,8 @@ type Config struct {
 	Display     Display     `json:"display,omitzero"`
 	Map         Map         `json:"map,omitzero"`
 	Web         Web         `json:"web"`
+	// Serve publishes the IQ of one dongle to other programs (rtl_tcp, SpyServer). Off when empty; read at start.
+	Serve Serve `json:"serve,omitzero"`
 }
 
 // Map chooses the background of the map page. Source is "" (automatic: OpenStreetMap standalone, the host map when

@@ -109,6 +109,8 @@ type Receiver struct {
 	// fail writes the samples of the failed transmissions (nil when the configuration lives only in memory).
 	fail *engine.FailCap
 	cov  *engine.Coverage
+	// hub fans the raw IQ of every open dongle out to the rtl_tcp and SpyServer servers of the serve block.
+	hub *share.Hub
 	// cntDB is the database of the counters when the message database cannot hold them (closed by Close).
 	cntDB store.Backend
 
@@ -136,7 +138,7 @@ func New(o Options) (*Receiver, error) {
 	if o.Logf == nil {
 		o.Logf = func(string, ...any) {}
 	}
-	r := &Receiver{o: o, cfg: o.Config}
+	r := &Receiver{o: o, cfg: o.Config, hub: share.NewHub()}
 	if r.cfg == nil {
 		var err error
 		if r.cfg, err = config.Open(o.ConfigPath); err != nil {
@@ -378,6 +380,7 @@ func (r *Receiver) Start(ctx context.Context) {
 		})
 	}
 	r.goroutine(func() { r.follow(ctx) })
+	r.startServe(ctx, r.cfg.Current())
 }
 
 // goroutine runs f under a panic boundary and tracks it for Close.

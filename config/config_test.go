@@ -428,3 +428,25 @@ func TestValidate_HFPlus(t *testing.T) {
 		}
 	}
 }
+
+func TestServeBlockIsValidated(t *testing.T) {
+	for _, c := range []struct {
+		s  Serve
+		ok bool
+	}{
+		{Serve{}, true},
+		{Serve{RTLTCP: "127.0.0.1:1234", Allow: []string{"127.0.0.1"}}, true},
+		{Serve{SpyServer: ":5555", Allow: []string{"192.168.0.0/24"}, MaxClients: 4}, true},
+		{Serve{RTLTCP: "127.0.0.1:1234"}, false},                                // nobody allowed
+		{Serve{RTLTCP: "1234", Allow: []string{"127.0.0.1"}}, false},            // no host:port
+		{Serve{RTLTCP: ":1234", Allow: []string{"not an address"}}, false},      // bad allow entry
+		{Serve{RTLTCP: ":1234", Allow: []string{"::1"}, MaxClients: 17}, false}, // too many clients
+		{Serve{RTLTCP: ":1234", Allow: []string{"::1"}, Device: "nope"}, false}, // unknown device
+	} {
+		d := Default()
+		d.Serve = c.s
+		if err := d.Validate(); (err == nil) != c.ok {
+			t.Errorf("%+v: %v", c.s, err)
+		}
+	}
+}

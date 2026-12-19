@@ -313,6 +313,13 @@ Nenhum destes inicia o receptor nem altera algo, salvo onde está dito.
 A ferramenta [`sdrprobe`](https://github.com/jmceara/fd-sdr) faz o mesmo a partir da biblioteca de drivers: `sdrprobe -list`
 lista os receptores e `sdrprobe -doctor` explica por que nenhum aparece.
 
+## Servir o dongle a outros programas
+
+`serve` no `datalink.json` publica o IQ de um dispositivo que o receptor já usa para o SDR++, GQRX ou outro receptor, como
+servidor rtl_tcp e/ou SpyServer somente leitura (`rtl_tcp`, `spyserver` = endereços de escuta, `device`, `allow` = quem
+pode conectar, `max_clients`). Fica desligado enquanto nenhum endereço é dado, é lido ao iniciar, e ninguém conecta até
+que `allow` liste os endereços ou faixas. Os clientes não mudam a sintonia do dongle. Detalhes: [serve do fd-sdr](https://github.com/jmceara/fd-sdr/blob/main/docs/pt/serve.md).
+
 ## Login e configuração
 
 No primeiro uso a página pede uma senha de administrador (8 caracteres ou mais). Só o hash bcrypt dela é guardado,

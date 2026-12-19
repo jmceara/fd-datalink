@@ -85,6 +85,7 @@ func (c *Config) Validate() error {
 	validateEntries(add, "alerts.watched", c.Alerts.Watched)
 	validateEntries(add, "alerts.words", c.Alerts.Words)
 	c.validateMap(add)
+	c.validateServe(add)
 	c.Display.Validate(func(field, message string) { add("display."+field, "%s", message) })
 	if !hostPort(c.Web.Listen, true) {
 		add("web.listen", "must be host:port")
