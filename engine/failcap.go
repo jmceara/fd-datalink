@@ -485,7 +485,7 @@ func (f *FailCap) sweep() {
 		}
 		_ = os.Remove(iqfile.SidecarPath(ff.path))
 		total -= ff.bytes
-		_ = os.Remove(filepath.Dir(ff.path)) // the day folder, once empty
+		removeEmptyDir(filepath.Dir(ff.path)) // the day folder, once empty
 	}
 	f.total.Store(total)
 }

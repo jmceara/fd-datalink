@@ -168,7 +168,7 @@ func (f *FailCap) DeleteAll() (int, error) {
 			continue
 		}
 		_ = os.Remove(iqfile.SidecarPath(ff.path))
-		_ = os.Remove(filepath.Dir(ff.path))
+		removeEmptyDir(filepath.Dir(ff.path))
 		n++
 	}
 	f.total.Store(0)
