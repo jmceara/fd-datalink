@@ -937,5 +937,6 @@
   "fail.q_ok": "Decodificadas",
   "fail.q_fail": "Com falha",
   "fail.q_corr": "Corrigidas",
-  "fail.q_ratio": "Taxa de falha"
+  "fail.q_ratio": "Taxa de falha",
+  "dev.rename": "Renomear…"
 }

@@ -190,3 +190,21 @@ func TestLocalesAreConsistentAndComplete(t *testing.T) {
 		}
 	}
 }
+
+// Every local RTL-SDR card offers the rename dialog of the plot kit, which opens with the library's index and serial; the
+// button is off with install instructions while rtl_eeprom is missing; the page loads the dialog and keeps the whole error answer.
+func TestRenameButtonOnFoundDongles(t *testing.T) {
+	files := readAll(t)
+	cfg := files["js/config.js"]
+	for _, want := range []string{`data-rename="`, `typeof u.index === "number"`, `identity.available`, `identity.hint_windows`, `AB.identity.open({ index: u.index`, `IDENTITY_HINT`} {
+		if !strings.Contains(cfg, want) {
+			t.Errorf("config.js lacks %s", want)
+		}
+	}
+	if !strings.Contains(files["index.html"], `src="js/identity.js"`) {
+		t.Error("index.html does not load identity.js")
+	}
+	if !strings.Contains(files["js/api.js"], "err.body = ") {
+		t.Error("api.js drops the body of an error answer")
+	}
+}

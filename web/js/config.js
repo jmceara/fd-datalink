@@ -361,6 +361,10 @@
   // ---- Receivers found on this computer --------------------------------------------------------------------------------
 
   var found = [];
+  // identity: what the server says about renaming a dongle (rtl_eeprom present or not, and the system); the hint keys are
+  // written whole so they are found by the dead-translation check.
+  var identity = { available: true, os: "" };
+  var IDENTITY_HINT = { windows: "identity.hint_windows", linux: "identity.hint_linux", darwin: "identity.hint_darwin" };
   var PLACE = { rtltcp: "192.0.2.20:1234", spyserver: "spy.example:5555", sdrpp: "192.0.2.40:5259", iqfile: "recordings/capture.cu8?realtime&loop" };
 
   // entryFor is the configuration of a found unit (antenna power off). One without a serial, and any SoapySDR
@@ -385,10 +389,23 @@
       var v = DL.devices.view(u, list, shareable), p = { id: v.entry, owner: u.owner || "?", name: v.name }, a = ACT[v.act];
       var kv = "<dt>" + esc(DL.t("dev.serial")) + '</dt><dd class="mono">' + esc(u.serial || "—") + "</dd><dt>" + esc(DL.t("dev.driver")) + "</dt><dd>" + esc(u.driver) + "</dd>";
       var foot = a ? '<button class="' + a[2] + '" type="button" ' + a[0] + '="' + esc(a[1] === "key" ? u.key : v.entry) + '">' + esc(DL.t(a[3])) + "</button>" : '<span class="small muted">' + esc(DL.t("dev.not_available")) + "</span>";
+      // any local RTL-SDR can be renamed (the server refuses one that is busy and says who holds it); the button is off,
+      // with what to install, while rtl_eeprom is missing
+      if (u.driver === "rtlsdr" && typeof u.index === "number") {
+        foot += ' <button class="btn sm" type="button" data-rename="' + esc(u.key) + '"' + (identity.available ? "" : ' disabled title="' + esc(DL.t("identity.no_tool")) + '"') + ">" + esc(DL.t("dev.rename")) + "</button>";
+        if (!identity.available) foot += '<p class="small muted">' + esc(DL.t(IDENTITY_HINT[identity.os] || IDENTITY_HINT.linux)) + "</p>";
+      }
       return '<div class="card dev-card ' + v.kind + '"><div class="dev-top"><div style="min-width:0;flex:1"><div class="dev-name">' + esc(v.name) + '</div><div class="dev-sub">' + esc(u.driver) + "</div></div>" +
         '<span class="pill ' + v.cls + '"><span class="dot"></span><span>' + esc(DL.t(v.pill, p)) + '</span></span></div><div class="dev-body"><dl class="kv">' + kv + '</dl><p class="small muted">' + esc(DL.t(v.text, p)) + "</p></div>" +
         '<div class="dev-foot">' + foot + "</div></div>";
     }).join("") || '<p class="muted">' + esc(DL.t("dev.found_none")) + "</p>";
+  }
+
+  // renameFound opens the plot kit's identity dialog (free check, risks, typed confirmation, backup, read-back) for a unit.
+  function renameFound(key) {
+    var u = found.filter(function (x) { return x.key === key; })[0];
+    if (!u || !g.AB.identity) return;
+    g.AB.identity.open({ index: u.index, serial: u.serial || "", name: DL.devices.name(u) }).then(devicesPage, devicesPage);
   }
 
   // shareAsk: sharing the voice receiver's dongle costs messages, so the dialog first names a free dongle to use
@@ -646,6 +663,7 @@
   }
 
   function devicesPage() {
+    if (g.AB.identity) g.AB.identity.status().then(function (st) { if (st.available !== identity.available) { identity = st; foundList(); } else identity = st; }, function () { /* no service: the dialog says why */ });
     var units = DL.api.get("devices").then(function (r) { return r.detected || []; }, function () { return []; });
     Promise.all([DL.api.get("config"), DL.api.get("remotes"), units]).then(function (r) { cfg = r[0]; found = r[2]; foundList(); devices(); remotes(r[1]); }, function () { /* the status poll shows it */ });
   }
@@ -805,6 +823,7 @@
       else if (b.getAttribute("data-share")) shareAsk();
       else if ((v = b.getAttribute("data-release"))) releaseAsk(v, false);
       else if ((v = b.getAttribute("data-unshare"))) releaseAsk(v, true);
+      else if ((v = b.getAttribute("data-rename"))) renameFound(v);
     });
     $("dvScan").addEventListener("click", function () {
       var btn = $("dvScan"), done = function () {

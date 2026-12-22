@@ -202,6 +202,7 @@ func New(o Options) (*Receiver, error) {
 	ao.HFDLBands, ao.SetHFDLTable = r.hf.bandsJSON, r.hf.setTable(r.eng)
 	ao.Devices = r.deviceStates
 	ao.Detected, ao.Rescan = r.detected, r.mgr.Rescan
+	ao.Identity = r.newIdentity()
 	ao.MeasureCarrier = func(ctx context.Context, id string, hz int64) (float64, float64, error) {
 		m, err := r.eng.MeasureCarrier(ctx, id, hz)
 		return m.MeasuredHz, m.SNRDB, err

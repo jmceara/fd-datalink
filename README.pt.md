@@ -316,7 +316,7 @@ lista os receptores e `sdrprobe -doctor` explica por que nenhum aparece.
 ## Servir o dongle a outros programas
 
 `serve` no `datalink.json` publica o IQ de um dispositivo que o receptor já usa para o SDR++, GQRX ou outro receptor, como
-servidor rtl_tcp e/ou SpyServer somente leitura (`rtl_tcp`, `spyserver` = endereços de escuta, `device`, `allow` = quem
+servidor rtl_tcp e/ou SpyServer somente leitura (`rtl_tcp`, `spyserver` = endereços de escuta, `device` = o dongle a publicar, obrigatório, `allow` = quem
 pode conectar, `max_clients`). Fica desligado enquanto nenhum endereço é dado, é lido ao iniciar, e ninguém conecta até
 que `allow` liste os endereços ou faixas. Os clientes não mudam a sintonia do dongle. Detalhes: [serve do fd-sdr](https://github.com/jmceara/fd-sdr/blob/main/docs/pt/serve.md).
 
@@ -346,7 +346,16 @@ mede a correção numa estação de frequência conhecida dentro da faixa recebi
 leva cada canal; com mais de um receptor ligado, um canal sem receptor escolhido não é recebido.
 
 Nenhum dongle é usado antes de você adicioná-lo e ligá-lo (Dispositivos): detectar um nunca o tira de outro
-programa.
+programa, e nenhum é escolhido por você (`serve.device` também precisa nomear um).
+
+Todo cartão de RTL-SDR local tem o botão **Renomear…**: ele dá ao dongle um serial próprio (e, se quiser, os textos de
+fabricante e produto) gravando a memória (EEPROM) dele com o `rtl_eeprom` externo. O receptor primeiro confere que o dongle
+está livre (não é usado por um receptor aqui nem na aplicação hospedeira, não há programa conhecido como o dump1090 rodando e ele
+abre) e diz quem o segura quando não está; depois os riscos são mostrados (grava no próprio dongle, pode deixá-lo com identidade
+errada, o serial novo só aparece depois de desconectar e conectar de novo, outros programas configurados com o serial antigo
+deixam de achá-lo, não há desfazer a não ser gravar os valores antigos; uma cópia da memória inteira é salva antes, ao lado do
+arquivo de configuração) e você digita o serial novo para confirmar. O botão fica desligado, com instruções para o seu sistema,
+enquanto o `rtl_eeprom` não está instalado. API: `GET devices/identity/status`, `POST devices/identity/{check,apply,verify}`.
 
 Dispositivos lista os receptores encontrados no computador como cartões, cada um com o seu estado (em uso aqui,
 com o receptor de voz da aplicação hospedeira, compartilhado, com outro programa, desconectado, livre) e a única

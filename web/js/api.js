@@ -26,6 +26,7 @@
         err.status = r.status;
         err.code = e && e.error;
         err.fields = (e && e.fields) || null; // a refused configuration: path -> what is wrong
+        err.body = e || {}; // the whole answer (the identity dialog reads its message and busy list)
         // the session ended: show the login screen
         if (r.status === 401 && path.indexOf("auth") !== 0 && DL.auth) DL.auth.refresh();
         throw err;

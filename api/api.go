@@ -39,6 +39,7 @@ import (
 	"github.com/jmceara/fd-datalink/remote"
 	"github.com/jmceara/fd-datalink/store"
 	"github.com/jmceara/fd-datalink/web/demo"
+	"github.com/jmceara/fd-sdr/eeprom"
 	"github.com/jmceara/fd-sdr/plotkit"
 )
 
@@ -97,6 +98,8 @@ type Options struct {
 	// routes without an answer.
 	Detected func() []DetectedDevice
 	Rescan   func()
+	// Identity renames a dongle (its serial in the EEPROM) behind devices/identity/*; nil leaves the routes without an answer.
+	Identity *eeprom.Service
 	// MeasureCarrier measures a known carrier as a running device sees it (frequency in Hz, SNR in dB); nil
 	// leaves the calibration without an answer.
 	MeasureCarrier func(ctx context.Context, device string, nearHz int64) (measuredHz, snrDB float64, err error)

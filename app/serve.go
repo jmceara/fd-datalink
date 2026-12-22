@@ -28,8 +28,9 @@ func (r *Receiver) startServe(ctx context.Context, c *config.Config) {
 		return
 	}
 	dev := s.Device
-	if dev == "" && len(c.Devices) > 0 {
-		dev = c.Devices[0].ID
+	if dev == "" { // nothing is picked for the operator: serve.device names the dongle to publish
+		r.o.Logf("datalink: serve is configured without a device: nothing is published until serve.device names one")
+		return
 	}
 	var allow []netip.Prefix
 	for _, a := range s.Allow {

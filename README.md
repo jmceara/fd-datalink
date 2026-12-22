@@ -310,7 +310,7 @@ receivers and `sdrprobe -doctor` explains why none is found.
 ## Serving the dongle to other programs
 
 `serve` in `datalink.json` publishes the IQ of one device the receiver already uses to SDR++, GQRX or another receiver, as
-a read-only rtl_tcp and/or SpyServer server (`rtl_tcp`, `spyserver` = listen addresses, `device`, `allow` = who may
+a read-only rtl_tcp and/or SpyServer server (`rtl_tcp`, `spyserver` = listen addresses, `device` = the dongle to publish, required, `allow` = who may
 connect, `max_clients`). It is off unless an address is set, read at start, and nobody may connect until `allow` lists the
 addresses or ranges. Clients cannot retune the dongle. Details: [fd-sdr serve](https://github.com/jmceara/fd-sdr/blob/main/docs/en/serve.md).
 
@@ -333,7 +333,16 @@ Settings has "Delete all records": every message, alert, aircraft and ground sta
 confirmation; the configuration stays.
 
 No dongle is used until you add it and switch it on (Devices): detecting one never takes it from another
-program.
+program, and none is ever picked for you (`serve.device` also has to name one).
+
+Every local RTL-SDR card has a **Rename…** button: it gives the dongle its own serial (and, if you want, its manufacturer
+and product texts) by writing its memory (EEPROM) with the external `rtl_eeprom`. The receiver first checks that the dongle
+is free (not held by a receiver here or in the host application, no known program such as dump1090 running, and it opens)
+and says who holds it when it is not; then the risks are shown (it writes the dongle itself, it can leave a wrong identity,
+the new serial shows only after you unplug and plug it in again, other software set up with the old serial stops finding it,
+no undo except writing the old values; a copy of the whole memory is saved first, beside the configuration file) and you
+type the new serial to confirm. The button is off, with instructions for your system, while `rtl_eeprom` is not installed.
+API: `GET devices/identity/status`, `POST devices/identity/{check,apply,verify}`.
 
 Devices lists the receivers found on the computer as cards, each with its state (in use here, held by the voice
 receiver of the host application, shared, held by another program, unplugged, free) and the one thing it offers:
