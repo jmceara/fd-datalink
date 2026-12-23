@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -419,6 +420,8 @@ func (r *Receiver) follow(ctx context.Context) {
 	var lastOut [32]byte
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
+	devices, unsubDevices := r.mgr.Subscribe(64)
+	defer unsubDevices()
 	for {
 		c := r.cfg.Current()
 		if h := hashOf(c.Outputs, c.Station.ID); h != lastOut {
@@ -440,6 +443,23 @@ func (r *Receiver) follow(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
+		case ev, ok := <-devices:
+			if !ok {
+				devices = nil
+			} else if ev.Kind == device.KindConflict {
+				yieldDongle(r.cfg.Current(), runs, ev.Info.Serial)
+			}
+		}
+	}
+}
+
+// yieldDongle stops the run of the device that names serial: the host application gave that dongle to another use.
+// The next pass starts it again, and it waits, with back-off, until the dongle is free.
+func yieldDongle(c *config.Config, runs map[string]*deviceRun, serial string) {
+	for _, d := range c.Devices {
+		if run := runs[d.ID]; run != nil && d.Serial != "" && strings.EqualFold(d.Serial, serial) {
+			run.stop()
+			delete(runs, d.ID)
 		}
 	}
 }

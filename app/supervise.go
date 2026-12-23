@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 
@@ -189,7 +190,11 @@ func (r *Receiver) runDevice(ctx context.Context, d config.Device, chans []confi
 			return
 		case <-time.After(wait):
 		}
-		wait = min(wait*2, 30*time.Second)
+		limit := 30 * time.Second
+		if errors.Is(err, driver.ErrBusy) {
+			limit = time.Minute // someone else holds the dongle
+		}
+		wait = min(wait*2, limit)
 	}
 }
 
