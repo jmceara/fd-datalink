@@ -938,5 +938,15 @@
   "fail.q_fail": "Failed",
   "fail.q_corr": "Corrected",
   "fail.q_ratio": "Failure rate",
-  "dev.rename": "Rename…"
+  "dev.rename": "Rename…",
+  "set.sv_title": "Share the dongle",
+  "set.sv_desc": "rtl_tcp and SpyServer, read-only",
+  "set.sv_rtl": "rtl_tcp address",
+  "set.sv_hint": "Empty = off. Takes effect after a restart. A full-rate stream is about 38 Mbit/s per client.",
+  "set.sv_spy": "SpyServer address",
+  "set.sv_dev": "Dongle to share",
+  "set.sv_dev_hint": "Device id. Empty = the first device.",
+  "set.sv_allow": "Who may connect",
+  "set.sv_allow_hint": "Addresses or ranges separated by commas. Nobody is allowed by default.",
+  "set.sv_max": "Most clients at once"
 }
