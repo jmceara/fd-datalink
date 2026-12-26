@@ -2,6 +2,13 @@
 
 *[English](README.md)*
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="branding/svg/logo-on-dark.svg">
+    <img src="branding/svg/logo-on-light.svg" alt="fd-datalink" width="420">
+  </picture>
+</p>
+
 **Um decodificador de datalink aeronáutico com interface web**, escrito em Go. Ele decodifica **ACARS em VHF**,
 **VDL modo 2** (inclusive as camadas ATN) e **HFDL** com receptores SDR baratos, guarda as mensagens em um banco de
 dados, mostra num mapa e envia para onde você quiser. É um binário único, sem cgo, e roda de um computador de mesa a um
