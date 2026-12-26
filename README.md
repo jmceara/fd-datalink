@@ -391,8 +391,8 @@ Messages can also come from receivers on the network, with no dongle here (Devic
   already decodes (also VDL2 and HFDL). Measured by replaying ten hours of real recordings as site audio: 955 of
   960 reference messages with plain audio (the same as from IQ), 954 with compressed audio.
 - **SpyServer** and **rtl_tcp**: IQ over the network, decoded here. Only one narrow channel is asked for.
-- **KiwiSDR** (HFDL only): `host:port` (8073 when left out) or its `http://` address; the receiver sends 12 kHz of
-  IQ around the HFDL carrier, decoded here. Tested with three public KiwiSDRs at once.
+- **KiwiSDR** (HFDL only): `host:port` (usually 8073) or its `http://` or `https://` address; the receiver sends
+  12 kHz of IQ around the HFDL carrier, decoded here. The client is the one of the fd-sdr library.
 
 A public receiver belongs to someone else and is shared. The program says who it is, never changes a receiver's
 band without your confirmation, stops when the site says it is full or the session is over, retries a dropped

@@ -398,8 +398,8 @@ As mensagens também podem vir de receptores na rede, sem dongle aqui (Dispositi
   já decodifica (também VDL2 e HFDL). Medido reproduzindo dez horas de gravações reais como áudio de site: 955 de
   960 mensagens de referência com áudio sem compressão (o mesmo que a partir do IQ), 954 com áudio comprimido.
 - **SpyServer** e **rtl_tcp**: IQ pela rede, decodificado aqui. Só um canal estreito é pedido.
-- **KiwiSDR** (só HFDL): `host:porta` (8073 quando omitida) ou o endereço `http://`; o receptor envia 12 kHz de IQ
-  em torno da portadora do HFDL, decodificados aqui. Testado com três KiwiSDR públicos ao mesmo tempo.
+- **KiwiSDR** (só HFDL): `host:porta` (em geral 8073) ou o endereço `http://` ou `https://`; o receptor envia
+  12 kHz de IQ em torno da portadora do HFDL, decodificados aqui. O cliente é o da biblioteca fd-sdr.
 
 Um receptor público é de outra pessoa e é compartilhado. O programa se identifica, nunca muda a faixa de um
 receptor sem a sua confirmação, para quando o site diz que está cheio ou que a sessão acabou, tenta de novo uma
