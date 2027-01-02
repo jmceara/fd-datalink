@@ -517,3 +517,7 @@ named above is linked, ported or copied: where they are mentioned, they were use
 [Apache License 2.0](LICENSE) · [third-party notices](THIRD_PARTY_NOTICES.md) · [disclaimer](DISCLAIMER.md)
 
 Copyright 2026 Jonis Maurin Ceará. Third-party components keep their own licences.
+
+## Support the project
+
+If this program is useful to you, you can support its development with a donation on [Ko-fi](https://ko-fi.com/jmceara).

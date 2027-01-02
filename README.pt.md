@@ -523,3 +523,7 @@ citados é ligado, portado ou copiado: onde são mencionados, foram usados como 
 [Apache License 2.0](LICENSE) · [avisos de terceiros](THIRD_PARTY_NOTICES.md) · [aviso legal](DISCLAIMER.pt.md)
 
 Copyright 2026 Jonis Maurin Ceará. Componentes de terceiros mantêm as próprias licenças.
+
+## Apoie o projeto
+
+Se este programa é útil para você, é possível apoiar o desenvolvimento com uma doação no [Ko-fi](https://ko-fi.com/jmceara).
